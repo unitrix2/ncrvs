@@ -429,8 +429,8 @@ function renderDynamicRegForm() {
   applyConditionalRules();
 }
 
-function buildDynamicControlHtml(f, overrideMode = null, overrideOptions = null, overridePlaceholder = null, overrideReq = null) {
-  const id = `dyn_${f.field_key}`;
+function buildDynamicControlHtml(f, overrideMode = null, overrideOptions = null, overridePlaceholder = null, overrideReq = null, prefix = "dyn_") {
+  const id = `${prefix}${f.field_key}`;
   const mode = overrideMode || f.field_type;
   const placeholder = overridePlaceholder !== null ? overridePlaceholder : (f.placeholder || "");
   const isReq = overrideReq !== null ? overrideReq : (Number(f.is_required) === 1);
@@ -460,7 +460,7 @@ function buildDynamicControlHtml(f, overrideMode = null, overrideOptions = null,
   if (mode === "approver") {
     return `<div class="input-wrap no-icon">
       <select id="${esc(id)}" data-field-key="${esc(f.field_key)}" ${reqAttr}>
-        ${buildFilteredApproverOptions("dyn_")}
+        ${buildFilteredApproverOptions(prefix)}
       </select>
     </div>`;
   }
@@ -1569,21 +1569,7 @@ function renderSelfRegFormFields() {
 
       let controlHtml = "";
       if (f.field_type === "select" || f.field_type === "firm_select" || f.field_type === "approver") {
-        controlHtml = buildDynamicControlHtml(f);
-      } else if (f.field_type === "firm_select") {
-        const firms = getFirmsList();
-        controlHtml = `<div class="input-wrap no-icon">
-          <select id="${esc(id)}" data-field-key="${esc(f.field_key)}" ${reqAttr}>
-            <option value="">Select Contractor Firm</option>
-            ${firms.map((fm) => `<option value="${esc(fm.firm_name)}">${esc(fm.firm_name)}</option>`).join("")}
-          </select>
-        </div>`;
-      } else if (f.field_type === "approver") {
-        controlHtml = `<div class="input-wrap no-icon">
-          <select id="${esc(id)}" data-field-key="${esc(f.field_key)}" ${reqAttr}>
-            ${buildFilteredApproverOptions("sr_dyn_")}
-          </select>
-        </div>`;
+        controlHtml = buildDynamicControlHtml(f, null, null, null, null, "sr_dyn_");
       } else if (f.field_type === "aadhaar") {
         controlHtml = `<div class="input-wrap no-icon">
           <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="text" maxlength="12" inputmode="numeric"
