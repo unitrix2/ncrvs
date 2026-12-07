@@ -1506,15 +1506,23 @@ function buildFilteredApproverOptions(prefix) {
   const allApprovers = getApproversList();
   let filtered = allApprovers;
 
-  if (catVal === "contractor" && deptVal) {
-    const firmObj = getFirmsList().find((f) => f.firm_name.toLowerCase() === deptVal.toLowerCase() || String(f.id) === deptVal);
+  if (catVal === "contractor") {
+    const firmObj = deptVal
+      ? getFirmsList().find((f) => f.firm_name.toLowerCase() === deptVal.toLowerCase() || String(f.id) === deptVal)
+      : null;
     if (firmObj) {
-      const firmMatches = allApprovers.filter((a) => Number(a.firm_id) === Number(firmObj.id));
-      if (firmMatches.length) filtered = firmMatches;
+      filtered = allApprovers.filter((a) => Number(a.firm_id) === Number(firmObj.id));
+    } else {
+      filtered = allApprovers.filter((a) => !!a.firm_id);
     }
-  } else if (catVal === "railway staff" && deptVal) {
-    const secMatches = allApprovers.filter((a) => !a.firm_id && String(a.department || "").toLowerCase().includes(deptVal.toLowerCase()));
-    if (secMatches.length) filtered = secMatches;
+  } else if (catVal === "railway staff" || catVal === "officer") {
+    const railApprovers = allApprovers.filter((a) => !a.firm_id);
+    if (deptVal) {
+      const secMatches = railApprovers.filter((a) => String(a.department || "").toLowerCase().includes(deptVal.toLowerCase()));
+      filtered = secMatches.length ? secMatches : railApprovers;
+    } else {
+      filtered = railApprovers;
+    }
   }
 
   let html = `<option value="">Depot Command (Super Admin)</option>`;
