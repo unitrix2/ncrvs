@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
+  admin_plain_pass TEXT DEFAULT '',
   full_name TEXT NOT NULL,
   role TEXT NOT NULL,
   designation TEXT DEFAULT '',

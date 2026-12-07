@@ -414,24 +414,35 @@ function handleAadhaarLive(input) {
   }
 }
 
+function getFieldValue(el) {
+  if (!el) return "";
+  const val = el.value.trim();
+  if (el.tagName === "SELECT" && /^(other|others)$/i.test(val)) {
+    const otherInp = el.closest(".cselect")?.parentElement?.querySelector(".cselect-other-input");
+    if (otherInp && otherInp.value.trim()) return otherInp.value.trim();
+  }
+  return val;
+}
+
 async function handleCreateUser(e) {
   e.preventDefault();
   const errEl = $("reg-form-error");
   errEl.classList.add("hidden");
 
+  const isSuperAdmin = state.user?.role === "SUPER_ADMIN";
   const fields = (state.fieldsByRole[state.activeRegRole] || []).filter((f) => Number(f.is_enabled) === 1);
   const payload = {};
   for (const f of fields) {
     const el = $(`dyn_${f.field_key}`);
     if (!el) continue;
-    const val = el.value.trim();
-    if (Number(f.is_required) === 1 && !val) {
+    const val = getFieldValue(el);
+    if (!isSuperAdmin && Number(f.is_required) === 1 && !val) {
       errEl.textContent = `${f.label} is required.`;
       errEl.classList.remove("hidden");
       el.focus();
       return;
     }
-    if (f.field_type === "aadhaar" && val && !verifyAadhaarClient(val).valid) {
+    if (!isSuperAdmin && f.field_type === "aadhaar" && val && !verifyAadhaarClient(val).valid) {
       errEl.textContent = `${f.label} is invalid (failed 12-digit Verhoeff check).`;
       errEl.classList.remove("hidden");
       el.focus();
@@ -499,6 +510,8 @@ function renderUsersList() {
           </div>
           <div class="user-row-actions">
             <span class="badge-role">${esc(u.role)}</span>
+            <button type="button" class="pass-pill" title="Click to show/hide password" onclick="toggleShowPass(this, '${esc(u.admin_plain_pass || "1234")}')">&#128273; &bull;&bull;&bull;&bull;</button>
+            <button type="button" class="btn-icon" title="Edit User & Password" onclick="openEditUserModal(${u.id})">&#9998;</button>
             ${isMainAdmin ? "" : `<button type="button" class="btn-promote" onclick="openPromoteModal(${u.id})">Promote</button>
             <button type="button" class="toggle-chip ${Number(u.is_active) === 1 ? "vis-on" : ""}" onclick="toggleUserActive(${u.id}, ${Number(u.is_active) === 1 ? "false" : "true"})">${statusText}</button>
             <button type="button" class="btn-icon danger" title="Delete User" onclick="deleteUser(${u.id}, '${esc(u.full_name)}')">&times;</button>`}
@@ -511,6 +524,57 @@ function renderUsersList() {
       </div>`;
     })
     .join("");
+}
+
+function toggleShowPass(btn, plain) {
+  const shown = btn.dataset.shown === "1";
+  if (shown) {
+    btn.dataset.shown = "0";
+    btn.innerHTML = "&#128273; &bull;&bull;&bull;&bull;";
+  } else {
+    btn.dataset.shown = "1";
+    btn.textContent = `🔑 ${plain}`;
+  }
+}
+
+function openEditUserModal(userId) {
+  const u = state.users.find((x) => x.id === userId);
+  if (!u) return;
+  $("edit-user-id").value = u.id;
+  $("edit-user-lbl").textContent = `@${u.username} (${u.role})`;
+  $("edit-user-name").value = u.full_name || "";
+  $("edit-user-mobile").value = u.mobile || "";
+  $("edit-user-desig").value = u.designation || "";
+  $("edit-user-dept").value = u.department || "";
+  $("edit-user-pass").value = u.admin_plain_pass || "";
+  $("edit-user-modal").classList.remove("hidden");
+}
+
+function closeEditUserModal() {
+  $("edit-user-modal").classList.add("hidden");
+}
+
+async function handleSaveEditUser(e) {
+  e.preventDefault();
+  const userId = $("edit-user-id").value;
+  const payload = {
+    full_name: $("edit-user-name").value.trim(),
+    mobile: $("edit-user-mobile").value.trim(),
+    designation: $("edit-user-desig").value.trim(),
+    department: $("edit-user-dept").value.trim(),
+    password: $("edit-user-pass").value.trim()
+  };
+  try {
+    await apiFetch(`/api/admin/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    });
+    closeEditUserModal();
+    showToast("User updated successfully!", "success");
+    await loadAdminWorkspace();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
 }
 
 function openPromoteModal(userId) {
@@ -1061,6 +1125,24 @@ function syncCustomSelect(sel) {
     });
     menu.appendChild(btn);
   });
+
+  // Auto "Other" custom text input box when "Other" / "Others" is selected
+  const parent = box.parentElement;
+  if (parent) {
+    let otherWrap = parent.querySelector(".cselect-other-wrap");
+    const isOther = selectedOpt && /^(other|others)$/i.test(selectedOpt.value.trim() || selectedOpt.textContent.trim());
+    if (isOther) {
+      if (!otherWrap) {
+        otherWrap = document.createElement("div");
+        otherWrap.className = "cselect-other-wrap";
+        otherWrap.innerHTML = `<input type="text" class="cselect-other-input" placeholder="Please specify other..." />`;
+        parent.appendChild(otherWrap);
+      }
+      otherWrap.classList.remove("hidden");
+    } else if (otherWrap) {
+      otherWrap.classList.add("hidden");
+    }
+  }
 }
 
 document.addEventListener("click", () => {
@@ -1289,7 +1371,11 @@ Object.assign(window, {
   openVehicleModal,
   closeVehicleModal,
   handleAddExtraVehicle,
-  deleteExtraVehicle
+  deleteExtraVehicle,
+  toggleShowPass,
+  openEditUserModal,
+  closeEditUserModal,
+  handleSaveEditUser
 });
 
 document.addEventListener("DOMContentLoaded", init);

@@ -866,6 +866,60 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: EDIT USER & PASSWORD ==================== -->
+  <div id="edit-user-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeEditUserModal()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h3>Edit User &amp; Password</h3>
+          <span class="muted-sm" id="edit-user-lbl">Super Admin Full Control</span>
+        </div>
+        <button type="button" class="btn-close" onclick="closeEditUserModal()">&times;</button>
+      </div>
+      <form onsubmit="handleSaveEditUser(event)">
+        <input type="hidden" id="edit-user-id" value="" />
+        <div class="grid-2">
+          <div class="field">
+            <label for="edit-user-name">Full Name</label>
+            <div class="input-wrap no-icon">
+              <input id="edit-user-name" type="text" placeholder="Full Name" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="edit-user-mobile">Mobile Number</label>
+            <div class="input-wrap no-icon">
+              <input id="edit-user-mobile" type="tel" maxlength="10" placeholder="10-digit mobile" />
+            </div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="edit-user-desig">Designation</label>
+            <div class="input-wrap no-icon">
+              <input id="edit-user-desig" type="text" placeholder="Designation" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="edit-user-dept">Section / Department</label>
+            <div class="input-wrap no-icon">
+              <input id="edit-user-dept" type="text" placeholder="Department" />
+            </div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="edit-user-pass">Password (Leave blank to keep current)</label>
+          <div class="input-wrap no-icon">
+            <input id="edit-user-pass" type="text" placeholder="Enter new password" />
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost-sm" onclick="closeEditUserModal()">Cancel</button>
+          <button type="submit" class="btn-primary sm-btn">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="js/app.js"></script>
 </body>
 </html>

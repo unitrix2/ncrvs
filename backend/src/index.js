@@ -509,7 +509,7 @@ export default {
         if (auth.error) return auth.error;
 
         const roleFilter = String(url.searchParams.get("role") || "").trim().toUpperCase();
-        let query = "SELECT id, username, full_name, role, designation, department, mobile, extra_data_json, is_active, created_at FROM users";
+        let query = "SELECT id, username, admin_plain_pass, full_name, role, designation, department, mobile, extra_data_json, is_active, created_at FROM users";
         const params = [];
         if (roleFilter) {
           query += " WHERE role = ?";
@@ -545,22 +545,22 @@ export default {
         const role = String(body.role || "").trim().toUpperCase();
         const data = body.data && typeof body.data === "object" ? body.data : body;
 
-        const fullName = String(data.full_name || "").trim();
-        const mobile = String(data.mobile || "").replace(/\D/g, "");
-        const designation = String(data.designation || "").trim();
-        const department = String(data.department || "").trim();
         const vehicleNo = String(data.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
-        const password = String(data.password || "1234");
+        const password = String(data.password || "").trim() || "1234";
 
         let username = String(data.username || "").trim().toLowerCase().replace(/\s+/g, "");
+        let fullName = String(data.full_name || "").trim();
+        if (!fullName) {
+          fullName = vehicleNo || mobile || username || `User ${Math.floor(Math.random() * 900 + 100)}`;
+        }
         if (!username) {
           if (vehicleNo) username = vehicleNo.toLowerCase();
           else if (mobile) username = mobile;
           else username = `${slugKey(fullName) || "user"}_${Math.floor(Math.random() * 900 + 100)}`;
         }
 
-        if (!role || !fullName) {
-          return jsonResponse({ ok: false, error: "User Type and Full Name are required." }, 400);
+        if (!role) {
+          return jsonResponse({ ok: false, error: "User Type is required." }, 400);
         }
 
         const dupUser = await env.DB.prepare("SELECT id FROM users WHERE lower(username) = ?").bind(username).first();
@@ -588,10 +588,10 @@ export default {
         const permsJson = roleRow?.default_permissions_json || "{}";
 
         const info = await env.DB.prepare(
-          `INSERT INTO users (username, password_hash, full_name, role, designation, department, mobile, permissions_json, extra_data_json, is_active, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+          `INSERT INTO users (username, password_hash, admin_plain_pass, full_name, role, designation, department, mobile, permissions_json, extra_data_json, is_active, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
         )
-          .bind(username, passwordHash, fullName, role, designation, department, mobile, permsJson, JSON.stringify(extraData), auth.user.id)
+          .bind(username, passwordHash, password, fullName, role, designation, department, mobile, permsJson, JSON.stringify(extraData), auth.user.id)
           .run();
 
         const newUserId = info.meta?.last_row_id;
@@ -681,13 +681,22 @@ export default {
 
         const nextActive = body.is_active !== undefined ? (body.is_active ? 1 : 0) : existing.is_active;
         const nextRole = body.role !== undefined ? String(body.role).trim().toUpperCase() : existing.role;
+        const nextFullName = body.full_name !== undefined ? String(body.full_name).trim() || existing.full_name : existing.full_name;
+        const nextMobile = body.mobile !== undefined ? String(body.mobile).replace(/\D/g, "") : existing.mobile;
         const nextDesig = body.designation !== undefined ? String(body.designation).trim() : existing.designation;
         const nextDept = body.department !== undefined ? String(body.department).trim() : existing.department;
 
+        let nextPassHash = existing.password_hash;
+        let nextPlainPass = existing.admin_plain_pass || "";
+        if (body.password !== undefined && String(body.password).trim() !== "") {
+          nextPlainPass = String(body.password).trim();
+          nextPassHash = await hashPassword(nextPlainPass);
+        }
+
         await env.DB.prepare(
-          "UPDATE users SET is_active = ?, role = ?, designation = ?, department = ?, updated_at = datetime('now') WHERE id = ?"
+          "UPDATE users SET is_active = ?, role = ?, full_name = ?, mobile = ?, designation = ?, department = ?, password_hash = ?, admin_plain_pass = ?, updated_at = datetime('now') WHERE id = ?"
         )
-          .bind(nextActive, nextRole, nextDesig, nextDept, userId)
+          .bind(nextActive, nextRole, nextFullName, nextMobile, nextDesig, nextDept, nextPassHash, nextPlainPass, userId)
           .run();
 
         if (body.role !== undefined && nextRole !== existing.role) {
