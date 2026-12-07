@@ -393,11 +393,11 @@
             <span class="sb-pill" id="sb-users-pill">0</span>
           </button>
 
-          <button type="button" class="sb-item" data-tab="builder" data-tooltip="User Types &amp; Fields" onclick="switchDashTab('builder')">
+          <button type="button" class="sb-item" data-tab="builder" data-tooltip="Control Panel" onclick="switchDashTab('builder')">
             <span class="sb-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
             </span>
-            <span class="sb-label">User Types &amp; Fields</span>
+            <span class="sb-label">Control Panel</span>
             <span class="sb-pill emerald" id="sb-roles-pill">0</span>
           </button>
         </nav>
@@ -495,9 +495,9 @@
             <div class="m-icon emerald">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
             </div>
-            <h3>User Types &amp; Form Builder</h3>
-            <p>Create User Types and add, edit, delete, or reorder every registration field for each role.</p>
-            <span class="m-badge active">Customize Forms &rarr;</span>
+            <h3>Control Panel</h3>
+            <p>Manage User Types, customize registration fields &amp; order, and configure depot settings.</p>
+            <span class="m-badge active">Open Control Panel &rarr;</span>
           </div>
 
           <div class="module-card">
@@ -573,44 +573,66 @@
         </div>
       </div>
 
-      <!-- TAB 3: USER TYPES & FIELD BUILDER -->
+      <!-- TAB 3: CONTROL PANEL -->
       <div id="tab-builder" class="dash-tab-pane hidden">
         <div class="section-header">
           <div>
-            <h2>User Types &amp; Form Field Control</h2>
-            <p>Create User Types and add, edit, delete, or reorder fields for each registration form.</p>
+            <h2>Control Panel</h2>
+            <p>Structured administration for User Types, Registration Fields, and future Depot controls.</p>
           </div>
-          <div class="header-actions">
-            <button type="button" class="btn-secondary" onclick="openRoleModal()">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              Create User Type
+          <div class="cp-subtabs" role="tablist">
+            <button type="button" class="cp-tab active" data-cp="roles" onclick="switchControlPanelTab('roles')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              User Types
+            </button>
+            <button type="button" class="cp-tab" data-cp="fields" onclick="switchControlPanelTab('fields')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+              Form Fields
             </button>
           </div>
         </div>
 
-        <div class="builder-layout">
-          <!-- Left: User Types List -->
-          <div class="glass-panel">
-            <div class="panel-head">
-              <h3>User Types</h3>
-              <span class="muted-sm">Click to edit fields</span>
-            </div>
-            <div id="builder-roles-list" class="builder-roles-list"></div>
-          </div>
-
-          <!-- Right: Fields Manager for Selected User Type -->
+        <!-- Control Panel Sub-Tab 1: User Types -->
+        <div id="cp-pane-roles" class="cp-pane">
           <div class="glass-panel">
             <div class="panel-head">
               <div>
-                <h3 id="builder-role-title">Fields Configuration</h3>
-                <p id="builder-role-sub" class="muted-sm">Use arrows to set which field appears first or later.</p>
+                <h3>Manage User Types</h3>
+                <p class="muted-sm">Create, edit, or delete User Types (Guard, Rider, Supervisor, etc.).</p>
               </div>
-              <button type="button" class="btn-secondary emerald" onclick="openFieldModal()">
+              <button type="button" class="btn-secondary" onclick="openRoleModal()">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                Add Field
+                Create User Type
               </button>
             </div>
-            <div id="builder-fields-list" class="builder-fields-list"></div>
+            <div id="builder-roles-grid" class="cp-roles-grid"></div>
+          </div>
+        </div>
+
+        <!-- Control Panel Sub-Tab 2: Form Fields -->
+        <div id="cp-pane-fields" class="cp-pane hidden">
+          <div class="builder-layout">
+            <div class="glass-panel">
+              <div class="panel-head">
+                <h3>Select User Type</h3>
+                <span class="muted-sm">Choose role to edit fields</span>
+              </div>
+              <div id="builder-roles-list" class="builder-roles-list"></div>
+            </div>
+
+            <div class="glass-panel">
+              <div class="panel-head">
+                <div>
+                  <h3 id="builder-role-title">Fields Configuration</h3>
+                  <p id="builder-role-sub" class="muted-sm">Use arrows to set which field appears first or later.</p>
+                </div>
+                <button type="button" class="btn-secondary emerald" onclick="openFieldModal()">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Add Field
+                </button>
+              </div>
+              <div id="builder-fields-list" class="builder-fields-list"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -675,6 +697,7 @@
                 <option value="select">Dropdown (Select)</option>
                 <option value="number">Number</option>
                 <option value="date">Date</option>
+                <option value="photo">Photo (Camera + Browse)</option>
                 <option value="password">Password</option>
                 <option value="textarea">Long Text / Address</option>
               </select>
@@ -712,6 +735,42 @@
           <button type="submit" class="btn-primary emerald sm-btn">Save Field</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: LIVE CAMERA CAPTURE WITH FLASH ==================== -->
+  <div id="camera-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeCameraModal()">
+    <div class="modal-card camera-modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="cam-modal-title">Capture Photo</h3>
+          <span class="muted-sm">Align subject clearly inside the frame</span>
+        </div>
+        <button type="button" class="btn-close" onclick="closeCameraModal()">&times;</button>
+      </div>
+
+      <div class="camera-stage">
+        <video id="cam-video" autoplay playsinline muted></video>
+        <canvas id="cam-canvas" class="hidden"></canvas>
+        <div class="cam-frame-guide"></div>
+        <div id="cam-flash-pill" class="cam-flash-pill hidden">FLASH ON</div>
+      </div>
+
+      <div class="camera-controls">
+        <button type="button" id="cam-flash-btn" class="cam-ctrl-btn" onclick="toggleCameraFlash()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span id="cam-flash-lbl">Flash Off</span>
+        </button>
+
+        <button type="button" class="cam-shutter-btn" onclick="captureCameraPhoto()" aria-label="Capture Photo">
+          <span class="shutter-inner"></span>
+        </button>
+
+        <button type="button" class="cam-ctrl-btn" onclick="switchCameraFacing()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          <span>Flip Cam</span>
+        </button>
+      </div>
     </div>
   </div>
 

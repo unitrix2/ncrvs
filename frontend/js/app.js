@@ -103,6 +103,7 @@ async function loadSupervisors() {
       opt.textContent = s.designation ? `${s.full_name} (${s.designation})` : s.full_name;
       select.appendChild(opt);
     });
+    enhanceAllSelects(document);
   } catch {
     // fallback
   }
@@ -151,7 +152,7 @@ function switchDashTab(tabName) {
   const titles = {
     overview: "Overview",
     registration: "User Registration",
-    builder: "User Types & Form Builder"
+    builder: "Control Panel"
   };
   if ($("page-title")) $("page-title").textContent = titles[tabName] || "NCRVS";
   toggleMobileSidebar(false);
@@ -165,14 +166,26 @@ function switchDashTab(tabName) {
     renderDynamicRegForm();
     renderUsersList();
   } else if (tabName === "builder") {
+    renderBuilderRolesGrid();
     renderBuilderRoles();
     renderBuilderFields();
   }
 }
 
+function switchControlPanelTab(cpTab) {
+  document.querySelectorAll(".cp-tab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.cp === cpTab);
+  });
+  ["roles", "fields"].forEach((t) => {
+    const el = $(`cp-pane-${t}`);
+    if (el) el.classList.toggle("hidden", t !== cpTab);
+  });
+}
+
 function openBuilderForCurrentRole() {
   state.activeBuilderRole = state.activeRegRole;
   switchDashTab("builder");
+  switchControlPanelTab("fields");
   loadFieldsForRole(state.activeBuilderRole);
 }
 
@@ -207,6 +220,7 @@ async function loadAdminWorkspace() {
     renderRolePills();
     renderDynamicRegForm();
     renderUsersList();
+    renderBuilderRolesGrid();
     renderBuilderRoles();
     renderBuilderFields();
   } catch (err) {
@@ -288,7 +302,28 @@ function renderDynamicRegForm() {
           <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="text" maxlength="12" inputmode="numeric"
             placeholder="${esc(f.placeholder || "12-digit Aadhaar")}"
             oninput="handleAadhaarLive(this)" ${reqAttr} />
-          <span class="aadhaar-badge" id="${esc(id)}_badge">0/12</span>
+          <span class="aadhaar-status-icon hidden" id="${esc(id)}_icon"></span>
+        </div>`;
+      } else if (f.field_type === "photo") {
+        controlHtml = `<div class="photo-field-card" id="${esc(id)}_card">
+          <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="hidden" ${reqAttr} />
+          <input id="${esc(id)}_file" type="file" accept="image/*" class="hidden" onchange="handlePhotoFileSelect(this, '${esc(id)}')" />
+          <div class="photo-thumb" id="${esc(id)}_thumb">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </div>
+          <div class="photo-actions">
+            <button type="button" class="btn-photo cam" onclick="openCameraModal('${esc(id)}', '${esc(f.label)}')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              Camera
+            </button>
+            <button type="button" class="btn-photo browse" onclick="document.getElementById('${esc(id)}_file').click()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              Browse
+            </button>
+            <button type="button" class="btn-photo clear hidden" id="${esc(id)}_clear" onclick="clearPhotoField('${esc(id)}')">
+              Clear
+            </button>
+          </div>
         </div>`;
       } else if (f.field_type === "vehicle_no") {
         controlHtml = `<div class="input-wrap no-icon">
@@ -325,15 +360,32 @@ function renderDynamicRegForm() {
       </div>`;
     })
     .join("");
+  enhanceAllSelects(grid);
 }
 
 function handleAadhaarLive(input) {
   input.value = input.value.replace(/\D/g, "").slice(0, 12);
-  const badge = $(`${input.id}_badge`);
-  if (!badge) return;
+  const iconEl = $(`${input.id}_icon`);
   const len = input.value.length;
-  badge.textContent = len === 12 ? "12/12 OK" : `${len}/12`;
-  badge.classList.toggle("valid", len === 12);
+
+  input.classList.remove("aadhaar-valid", "aadhaar-invalid");
+  if (!iconEl) return;
+
+  if (len === 0) {
+    iconEl.classList.add("hidden");
+    iconEl.classList.remove("valid", "invalid");
+    iconEl.innerHTML = "";
+  } else if (len === 12) {
+    input.classList.add("aadhaar-valid");
+    iconEl.classList.remove("hidden", "invalid");
+    iconEl.classList.add("valid");
+    iconEl.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>`;
+  } else {
+    input.classList.add("aadhaar-invalid");
+    iconEl.classList.remove("hidden", "valid");
+    iconEl.classList.add("invalid");
+    iconEl.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+  }
 }
 
 async function handleCreateUser(e) {
@@ -626,6 +678,7 @@ function openFieldModal(fieldId = null) {
   $("field-modal-title").textContent = existing ? `Edit Field (${existing.label})` : "Add Registration Field";
   $("field-label-input").value = existing ? existing.label : "";
   $("field-type-input").value = existing ? existing.field_type : "text";
+  syncCustomSelect($("field-type-input"));
   $("field-placeholder-input").value = existing ? existing.placeholder || "" : "";
   let opts = [];
   if (existing) {
@@ -771,10 +824,284 @@ function handleLogout() {
   showToast("Signed out safely.", "success");
 }
 
+// ==================== CONTROL PANEL ROLES GRID & FIELD BUILDER ====================
+function renderBuilderRolesGrid() {
+  const host = $("builder-roles-grid");
+  if (!host) return;
+  const roles = state.roles.filter((r) => r.role_key !== "SUPER_ADMIN");
+  if (!roles.length) {
+    host.innerHTML = `<div class="muted-sm">No user types created yet.</div>`;
+    return;
+  }
+  host.innerHTML = roles
+    .map((r) => `<div class="cp-role-card">
+      <div>
+        <div class="cp-role-top">
+          <div>
+            <strong>${esc(r.role_name)}</strong>
+            <span class="mono">${esc(r.role_key)}</span>
+          </div>
+          <div class="b-field-actions">
+            <button type="button" class="btn-icon" title="Edit User Type" onclick="openRoleModal('${esc(r.role_key)}')">&#9998;</button>
+            <button type="button" class="btn-icon danger" title="Delete User Type" onclick="deleteRole('${esc(r.role_key)}', '${esc(r.role_name)}')">&times;</button>
+          </div>
+        </div>
+        <p class="cp-role-desc" style="margin-top:0.55rem;">${esc(r.description || "Custom depot user type")}</p>
+      </div>
+      <div class="cp-role-foot">
+        <span class="muted-sm">${r.field_count || 0} fields &bull; ${r.user_count || 0} users</span>
+        <button type="button" class="btn-ghost-sm" onclick="openRoleFieldsFromGrid('${esc(r.role_key)}')">Edit Fields &rarr;</button>
+      </div>
+    </div>`)
+    .join("");
+}
+
+function openRoleFieldsFromGrid(roleKey) {
+  state.activeBuilderRole = roleKey;
+  switchControlPanelTab("fields");
+  renderBuilderRoles();
+  loadFieldsForRole(roleKey);
+}
+
+// ==================== CUSTOM ANIMATED DROPDOWNS ====================
+function enhanceAllSelects(root = document) {
+  const selects = root.querySelectorAll("select");
+  selects.forEach((sel) => {
+    if (sel.dataset.enhanced === "1") {
+      syncCustomSelect(sel);
+      return;
+    }
+    sel.dataset.enhanced = "1";
+    const wrap = sel.parentElement;
+    const hasIcon = wrap && wrap.querySelector(".input-icon") !== null;
+    if (wrap && hasIcon) wrap.classList.add("has-icon");
+
+    const box = document.createElement("div");
+    box.className = "cselect";
+
+    sel.classList.add("cselect-native");
+    sel.parentNode.insertBefore(box, sel);
+    box.appendChild(sel);
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "cselect-trigger";
+    trigger.innerHTML = `<span class="cselect-val"></span>
+      <svg class="cselect-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>`;
+
+    const menu = document.createElement("div");
+    menu.className = "cselect-menu";
+
+    box.appendChild(trigger);
+    box.appendChild(menu);
+
+    trigger.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const wasOpen = box.classList.contains("open");
+      document.querySelectorAll(".cselect.open").forEach((el) => el.classList.remove("open"));
+      if (!wasOpen) box.classList.add("open");
+    });
+
+    sel.addEventListener("change", () => syncCustomSelect(sel));
+    syncCustomSelect(sel);
+  });
+}
+
+function syncCustomSelect(sel) {
+  const box = sel.closest(".cselect");
+  if (!box) return;
+  const valSpan = box.querySelector(".cselect-val");
+  const menu = box.querySelector(".cselect-menu");
+  const selectedOpt = sel.options[sel.selectedIndex];
+
+  if (selectedOpt) {
+    valSpan.textContent = selectedOpt.textContent;
+    valSpan.classList.toggle("placeholder", selectedOpt.value === "");
+  }
+
+  menu.innerHTML = "";
+  Array.from(sel.options).forEach((opt, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `cselect-opt${idx === sel.selectedIndex ? " selected" : ""}`;
+    btn.innerHTML = `<span>${esc(opt.textContent)}</span>${
+      idx === sel.selectedIndex
+        ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"/></svg>`
+        : ""
+    }`;
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      sel.selectedIndex = idx;
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      box.classList.remove("open");
+    });
+    menu.appendChild(btn);
+  });
+}
+
+document.addEventListener("click", () => {
+  document.querySelectorAll(".cselect.open").forEach((el) => el.classList.remove("open"));
+});
+
+// ==================== PHOTO CAPTURE (CAMERA + FLASH + BROWSE) ====================
+const camState = {
+  targetInputId: null,
+  stream: null,
+  facingMode: "environment",
+  flashOn: false
+};
+
+function setPhotoFieldValue(inputId, dataUrl) {
+  const input = $(inputId);
+  const thumb = $(`${inputId}_thumb`);
+  const card = $(`${inputId}_card`);
+  const clearBtn = $(`${inputId}_clear`);
+  if (!input || !thumb || !card) return;
+
+  input.value = dataUrl || "";
+  if (dataUrl) {
+    thumb.innerHTML = `<img src="${dataUrl}" alt="Photo preview" />`;
+    card.classList.add("has-photo");
+    if (clearBtn) clearBtn.classList.remove("hidden");
+  } else {
+    thumb.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`;
+    card.classList.remove("has-photo");
+    if (clearBtn) clearBtn.classList.add("hidden");
+  }
+}
+
+function clearPhotoField(inputId) {
+  setPhotoFieldValue(inputId, "");
+  const fileEl = $(`${inputId}_file`);
+  if (fileEl) fileEl.value = "";
+}
+
+function compressImageSource(imgEl, maxDim = 520, quality = 0.76) {
+  const canvas = document.createElement("canvas");
+  let w = imgEl.videoWidth || imgEl.naturalWidth || imgEl.width;
+  let h = imgEl.videoHeight || imgEl.naturalHeight || imgEl.height;
+  if (w > maxDim || h > maxDim) {
+    if (w > h) {
+      h = Math.round((h * maxDim) / w);
+      w = maxDim;
+    } else {
+      w = Math.round((w * maxDim) / h);
+      h = maxDim;
+    }
+  }
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(imgEl, 0, 0, w, h);
+  return canvas.toDataURL("image/jpeg", quality);
+}
+
+function handlePhotoFileSelect(fileInput, targetInputId) {
+  const file = fileInput.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const compressed = compressImageSource(img);
+      setPhotoFieldValue(targetInputId, compressed);
+      showToast("Photo attached.", "success");
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+async function openCameraModal(targetInputId, label = "Capture Photo") {
+  camState.targetInputId = targetInputId;
+  camState.flashOn = false;
+  $("cam-modal-title").textContent = label;
+  updateFlashUI(false);
+  $("camera-modal").classList.remove("hidden");
+  await startCameraStream();
+}
+
+async function startCameraStream() {
+  stopCameraStream();
+  if (!navigator.mediaDevices?.getUserMedia) {
+    showToast("Camera API is not available in this browser.", "error");
+    return;
+  }
+  try {
+    camState.stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: camState.facingMode }, width: { ideal: 1280 }, height: { ideal: 960 } },
+      audio: false
+    });
+    const video = $("cam-video");
+    video.srcObject = camState.stream;
+    await video.play();
+  } catch (err) {
+    showToast("Could not access camera: " + err.message, "error");
+  }
+}
+
+function stopCameraStream() {
+  if (camState.stream) {
+    camState.stream.getTracks().forEach((t) => t.stop());
+    camState.stream = null;
+  }
+}
+
+function closeCameraModal() {
+  stopCameraStream();
+  $("camera-modal").classList.add("hidden");
+}
+
+function updateFlashUI(on) {
+  camState.flashOn = on;
+  const btn = $("cam-flash-btn");
+  const lbl = $("cam-flash-lbl");
+  const pill = $("cam-flash-pill");
+  if (btn) btn.classList.toggle("flash-on", on);
+  if (lbl) lbl.textContent = on ? "Flash On" : "Flash Off";
+  if (pill) pill.classList.toggle("hidden", !on);
+}
+
+async function toggleCameraFlash() {
+  const track = camState.stream?.getVideoTracks()?.[0];
+  if (!track) return;
+  const next = !camState.flashOn;
+  try {
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (!caps.torch) {
+      showToast("Flashlight (torch) is not supported on this camera.", "error");
+      return;
+    }
+    await track.applyConstraints({ advanced: [{ torch: next }] });
+    updateFlashUI(next);
+  } catch {
+    showToast("Unable to toggle flashlight on this device.", "error");
+  }
+}
+
+async function switchCameraFacing() {
+  camState.facingMode = camState.facingMode === "environment" ? "user" : "environment";
+  updateFlashUI(false);
+  await startCameraStream();
+}
+
+function captureCameraPhoto() {
+  const video = $("cam-video");
+  if (!video || !video.videoWidth) {
+    showToast("Camera feed not ready yet.", "error");
+    return;
+  }
+  const dataUrl = compressImageSource(video);
+  setPhotoFieldValue(camState.targetInputId, dataUrl);
+  closeCameraModal();
+  showToast("Photo captured!", "success");
+}
+
 async function init() {
   if (localStorage.getItem("ncrvs_sidebar_collapsed") === "1" && $("app-layout")) {
     $("app-layout").classList.add("collapsed");
   }
+  enhanceAllSelects(document);
   checkApiHealth();
   loadSupervisors();
 
@@ -801,9 +1128,11 @@ Object.assign(window, {
   handleCheckStatus,
   handleLogout,
   switchDashTab,
+  switchControlPanelTab,
   toggleSidebar,
   toggleMobileSidebar,
   openBuilderForCurrentRole,
+  openRoleFieldsFromGrid,
   selectRegRole,
   renderDynamicRegForm,
   handleAadhaarLive,
@@ -822,7 +1151,14 @@ Object.assign(window, {
   toggleOptionsInput,
   openFieldModal,
   closeFieldModal,
-  handleSaveField
+  handleSaveField,
+  openCameraModal,
+  closeCameraModal,
+  toggleCameraFlash,
+  switchCameraFacing,
+  captureCameraPhoto,
+  handlePhotoFileSelect,
+  clearPhotoField
 });
 
 document.addEventListener("DOMContentLoaded", init);
