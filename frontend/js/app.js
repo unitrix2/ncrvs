@@ -610,7 +610,7 @@ async function handleCreateUser(e) {
       return;
     }
     if (!isSuperAdmin && f.field_type === "aadhaar" && val && !verifyAadhaarClient(val).valid) {
-      errEl.textContent = `${f.label} is invalid (failed 12-digit Verhoeff check).`;
+      errEl.textContent = `Please enter a valid 12-digit ${f.label}.`;
       errEl.classList.remove("hidden");
       el.focus();
       return;
@@ -1732,7 +1732,7 @@ async function handleSignUp(e) {
       return;
     }
     if (f.field_type === "aadhaar" && val && !verifyAadhaarClient(val).valid) {
-      errEl.textContent = `${f.label} is invalid (failed 12-digit Verhoeff check).`;
+      errEl.textContent = `Please enter a valid 12-digit ${f.label}.`;
       errEl.classList.remove("hidden");
       el.focus();
       return;
