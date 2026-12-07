@@ -375,7 +375,11 @@ export default {
         const designation = String(data.designation || "").trim();
         const rawSup = data.approver_id || body.supervisor_id;
         const supervisorId = (rawSup && rawSup !== "ADMIN" && !isNaN(Number(rawSup))) ? Number(rawSup) : null;
-        const firmId = data.firm_id ? Number(data.firm_id) : null;
+        let firmId = data.firm_id ? Number(data.firm_id) : null;
+        if (!firmId && department) {
+          const firmMatch = await env.DB.prepare("SELECT id FROM firms WHERE lower(firm_name) = ?").bind(department.toLowerCase()).first();
+          if (firmMatch) firmId = firmMatch.id;
+        }
         const password = String(data.password || "").trim() || "1234";
 
         if (!fullName || !vehicleNo) {
@@ -439,6 +443,138 @@ export default {
           .first();
         if (!row) return jsonResponse({ ok: false, error: "No registration request found for that ID or Vehicle Number." }, 404);
         return jsonResponse({ ok: true, request: row });
+      }
+
+      // ==================== APPROVALS QUEUE (SUPER ADMIN & PROMOTED APPROVERS) ====================
+      if (path === "/api/approvals" && request.method === "GET") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        let perms = {};
+        try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+        const isSuper = u.role === "SUPER_ADMIN";
+        const canApprove = isSuper || u.role === "SUPERVISOR" || !!perms.approve_requests;
+        if (!canApprove) {
+          return jsonResponse({ ok: false, error: "Approval permission required." }, 403);
+        }
+
+        const statusFilter = String(url.searchParams.get("status") || "").trim().toUpperCase();
+        let sql = `
+          SELECT r.*, sup.full_name as approver_name, sup.designation as approver_designation, f.firm_name as linked_firm_name
+          FROM self_registration_requests r
+          LEFT JOIN users sup ON r.supervisor_id = sup.id
+          LEFT JOIN firms f ON r.firm_id = f.id
+        `;
+        const params = [];
+        const where = [];
+        if (statusFilter && statusFilter !== "ALL") {
+          where.push("r.status = ?");
+          params.push(statusFilter);
+        }
+        if (!isSuper) {
+          const fullUser = await env.DB.prepare("SELECT firm_id, department FROM users WHERE id = ?").bind(u.id).first();
+          const scopeConds = ["r.supervisor_id = ?"];
+          params.push(u.id);
+          if (fullUser?.firm_id) {
+            scopeConds.push("r.firm_id = ?");
+            params.push(fullUser.firm_id);
+          } else if (fullUser?.department) {
+            scopeConds.push("lower(r.department) = lower(?)");
+            params.push(fullUser.department);
+          }
+          where.push(`(${scopeConds.join(" OR ")})`);
+        }
+        if (where.length) sql += " WHERE " + where.join(" AND ");
+        sql += " ORDER BY CASE r.status WHEN 'PENDING' THEN 0 ELSE 1 END, r.id DESC";
+
+        const stmt = env.DB.prepare(sql);
+        const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
+        return jsonResponse({ ok: true, requests: results || [] });
+      }
+
+      const reviewMatch = path.match(/^\/api\/approvals\/(\d+)\/review$/);
+      if (reviewMatch && request.method === "POST") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        let perms = {};
+        try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+        const isSuper = u.role === "SUPER_ADMIN";
+        if (!isSuper && u.role !== "SUPERVISOR" && !perms.approve_requests) {
+          return jsonResponse({ ok: false, error: "Approval permission required." }, 403);
+        }
+
+        const reqId = Number(reviewMatch[1]);
+        const reqRow = await env.DB.prepare("SELECT * FROM self_registration_requests WHERE id = ?").bind(reqId).first();
+        if (!reqRow) return jsonResponse({ ok: false, error: "Request not found." }, 404);
+        if (reqRow.status !== "PENDING") {
+          return jsonResponse({ ok: false, error: `Request is already ${reqRow.status}.` }, 400);
+        }
+
+        const body = await request.json().catch(() => ({}));
+        const action = String(body.action || "").trim().toUpperCase();
+        const remarks = String(body.remarks || "").trim();
+        if (!["APPROVE", "REJECT"].includes(action)) {
+          return jsonResponse({ ok: false, error: "Action must be APPROVE or REJECT." }, 400);
+        }
+
+        const nextStatus = action === "APPROVE" ? "APPROVED" : "REJECTED";
+        await env.DB.prepare(
+          "UPDATE self_registration_requests SET status = ?, remarks = ?, reviewed_at = datetime('now'), reviewed_by = ? WHERE id = ?"
+        )
+          .bind(nextStatus, remarks, u.id, reqId)
+          .run();
+
+        if (action === "APPROVE") {
+          let extra = {};
+          try { extra = JSON.parse(reqRow.extra_data_json || "{}"); } catch { extra = {}; }
+          const vehNo = String(reqRow.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
+          const username = (vehNo ? vehNo.toLowerCase() : reqRow.mobile) || `user_${reqId}`;
+
+          let userRow = await env.DB.prepare("SELECT id FROM users WHERE lower(username) = ?").bind(username).first();
+          let userId = userRow?.id;
+          if (!userId) {
+            const roleRow = await env.DB.prepare("SELECT default_permissions_json FROM roles WHERE role_key = 'RIDER'").first();
+            const info = await env.DB.prepare(
+              `INSERT INTO users (username, password_hash, full_name, role, designation, department, firm_id, mobile, permissions_json, extra_data_json, is_active, created_by)
+               VALUES (?, ?, ?, 'RIDER', ?, ?, ?, ?, ?, ?, 1, ?)`
+            )
+              .bind(
+                username,
+                reqRow.password_hash,
+                reqRow.full_name,
+                reqRow.designation || "",
+                reqRow.department || "",
+                reqRow.firm_id || null,
+                reqRow.mobile || "",
+                roleRow?.default_permissions_json || "{}",
+                reqRow.extra_data_json || "{}",
+                u.id
+              )
+              .run();
+            userId = info.meta?.last_row_id;
+          }
+
+          if (vehNo && userId) {
+            const dupVeh = await env.DB.prepare("SELECT id FROM vehicles WHERE vehicle_no = ?").bind(vehNo).first();
+            if (!dupVeh) {
+              await env.DB.prepare(
+                `INSERT INTO vehicles (user_id, vehicle_no, vehicle_type, category, pass_status, is_primary)
+                 VALUES (?, ?, ?, ?, 'ACTIVE', 1)`
+              )
+                .bind(userId, vehNo, reqRow.vehicle_type || "2W", extra.category || "")
+                .run();
+            }
+          }
+        }
+
+        await env.DB.prepare(
+          "INSERT INTO audit_logs (actor_id, actor_username, action, target, details_json) VALUES (?, ?, ?, ?, ?)"
+        )
+          .bind(u.id, u.username, `${action}_REQUEST`, reqRow.request_code, JSON.stringify({ vehicle_no: reqRow.vehicle_no, remarks }))
+          .run();
+
+        return jsonResponse({ ok: true, status: nextStatus });
       }
 
       // ==================== ADMIN: ROLES (USER TYPES) ====================
