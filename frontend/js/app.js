@@ -188,13 +188,42 @@ function showDashboard(user) {
   if (auditBtn) auditBtn.classList.toggle("hidden", !canAuditLogs);
   const gateBtn = document.querySelector('.cp-tab[data-rep="gate"]');
   if (gateBtn) gateBtn.classList.toggle("hidden", !canGateLogs);
+  const savedRep = localStorage.getItem("ncrvs_active_rep_tab");
   if (!canGateLogs && canAuditLogs) activeReportTab = "audit";
-  else activeReportTab = "gate";
+  else if (savedRep && ["gate", "directory", "individual", "approvals", "audit"].includes(savedRep)) {
+    activeReportTab = (savedRep === "audit" && !canAuditLogs) ? "gate" : savedRep;
+  } else {
+    activeReportTab = "gate";
+  }
 
-  if (isSuper) loadAdminWorkspace();
-  if (canApprove) loadApprovals();
-  if (canReports) loadReportExportSettings();
-  if (canGateControl) loadGateDashboard();
+  const savedCp = localStorage.getItem("ncrvs_active_cp_tab");
+  if (savedCp && ["roles", "fields", "permissions", "selfreg", "firms", "export"].includes(savedCp)) {
+    switchControlPanelTab(savedCp);
+  }
+  const savedStk = localStorage.getItem("ncrvs_active_stk_tab");
+  if (savedStk && ["thermal", "sheet", "posters"].includes(savedStk)) {
+    switchStickerStudioMode(savedStk);
+  }
+
+  const savedTab = localStorage.getItem("ncrvs_active_tab");
+  const savedBtn = savedTab ? document.querySelector(`.sb-item[data-tab="${savedTab}"]`) : null;
+  const savedScrollY = Number(sessionStorage.getItem("ncrvs_scroll_y") || 0);
+
+  const bootJobs = [];
+  if (isSuper) bootJobs.push(loadAdminWorkspace());
+  if (canApprove) bootJobs.push(loadApprovals());
+  if (canReports) bootJobs.push(loadReportExportSettings());
+  if (canGateControl) bootJobs.push(loadGateDashboard());
+
+  if (savedTab && savedBtn && !savedBtn.classList.contains("hidden")) {
+    switchDashTab(savedTab);
+  }
+
+  if (savedScrollY > 0) {
+    Promise.allSettled(bootJobs).then(() => {
+      setTimeout(() => window.scrollTo({ top: savedScrollY, behavior: "instant" }), 120);
+    });
+  }
 
   if (user.must_change_password) {
     $("fp-new-pass").value = "";
@@ -256,6 +285,7 @@ function toggleMobileSidebar(open) {
 }
 
 function switchDashTab(tabName) {
+  localStorage.setItem("ncrvs_active_tab", tabName);
   document.querySelectorAll(".sb-item[data-tab]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
   });
@@ -287,6 +317,7 @@ function switchDashTab(tabName) {
     renderUsersList();
   } else if (tabName === "reports") {
     switchReportTab(activeReportTab);
+    loadCurrentReport();
   } else if (tabName === "gate") {
     loadGateDashboard();
   } else if (tabName === "stickers") {
@@ -302,6 +333,7 @@ function switchDashTab(tabName) {
 }
 
 function switchControlPanelTab(cpTab) {
+  localStorage.setItem("ncrvs_active_cp_tab", cpTab);
   document.querySelectorAll(".cp-tab[data-cp]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.cp === cpTab);
   });
@@ -2681,6 +2713,7 @@ async function handleSaveExportSettings(e) {
 
 function switchReportTab(repTab) {
   activeReportTab = repTab;
+  localStorage.setItem("ncrvs_active_rep_tab", repTab);
   document.querySelectorAll('.cp-tab[data-rep]').forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.rep === repTab);
   });
@@ -3812,6 +3845,7 @@ let stickerPolicyLoaded = false;
 
 function switchStickerStudioMode(pane) {
   activeStickerPane = pane;
+  localStorage.setItem("ncrvs_active_stk_tab", pane);
   document.querySelectorAll('.cp-tab[data-stk-pane]').forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.stkPane === pane);
   });
@@ -5026,5 +5060,15 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   submitInAppDialog,
   toggleTheme
 });
+
+let scrollSaveTimer = null;
+window.addEventListener("scroll", () => {
+  clearTimeout(scrollSaveTimer);
+  scrollSaveTimer = setTimeout(() => {
+    if (!$("app-view")?.classList.contains("hidden")) {
+      sessionStorage.setItem("ncrvs_scroll_y", String(Math.round(window.scrollY)));
+    }
+  }, 150);
+}, { passive: true });
 
 document.addEventListener("DOMContentLoaded", init);
