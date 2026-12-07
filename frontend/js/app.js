@@ -129,10 +129,33 @@ function showAuth() {
   $("auth-view").classList.remove("hidden");
 }
 
+function toggleSidebar() {
+  const layout = $("app-layout");
+  if (!layout) return;
+  const collapsed = layout.classList.toggle("collapsed");
+  localStorage.setItem("ncrvs_sidebar_collapsed", collapsed ? "1" : "0");
+}
+
+function toggleMobileSidebar(open) {
+  const sb = $("sidebar");
+  const bd = $("sidebar-backdrop");
+  if (!sb || !bd) return;
+  sb.classList.toggle("mobile-open", open);
+  bd.classList.toggle("hidden", !open);
+}
+
 function switchDashTab(tabName) {
-  document.querySelectorAll(".nav-tab").forEach((btn) => {
+  document.querySelectorAll(".sb-item[data-tab]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === tabName);
   });
+  const titles = {
+    overview: "Overview",
+    registration: "User Registration",
+    builder: "User Types & Form Builder"
+  };
+  if ($("page-title")) $("page-title").textContent = titles[tabName] || "NCRVS";
+  toggleMobileSidebar(false);
+
   ["overview", "registration", "builder"].forEach((t) => {
     const el = $(`tab-${t}`);
     if (el) el.classList.toggle("hidden", t !== tabName);
@@ -173,6 +196,8 @@ async function loadAdminWorkspace() {
 
     $("stat-roles-count").textContent = nonAdminRoles.length;
     $("stat-users-count").textContent = state.users.length;
+    if ($("sb-roles-pill")) $("sb-roles-pill").textContent = nonAdminRoles.length;
+    if ($("sb-users-pill")) $("sb-users-pill").textContent = state.users.length;
 
     await Promise.all([
       loadFieldsForRole(state.activeRegRole),
@@ -747,6 +772,9 @@ function handleLogout() {
 }
 
 async function init() {
+  if (localStorage.getItem("ncrvs_sidebar_collapsed") === "1" && $("app-layout")) {
+    $("app-layout").classList.add("collapsed");
+  }
   checkApiHealth();
   loadSupervisors();
 
@@ -773,6 +801,8 @@ Object.assign(window, {
   handleCheckStatus,
   handleLogout,
   switchDashTab,
+  toggleSidebar,
+  toggleMobileSidebar,
   openBuilderForCurrentRole,
   selectRegRole,
   renderDynamicRegForm,

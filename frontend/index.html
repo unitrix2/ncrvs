@@ -354,48 +354,110 @@
 
   <!-- ==================== AUTHENTICATED DASHBOARD SHELL ==================== -->
   <section id="app-view" class="app-shell hidden">
-    <header class="topbar">
-      <div class="topbar-left">
-        <div class="logo-mark sm">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-        </div>
-        <div>
-          <div class="topbar-title">NCRVS &bull; Coaching Depot Kanpur</div>
-          <div class="topbar-sub">Vehicle Safety &amp; Gate Control System</div>
-        </div>
-      </div>
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden" onclick="toggleMobileSidebar(false)"></div>
 
-      <nav class="topbar-nav" aria-label="Dashboard Navigation">
-        <button type="button" class="nav-tab active" data-tab="overview" onclick="switchDashTab('overview')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-          Overview
-        </button>
-        <button type="button" class="nav-tab" data-tab="registration" onclick="switchDashTab('registration')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
-          Registration
-        </button>
-        <button type="button" class="nav-tab" data-tab="builder" onclick="switchDashTab('builder')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-          User Types &amp; Fields
-        </button>
-      </nav>
+    <div class="app-layout" id="app-layout">
+      <!-- COLLAPSIBLE LEFT SIDEBAR -->
+      <aside id="sidebar" class="sidebar" aria-label="Main Sidebar Navigation">
+        <div class="sidebar-top">
+          <div class="sidebar-brand">
+            <div class="logo-mark sm">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
+            <div class="sb-brand-text">
+              <div class="sb-title">NCRVS</div>
+              <div class="sb-sub">KANPUR DEPOT</div>
+            </div>
+          </div>
 
-      <div class="topbar-right">
-        <div class="user-pill">
-          <span class="user-avatar" id="dash-avatar">A</span>
-          <div class="user-meta">
-            <strong id="dash-name">Super Admin</strong>
-            <span id="dash-role" class="mono">SUPER_ADMIN</span>
+          <button type="button" id="sidebar-toggle-btn" class="sb-collapse-btn" onclick="toggleSidebar()" title="Collapse / Expand Sidebar" aria-label="Toggle Sidebar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+        </div>
+
+        <div class="sb-section-label">WORKSPACE</div>
+        <nav class="sb-nav">
+          <button type="button" class="sb-item active" data-tab="overview" data-tooltip="Overview" onclick="switchDashTab('overview')">
+            <span class="sb-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+            </span>
+            <span class="sb-label">Overview</span>
+          </button>
+
+          <button type="button" class="sb-item" data-tab="registration" data-tooltip="Registration" onclick="switchDashTab('registration')">
+            <span class="sb-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+            </span>
+            <span class="sb-label">Registration</span>
+            <span class="sb-pill" id="sb-users-pill">0</span>
+          </button>
+
+          <button type="button" class="sb-item" data-tab="builder" data-tooltip="User Types &amp; Fields" onclick="switchDashTab('builder')">
+            <span class="sb-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            </span>
+            <span class="sb-label">User Types &amp; Fields</span>
+            <span class="sb-pill emerald" id="sb-roles-pill">0</span>
+          </button>
+        </nav>
+
+        <div class="sb-section-label">UPCOMING MODULES</div>
+        <div class="sb-nav sb-upcoming">
+          <div class="sb-item muted" data-tooltip="Role Permissions (Next)">
+            <span class="sb-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </span>
+            <span class="sb-label">Permissions</span>
+            <span class="sb-soon">Soon</span>
+          </div>
+          <div class="sb-item muted" data-tooltip="Gate Entry / Exit (Next)">
+            <span class="sb-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            </span>
+            <span class="sb-label">Gate Control</span>
+            <span class="sb-soon">Soon</span>
           </div>
         </div>
-        <button type="button" class="btn-logout" onclick="handleLogout()">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-          Logout
-        </button>
-      </div>
-    </header>
 
-    <div class="dash-container">
+        <div class="sidebar-footer">
+          <div class="sb-user-card">
+            <span class="user-avatar" id="dash-avatar">A</span>
+            <div class="sb-user-meta">
+              <strong id="dash-name">Super Admin</strong>
+              <span id="dash-role" class="mono">SUPER_ADMIN</span>
+            </div>
+          </div>
+          <button type="button" class="sb-logout-btn" onclick="handleLogout()" data-tooltip="Logout">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span class="sb-label">Logout</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- MAIN CONTENT AREA -->
+      <div class="main-stage">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" class="mob-menu-btn" onclick="toggleMobileSidebar(true)" aria-label="Open Menu">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
+            <div>
+              <div class="topbar-title" id="page-title">Overview</div>
+              <div class="topbar-sub">Coaching Depot Kanpur &bull; Vehicle Safety &amp; Gate Control</div>
+            </div>
+          </div>
+
+          <div class="topbar-right">
+            <span class="api-badge">D1 Connected</span>
+            <button type="button" class="btn-logout" onclick="handleLogout()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              Logout
+            </button>
+          </div>
+        </header>
+
+        <div class="dash-container">
       <!-- TAB 1: OVERVIEW -->
       <div id="tab-overview" class="dash-tab-pane">
         <div class="welcome-banner">
@@ -551,6 +613,8 @@
             <div id="builder-fields-list" class="builder-fields-list"></div>
           </div>
         </div>
+      </div>
+    </div>
       </div>
     </div>
   </section>
