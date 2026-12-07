@@ -224,12 +224,16 @@ export default {
         ).all();
         const s = {};
         for (const r of results || []) s[r.key] = r.value;
+        let selectedFields = [];
+        try { selectedFields = JSON.parse(s.export_selected_fields || "[]"); } catch { selectedFields = []; }
         return jsonResponse({
           ok: true,
           settings: {
             export_include_user: s.export_include_user !== "0",
             export_include_datetime: s.export_include_datetime !== "0",
-            export_filename_template: s.export_filename_template || "NCRVS_{report}_{date}_{time}"
+            export_filename_template: s.export_filename_template || "NCRVS_{report}_{date}_{time}",
+            export_aadhaar_format: s.export_aadhaar_format || "masked",
+            export_selected_fields: Array.isArray(selectedFields) ? selectedFields : []
           }
         });
       }
@@ -382,6 +386,205 @@ export default {
         const stmt = env.DB.prepare(sql);
         const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
         return jsonResponse({ ok: true, logs: results || [] });
+      }
+
+      // ==================== GATE CONTROL & QR SCANNER ====================
+      if (path === "/api/gate/lookup" && request.method === "GET") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        let perms = {};
+        try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+        const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
+        const canGateScan = isSuper || !!perms.gate_scan || !!perms.view_gate_logs || u.role === "GUARD" || u.role === "SUPERVISOR";
+        if (!canGateScan) {
+          return jsonResponse({ ok: false, error: "Gate Control permission required." }, 403);
+        }
+
+        let rawQ = String(url.searchParams.get("q") || "").trim().toUpperCase();
+        if (!rawQ) return jsonResponse({ ok: false, error: "Please scan a QR code or enter a Vehicle Number." }, 400);
+
+        // Support QR payload format NCRVS:VEH:<VEHICLE_NO>:U<USER_ID> or plain vehicle number
+        let vehNo = rawQ;
+        if (rawQ.startsWith("NCRVS:VEH:")) {
+          const parts = rawQ.split(":");
+          vehNo = (parts[2] || "").replace(/\s+/g, "").toUpperCase();
+        } else {
+          vehNo = rawQ.replace(/\s+/g, "").toUpperCase();
+        }
+
+        const vehicle = await env.DB.prepare(
+          "SELECT * FROM vehicles WHERE upper(vehicle_no) = ? LIMIT 1"
+        ).bind(vehNo).first();
+
+        if (!vehicle) {
+          return jsonResponse({ ok: false, error: `Vehicle ${vehNo} is not registered in NCRVS.` }, 404);
+        }
+
+        const owner = await env.DB.prepare(
+          `SELECT u.id, u.username, u.full_name, u.role, u.designation, u.department, u.firm_id, f.firm_name, u.mobile, u.extra_data_json, u.is_active
+           FROM users u LEFT JOIN firms f ON u.firm_id = f.id WHERE u.id = ?`
+        ).bind(vehicle.user_id).first();
+
+        let extra = {};
+        try { extra = JSON.parse(owner?.extra_data_json || "{}"); } catch { extra = {}; }
+
+        const openEntry = await env.DB.prepare(
+          "SELECT * FROM gate_logs WHERE upper(vehicle_no) = ? AND movement_type = 'ENTRY' AND exit_time IS NULL ORDER BY id DESC LIMIT 1"
+        ).bind(vehNo).first();
+
+        return jsonResponse({
+          ok: true,
+          vehicle,
+          owner: owner ? {
+            id: owner.id,
+            username: owner.username,
+            full_name: owner.full_name,
+            role: owner.role,
+            designation: owner.designation,
+            department: owner.department,
+            firm_id: owner.firm_id,
+            firm_name: owner.firm_name,
+            mobile: owner.mobile,
+            is_active: owner.is_active,
+            rider_photo: extra.rider_photo || ""
+          } : null,
+          inside: !!openEntry,
+          open_entry: openEntry || null
+        });
+      }
+
+      if (path === "/api/gate/inside" && request.method === "GET") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        let perms = {};
+        try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+        const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
+        const canGateScan = isSuper || !!perms.gate_scan || !!perms.view_gate_logs || u.role === "GUARD" || u.role === "SUPERVISOR";
+        if (!canGateScan) {
+          return jsonResponse({ ok: false, error: "Gate Control permission required." }, 403);
+        }
+
+        const { results: insideRows } = await env.DB.prepare(
+          "SELECT * FROM gate_logs WHERE movement_type = 'ENTRY' AND exit_time IS NULL ORDER BY id DESC LIMIT 100"
+        ).all();
+
+        const { results: recentRows } = await env.DB.prepare(
+          "SELECT * FROM gate_logs ORDER BY id DESC LIMIT 25"
+        ).all();
+
+        return jsonResponse({ ok: true, inside: insideRows || [], recent: recentRows || [] });
+      }
+
+      if (path === "/api/gate/scan" && request.method === "POST") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        let perms = {};
+        try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+        const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
+        const canGateScan = isSuper || !!perms.gate_scan || u.role === "GUARD" || u.role === "SUPERVISOR";
+        if (!canGateScan) {
+          return jsonResponse({ ok: false, error: "Gate Scan permission required." }, 403);
+        }
+
+        const body = await request.json().catch(() => ({}));
+        const vehNo = String(body.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
+        const action = String(body.action || "ENTRY").trim().toUpperCase();
+        const gateName = String(body.gate_name || "Main Gate").trim();
+        const safetyStatus = String(body.safety_status || "PASS").trim().toUpperCase();
+        const safetyNotes = String(body.safety_notes || "").trim();
+
+        if (!vehNo) return jsonResponse({ ok: false, error: "Vehicle Number is required." }, 400);
+        if (!["ENTRY", "EXIT"].includes(action)) {
+          return jsonResponse({ ok: false, error: "Action must be ENTRY or EXIT." }, 400);
+        }
+
+        const vehicle = await env.DB.prepare("SELECT * FROM vehicles WHERE upper(vehicle_no) = ? LIMIT 1").bind(vehNo).first();
+        if (!vehicle) return jsonResponse({ ok: false, error: `Vehicle ${vehNo} not found.` }, 404);
+        if (vehicle.pass_status !== "ACTIVE" && action === "ENTRY") {
+          return jsonResponse({ ok: false, error: `Vehicle pass is ${vehicle.pass_status}. Entry blocked.` }, 403);
+        }
+
+        const owner = await env.DB.prepare(
+          "SELECT u.*, f.firm_name FROM users u LEFT JOIN firms f ON u.firm_id = f.id WHERE u.id = ?"
+        ).bind(vehicle.user_id).first();
+
+        if (action === "ENTRY") {
+          const openEntry = await env.DB.prepare(
+            "SELECT id FROM gate_logs WHERE upper(vehicle_no) = ? AND movement_type = 'ENTRY' AND exit_time IS NULL LIMIT 1"
+          ).bind(vehNo).first();
+          if (openEntry) {
+            return jsonResponse({ ok: false, error: `${vehNo} is already marked INSIDE Depot.` }, 409);
+          }
+
+          await env.DB.prepare(
+            `INSERT INTO gate_logs
+             (vehicle_no, vehicle_type, user_id, owner_name, category, department, firm_id, firm_name, movement_type, gate_name, guard_id, guard_name, safety_status, safety_notes)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ENTRY', ?, ?, ?, ?, ?)`
+          )
+            .bind(
+              vehNo,
+              vehicle.vehicle_type || "2W",
+              owner?.id || null,
+              owner?.full_name || "",
+              vehicle.category || "",
+              owner?.department || "",
+              owner?.firm_id || null,
+              owner?.firm_name || "",
+              gateName,
+              u.id,
+              u.full_name || u.username,
+              safetyStatus,
+              safetyNotes
+            )
+            .run();
+
+          return jsonResponse({ ok: true, movement_type: "ENTRY", message: `ENTRY recorded for ${vehNo} at ${gateName}.` }, 201);
+        } else {
+          const openEntry = await env.DB.prepare(
+            "SELECT * FROM gate_logs WHERE upper(vehicle_no) = ? AND movement_type = 'ENTRY' AND exit_time IS NULL ORDER BY id DESC LIMIT 1"
+          ).bind(vehNo).first();
+
+          if (openEntry) {
+            const entryMs = new Date((openEntry.entry_time || "").replace(" ", "T") + "Z").getTime();
+            const durMin = isNaN(entryMs) ? 0 : Math.max(0, Math.round((Date.now() - entryMs) / 60000));
+            const isOverstay = durMin > 720 ? 1 : 0; // >12h flagged as overstay
+            const combinedNotes = [openEntry.safety_notes, safetyNotes ? `Exit: ${safetyNotes}` : ""].filter(Boolean).join(" | ");
+            await env.DB.prepare(
+              `UPDATE gate_logs
+               SET movement_type = 'EXIT', exit_time = datetime('now'), duration_minutes = ?, is_overstay = ?, safety_notes = ?
+               WHERE id = ?`
+            )
+              .bind(durMin, isOverstay, combinedNotes, openEntry.id)
+              .run();
+            return jsonResponse({ ok: true, movement_type: "EXIT", duration_minutes: durMin, message: `EXIT recorded for ${vehNo} (${durMin} min inside).` });
+          } else {
+            await env.DB.prepare(
+              `INSERT INTO gate_logs
+               (vehicle_no, vehicle_type, user_id, owner_name, category, department, firm_id, firm_name, movement_type, gate_name, guard_id, guard_name, safety_status, safety_notes, exit_time, duration_minutes)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'EXIT', ?, ?, ?, ?, ?, datetime('now'), 0)`
+            )
+              .bind(
+                vehNo,
+                vehicle.vehicle_type || "2W",
+                owner?.id || null,
+                owner?.full_name || "",
+                vehicle.category || "",
+                owner?.department || "",
+                owner?.firm_id || null,
+                owner?.firm_name || "",
+                gateName,
+                u.id,
+                u.full_name || u.username,
+                safetyStatus,
+                safetyNotes
+              )
+              .run();
+            return jsonResponse({ ok: true, movement_type: "EXIT", message: `EXIT recorded for ${vehNo} at ${gateName}.` }, 201);
+          }
+        }
       }
 
       // ==================== ADMIN: FIRMS / CONTRACTORS ====================

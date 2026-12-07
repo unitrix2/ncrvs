@@ -168,6 +168,7 @@ function showDashboard(user) {
   const canUsers = isSuper || !!perms.edit_users || !!perms.register_users;
   const canBuilder = isSuper || !!perms.manage_roles_fields || !!perms.manage_permissions;
   const canGateLogs = isSuper || !!perms.view_gate_logs || !!perms.view_logs_reports || user.role === "SUPERVISOR" || user.role === "GUARD";
+  const canGateControl = isSuper || !!perms.gate_scan || !!perms.view_gate_logs || user.role === "SUPERVISOR" || user.role === "GUARD";
   const canAuditLogs = isSuper || !!perms.view_audit_logs;
   const canReports = canGateLogs || canAuditLogs;
 
@@ -179,6 +180,7 @@ function showDashboard(user) {
   setTabVis("approvals", canApprove);
   setTabVis("users", canUsers);
   setTabVis("reports", canReports);
+  setTabVis("gate", canGateControl);
   setTabVis("builder", canBuilder);
 
   const auditBtn = document.querySelector('.cp-tab[data-rep="audit"]');
@@ -191,6 +193,7 @@ function showDashboard(user) {
   if (isSuper) loadAdminWorkspace();
   if (canApprove) loadApprovals();
   if (canReports) loadReportExportSettings();
+  if (canGateControl) loadGateDashboard();
 
   if (user.must_change_password) {
     $("fp-new-pass").value = "";
@@ -261,15 +264,17 @@ function switchDashTab(tabName) {
     approvals: "Self-Registration Approvals",
     users: "Users & Directory",
     reports: "Reports & Logs",
+    gate: "Gate Control & QR Scanner",
     builder: "Control Panel"
   };
   if ($("page-title")) $("page-title").textContent = titles[tabName] || "NCRVS";
   toggleMobileSidebar(false);
 
-  ["overview", "registration", "approvals", "users", "reports", "builder"].forEach((t) => {
+  ["overview", "registration", "approvals", "users", "reports", "gate", "builder"].forEach((t) => {
     const el = $(`tab-${t}`);
     if (el) el.classList.toggle("hidden", t !== tabName);
   });
+  if (tabName !== "gate") stopGateQrScanner();
   if (tabName === "registration") {
     renderRolePills();
     renderDynamicRegForm();
@@ -280,6 +285,8 @@ function switchDashTab(tabName) {
     renderUsersList();
   } else if (tabName === "reports") {
     switchReportTab(activeReportTab);
+  } else if (tabName === "gate") {
+    loadGateDashboard();
   } else if (tabName === "builder") {
     renderBuilderRolesGrid();
     renderBuilderRoles();
@@ -848,10 +855,17 @@ function renderUsersList() {
           </td>
           <td>
             <div class="tbl-actions">
+              ${(u.vehicles && u.vehicles.length) ? `<button type="button" class="tbl-icon-btn" title="Digital QR Gate Pass" onclick="openQrPassModal(${u.id})">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+              </button>` : ""}
               <button type="button" class="tbl-icon-btn" title="Edit User &amp; Password" onclick="openEditUserModal(${u.id})">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
               </button>
-              ${isMainAdmin ? "" : `<button type="button" class="tbl-icon-btn promote" title="Promote / Change Role" onclick="openPromoteModal(${u.id})">
+              ${(u.vehicles && u.vehicles.length) ? `<button type="button" class="u-act-btn" onclick="openQrPassModal(${u.id})">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            QR Pass
+          </button>` : ""}
+          ${isMainAdmin ? "" : `<button type="button" class="tbl-icon-btn promote" title="Promote / Change Role" onclick="openPromoteModal(${u.id})">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/></svg>
               </button>
               <button type="button" class="tbl-icon-btn perms" title="Assign Permissions" onclick="openUserPermsModal(${u.id})">
@@ -936,6 +950,10 @@ function renderUsersList() {
             </div>
           </div>
 
+          ${(u.vehicles && u.vehicles.length) ? `<button type="button" class="u-act-btn" onclick="openQrPassModal(${u.id})">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            QR Pass
+          </button>` : ""}
           ${isMainAdmin ? "" : `<div class="u-card-vehicles">
             ${vehChipsHtml}
             <button type="button" class="btn-add-veh" onclick="openVehicleModal(${u.id}, '${esc(u.full_name)}')">+ Add Vehicle</button>
@@ -947,6 +965,10 @@ function renderUsersList() {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
             Edit
           </button>
+          ${(u.vehicles && u.vehicles.length) ? `<button type="button" class="u-act-btn" onclick="openQrPassModal(${u.id})">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            QR Pass
+          </button>` : ""}
           ${isMainAdmin ? "" : `
           <button type="button" class="u-act-btn promote" onclick="openPromoteModal(${u.id})">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/></svg>
@@ -2433,13 +2455,76 @@ let approvalsReportCache = [];
 let reportExportSettings = {
   export_include_user: true,
   export_include_datetime: true,
-  export_filename_template: "NCRVS_{report}_{date}_{time}"
+  export_filename_template: "NCRVS_{report}_{date}_{time}",
+  export_aadhaar_format: "masked",
+  export_selected_fields: []
 };
+
+const EXPORT_FIELD_CATALOG = [
+  { key: "user_id", label: "User ID" },
+  { key: "full_name", label: "Full Name" },
+  { key: "username", label: "Username" },
+  { key: "role", label: "Role" },
+  { key: "mobile", label: "Mobile" },
+  { key: "designation", label: "Designation" },
+  { key: "firm_or_dept", label: "Dept / Firm" },
+  { key: "is_active", label: "User Status" },
+  { key: "vehicle_no", label: "Vehicle No" },
+  { key: "vehicle_type", label: "Vehicle Type" },
+  { key: "vehicle_model", label: "Vehicle Model" },
+  { key: "category", label: "Category" },
+  { key: "dl_no", label: "DL No" },
+  { key: "pass_status", label: "Pass Status" },
+  { key: "is_primary", label: "Primary / Extra" },
+  { key: "has_vehicle_photo", label: "Vehicle Photo" },
+  { key: "aadhaar_no", label: "Aadhaar Number" },
+  { key: "rider_photo", label: "Rider Photo" },
+  { key: "created_at", label: "Registered (IST)" }
+];
+
+function getExportFieldChoices() {
+  const seen = new Set(EXPORT_FIELD_CATALOG.map((f) => f.key));
+  const list = [...EXPORT_FIELD_CATALOG];
+  const labelMap = getDynamicFieldLabelMap();
+  for (const [k, lbl] of Object.entries(labelMap)) {
+    if (!seen.has(k) && !["full_name", "mobile", "vehicle_no", "vehicle_type", "designation", "department", "firm_id", "password", "approver_id"].includes(k)) {
+      seen.add(k);
+      list.push({ key: k, label: lbl });
+    }
+  }
+  return list;
+}
+
+function renderExportFieldsSelector(selectedArr = []) {
+  const grid = $("cp-exp-fields-grid");
+  if (!grid) return;
+  const choices = getExportFieldChoices();
+  const useAll = !Array.isArray(selectedArr) || !selectedArr.length;
+  const selectedSet = new Set(selectedArr || []);
+  grid.innerHTML = choices.map((c) => `
+    <label class="exp-field-chk">
+      <input type="checkbox" class="cp-exp-field-cb" value="${esc(c.key)}" ${useAll || selectedSet.has(c.key) ? "checked" : ""} />
+      <span>${esc(c.label)}</span>
+    </label>
+  `).join("");
+}
+
+function toggleAllExportFields(checked) {
+  document.querySelectorAll(".cp-exp-field-cb").forEach((cb) => { cb.checked = checked; });
+}
+
+function formatAadhaarForExport(rawVal) {
+  const digits = String(rawVal || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (reportExportSettings.export_aadhaar_format === "full") return digits;
+  if (digits.length >= 4) return `XXXX-XXXX-${digits.slice(-4)}`;
+  return "XXXX-XXXX";
+}
 
 async function loadReportExportSettings() {
   try {
     const res = await apiFetch("/api/reports/export-settings");
-    if (res.settings) reportExportSettings = res.settings;
+    if (res.settings) reportExportSettings = { ...reportExportSettings, ...res.settings };
   } catch {}
 }
 
@@ -2450,6 +2535,13 @@ async function loadExportAdminSettings() {
     if ($("cp-exp-user")) $("cp-exp-user").checked = s.export_include_user !== "0";
     if ($("cp-exp-dt")) $("cp-exp-dt").checked = s.export_include_datetime !== "0";
     if ($("cp-exp-tpl")) $("cp-exp-tpl").value = s.export_filename_template || "NCRVS_{report}_{date}_{time}";
+    if ($("cp-exp-aadhaar")) {
+      $("cp-exp-aadhaar").value = s.export_aadhaar_format || "masked";
+      syncCustomSelect($("cp-exp-aadhaar"));
+    }
+    let sel = [];
+    try { sel = JSON.parse(s.export_selected_fields || "[]"); } catch { sel = []; }
+    renderExportFieldsSelector(sel);
     updateExportPreview();
   } catch (err) {
     showToast(err.message, "error");
@@ -2479,10 +2571,14 @@ function updateExportPreview() {
 
 async function handleSaveExportSettings(e) {
   e.preventDefault();
+  const checkedFields = Array.from(document.querySelectorAll(".cp-exp-field-cb:checked")).map((cb) => cb.value);
+  const aadhaarFmt = $("cp-exp-aadhaar")?.value || "masked";
   const payload = {
     export_include_user: $("cp-exp-user")?.checked ? "1" : "0",
     export_include_datetime: $("cp-exp-dt")?.checked ? "1" : "0",
-    export_filename_template: $("cp-exp-tpl")?.value.trim() || "NCRVS_{report}_{date}_{time}"
+    export_filename_template: $("cp-exp-tpl")?.value.trim() || "NCRVS_{report}_{date}_{time}",
+    export_aadhaar_format: aadhaarFmt,
+    export_selected_fields: JSON.stringify(checkedFields)
   };
   try {
     await apiFetch("/api/admin/settings", {
@@ -2492,7 +2588,9 @@ async function handleSaveExportSettings(e) {
     reportExportSettings = {
       export_include_user: payload.export_include_user === "1",
       export_include_datetime: payload.export_include_datetime === "1",
-      export_filename_template: payload.export_filename_template
+      export_filename_template: payload.export_filename_template,
+      export_aadhaar_format: aadhaarFmt,
+      export_selected_fields: checkedFields
     };
     showToast("Export settings saved!", "success");
   } catch (err) {
@@ -2668,6 +2766,7 @@ function collectExtraKeys(extraObjects, skipKeys = new Set()) {
 }
 
 function formatExtraValueForExcel(val, key = "") {
+  if (key === "aadhaar_no") return formatAadhaarForExport(val);
   const s = String(val ?? "").trim();
   if (!s) return "";
   if (s.startsWith("data:image/") || /photo/i.test(key)) {
@@ -3020,35 +3119,37 @@ function buildDirectoryExcelPayload(rows) {
   const extraKeys = collectExtraKeys(rows.map((r) => r.extra), skip);
   if (!extraKeys.includes("aadhaar_no")) extraKeys.unshift("aadhaar_no");
 
-  const headers = [
-    "User ID", "Full Name", "Username", "Role", "Mobile", "Designation", "Dept / Firm", "User Status",
-    "Vehicle No", "Type", "Model", "Category", "DL No", "Pass Status", "Primary/Extra", "Vehicle Photo",
-    ...extraKeys.map((k) => formatFieldKeyLabel(k, labelMap)),
-    "Registered (IST)"
+  const allCols = [
+    { key: "user_id", header: "User ID", get: (r) => r.user_id },
+    { key: "full_name", header: "Full Name", get: (r) => r.full_name },
+    { key: "username", header: "Username", get: (r) => `@${r.username}` },
+    { key: "role", header: "Role", get: (r) => r.role },
+    { key: "mobile", header: "Mobile", get: (r) => r.mobile },
+    { key: "designation", header: "Designation", get: (r) => r.designation },
+    { key: "firm_or_dept", header: "Dept / Firm", get: (r) => r.firm_or_dept },
+    { key: "is_active", header: "User Status", get: (r) => r.is_active },
+    { key: "vehicle_no", header: "Vehicle No", get: (r) => r.vehicle_no },
+    { key: "vehicle_type", header: "Type", get: (r) => r.vehicle_type },
+    { key: "vehicle_model", header: "Model", get: (r) => r.vehicle_model },
+    { key: "category", header: "Category", get: (r) => r.category },
+    { key: "dl_no", header: "DL No", get: (r) => r.dl_no },
+    { key: "pass_status", header: "Pass Status", get: (r) => r.pass_status },
+    { key: "is_primary", header: "Primary/Extra", get: (r) => r.is_primary },
+    { key: "has_vehicle_photo", header: "Vehicle Photo", get: (r) => (r.has_vehicle_photo ? "Attached" : "—") },
+    ...extraKeys.map((k) => ({ key: k, header: formatFieldKeyLabel(k, labelMap), get: (r) => formatExtraValueForExcel(r.extra?.[k], k) })),
+    { key: "created_at", header: "Registered (IST)", get: (r) => formatIST(r.created_at) }
   ];
 
-  const excelRows = rows.map((r) => [
-    r.user_id,
-    r.full_name,
-    `@${r.username}`,
-    r.role,
-    r.mobile,
-    r.designation,
-    r.firm_or_dept,
-    r.is_active,
-    r.vehicle_no,
-    r.vehicle_type,
-    r.vehicle_model,
-    r.category,
-    r.dl_no,
-    r.pass_status,
-    r.is_primary,
-    r.has_vehicle_photo ? "Attached" : "—",
-    ...extraKeys.map((k) => formatExtraValueForExcel(r.extra?.[k], k)),
-    formatIST(r.created_at)
-  ]);
+  const sel = reportExportSettings.export_selected_fields;
+  const activeCols = (Array.isArray(sel) && sel.length)
+    ? allCols.filter((c) => sel.includes(c.key))
+    : allCols;
+  const finalCols = activeCols.length ? activeCols : allCols;
 
-  return { headers, rows: excelRows };
+  return {
+    headers: finalCols.map((c) => c.header),
+    rows: rows.map((r) => finalCols.map((c) => c.get(r)))
+  };
 }
 
 function buildApprovalsExcelPayload(rows) {
@@ -3282,8 +3383,320 @@ const PERMISSION_CATALOG = [
   { key: "force_exit", label: "Force Mark Exit", desc: "Override & close stuck inside-depot entries" },
   { key: "print_stickers", label: "Print QR Stickers & Posters", desc: "Generate & print thermal QR labels" },
   { key: "view_gate_logs", label: "View Gate & Vehicle Logs", desc: "View vehicle entry/exit & safety reports" },
-  { key: "view_audit_logs", label: "View Admin & Audit Logs", desc: "View system security & admin audit trail" }
+  { key: "view_audit_logs", label: "View Admin & Audit Logs", desc: "View system security & admin audit trail" },
+  { key: "gate_scan", label: "Gate Control & QR Scanning", desc: "Scan vehicle QR passes & record Entry / Exit" }
 ];
+
+// ==================== DIGITAL QR GATE PASS & GATE CONTROL SCANNER ====================
+let gateHtml5Qr = null;
+let gateScannerRunning = false;
+let gateTorchOn = false;
+let gateLastScan = { text: "", at: 0 };
+let activeGateLookup = null;
+
+function openQrPassModal(userId, vehicleNo = "") {
+  const u = (state.users || []).find((x) => Number(x.id) === Number(userId)) ||
+            (directoryReportCache || []).find((x) => Number(x.id) === Number(userId));
+  if (!u) {
+    showToast("User record not loaded.", "error");
+    return;
+  }
+  const vehs = u.vehicles || [];
+  const veh = vehicleNo
+    ? vehs.find((v) => (v.vehicle_no || "").toUpperCase() === vehicleNo.toUpperCase())
+    : vehs[0];
+  if (!veh) {
+    showToast("No vehicle registered for this user.", "error");
+    return;
+  }
+
+  let extra = {};
+  try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
+
+  const qrPayload = `NCRVS:VEH:${veh.vehicle_no}:U${u.id}`;
+  $("qr-pass-name").textContent = u.full_name || "Rider";
+  $("qr-pass-meta").textContent = `@${u.username} • ${u.role} • ${u.mobile || "No Mobile"}`;
+  $("qr-pass-veh").textContent = `${veh.vehicle_no} (${veh.vehicle_type || "2W"})`;
+  $("qr-pass-dept").textContent = u.firm_name || u.department || u.designation || "Coaching Depot Kanpur";
+  $("qr-code-caption").textContent = qrPayload;
+
+  const stEl = $("qr-pass-status");
+  if (stEl) {
+    stEl.textContent = veh.pass_status || "ACTIVE";
+    stEl.className = `u-role-tag ${veh.pass_status === "ACTIVE" ? "rider" : "admin"}`;
+  }
+
+  const av = $("qr-pass-avatar");
+  if (av) {
+    av.innerHTML = extra.rider_photo
+      ? `<img src="${esc(extra.rider_photo)}" alt="Rider" />`
+      : esc((u.full_name || "R").charAt(0).toUpperCase());
+  }
+
+  const canvasHost = $("qr-code-canvas");
+  if (canvasHost) {
+    canvasHost.innerHTML = "";
+    if (window.QRCode) {
+      new window.QRCode(canvasHost, {
+        text: qrPayload,
+        width: 156,
+        height: 156,
+        colorDark: "#0f172a",
+        colorLight: "#ffffff",
+        correctLevel: window.QRCode.CorrectLevel.H
+      });
+    } else {
+      canvasHost.textContent = qrPayload;
+    }
+  }
+  $("qr-pass-modal")?.classList.remove("hidden");
+}
+
+function closeQrPassModal() {
+  $("qr-pass-modal")?.classList.add("hidden");
+}
+
+function downloadQrPassPng() {
+  const host = $("qr-code-canvas");
+  const canvas = host?.querySelector("canvas");
+  const img = host?.querySelector("img");
+  const dataUrl = canvas ? canvas.toDataURL("image/png") : img?.src;
+  if (!dataUrl) {
+    showToast("QR image not ready.", "error");
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = dataUrl;
+  a.download = `${($("qr-pass-veh")?.textContent || "NCRVS_QR").replace(/[^a-zA-Z0-9_-]/g, "_")}_QR.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast("QR Pass downloaded!", "success");
+}
+
+async function loadGateDashboard() {
+  try {
+    const res = await apiFetch("/api/gate/inside");
+    const inside = res.inside || [];
+    const recent = res.recent || [];
+    if ($("sb-inside-pill")) $("sb-inside-pill").textContent = inside.length;
+    if ($("gate-inside-badge")) $("gate-inside-badge").textContent = `Inside Depot: ${inside.length}`;
+
+    const insideHost = $("gate-inside-host");
+    if (insideHost) {
+      insideHost.innerHTML = inside.length
+        ? `<div class="dir-table-wrap"><table class="dir-table">
+            <thead><tr><th>Vehicle</th><th>Owner</th><th>Gate &amp; In Time (IST)</th><th>Action</th></tr></thead>
+            <tbody>${inside.map((r) => `<tr>
+              <td class="mono" style="font-weight:700;">${esc(r.vehicle_no)}<span class="tbl-sub-txt">${esc(r.vehicle_type || "2W")}</span></td>
+              <td><strong>${esc(r.owner_name || "—")}</strong><span class="tbl-sub-txt">${esc(r.firm_name || r.department || "—")}</span></td>
+              <td class="mono" style="font-size:0.72rem;">${esc(r.gate_name || "Main Gate")}<span class="tbl-sub-txt">${esc(formatIST(r.entry_time))}</span></td>
+              <td><button type="button" class="btn-secondary amber" onclick="quickGateExit('${esc(r.vehicle_no)}')">Mark Exit</button></td>
+            </tr>`).join("")}</tbody>
+          </table></div>`
+        : `<div class="muted-sm" style="padding:0.75rem 0;">No vehicles currently inside Depot.</div>`;
+    }
+
+    const recentHost = $("gate-recent-host");
+    if (recentHost) {
+      recentHost.innerHTML = recent.length
+        ? `<div class="dir-table-wrap"><table class="dir-table">
+            <thead><tr><th>Vehicle</th><th>Movement</th><th>Safety</th><th>Timing (IST)</th></tr></thead>
+            <tbody>${recent.map((r) => `<tr>
+              <td class="mono" style="font-weight:700;">${esc(r.vehicle_no)}<span class="tbl-sub-txt">${esc(r.owner_name || "—")}</span></td>
+              <td><span class="u-role-tag ${r.movement_type === "ENTRY" ? "rider" : "admin"}">${esc(r.movement_type)}</span></td>
+              <td><span class="u-role-tag ${r.safety_status === "PASS" ? "rider" : "admin"}">${esc(r.safety_status || "PASS")}</span></td>
+              <td class="mono" style="font-size:0.72rem;">${esc(formatIST(r.exit_time || r.entry_time))}</td>
+            </tr>`).join("")}</tbody>
+          </table></div>`
+        : `<div class="muted-sm" style="padding:0.75rem 0;">No gate movements recorded yet.</div>`;
+    }
+  } catch {}
+}
+
+async function toggleGateQrScanner() {
+  if (gateScannerRunning) {
+    await stopGateQrScanner();
+    return;
+  }
+  if (!window.Html5Qrcode) {
+    showToast("QR Scanner library still loading.", "error");
+    return;
+  }
+  try {
+    $("gate-qr-placeholder")?.classList.add("hidden");
+    gateHtml5Qr = new window.Html5Qrcode("gate-qr-reader");
+    await gateHtml5Qr.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 220, height: 220 } },
+      (decodedText) => {
+        const now = Date.now();
+        if (decodedText === gateLastScan.text && now - gateLastScan.at < 3000) return;
+        gateLastScan = { text: decodedText, at: now };
+        lookupGateVehicle(decodedText);
+      },
+      () => {}
+    );
+    gateScannerRunning = true;
+    gateTorchOn = false;
+    if ($("gate-scan-btn-lbl")) $("gate-scan-btn-lbl").textContent = "Stop Scanner";
+    $("gate-torch-btn")?.classList.remove("hidden");
+  } catch (err) {
+    $("gate-qr-placeholder")?.classList.remove("hidden");
+    showToast("Camera error: " + (err?.message || err), "error");
+  }
+}
+
+async function stopGateQrScanner() {
+  if (gateHtml5Qr && gateScannerRunning) {
+    try { await gateHtml5Qr.stop(); } catch {}
+    try { gateHtml5Qr.clear(); } catch {}
+  }
+  gateHtml5Qr = null;
+  gateScannerRunning = false;
+  gateTorchOn = false;
+  if ($("gate-scan-btn-lbl")) $("gate-scan-btn-lbl").textContent = "Start QR Scanner";
+  if ($("gate-torch-btn")) {
+    $("gate-torch-btn").textContent = "Flash Off";
+    $("gate-torch-btn").classList.add("hidden");
+  }
+  $("gate-qr-placeholder")?.classList.remove("hidden");
+}
+
+async function toggleGateTorch() {
+  if (!gateHtml5Qr || !gateScannerRunning) return;
+  try {
+    const next = !gateTorchOn;
+    await gateHtml5Qr.applyVideoConstraints({ advanced: [{ torch: next }] });
+    gateTorchOn = next;
+    if ($("gate-torch-btn")) $("gate-torch-btn").textContent = next ? "Flash On" : "Flash Off";
+  } catch {
+    showToast("Flashlight not supported on this camera.", "error");
+  }
+}
+
+async function scanGateQrFromFile(input) {
+  const file = input.files?.[0];
+  if (!file || !window.Html5Qrcode) return;
+  try {
+    const qr = new window.Html5Qrcode("gate-qr-reader");
+    const decoded = await qr.scanFile(file, false);
+    qr.clear();
+    lookupGateVehicle(decoded);
+  } catch {
+    showToast("No valid QR code found in image.", "error");
+  } finally {
+    input.value = "";
+  }
+}
+
+function handleManualGateLookup(e) {
+  e.preventDefault();
+  const q = $("gate-manual-input")?.value.trim();
+  if (!q) return;
+  lookupGateVehicle(q);
+}
+
+async function lookupGateVehicle(query) {
+  const host = $("gate-verify-host");
+  if (!host) return;
+  try {
+    const res = await apiFetch(`/api/gate/lookup?q=${encodeURIComponent(query)}`);
+    activeGateLookup = res;
+    const v = res.vehicle;
+    const o = res.owner;
+    const isInside = !!res.inside;
+    const nextAction = isInside ? "EXIT" : "ENTRY";
+
+    host.innerHTML = `
+      <div class="gate-verify-card">
+        <div class="flex-between" style="margin-bottom:0.85rem;">
+          <div class="u-card-identity">
+            <div class="u-card-avatar">${o?.rider_photo ? `<img src="${esc(o.rider_photo)}" alt="Rider" class="u-avatar-img" onclick="openPhotoLightbox('${esc(o.rider_photo)}', '${esc(o.full_name)}')" />` : esc((o?.full_name || "R").charAt(0))}</div>
+            <div>
+              <h4 style="margin:0;">${esc(o?.full_name || "Unknown Rider")}</h4>
+              <div class="muted-sm mono">${esc(v.vehicle_no)} (${esc(v.vehicle_type || "2W")}) &bull; ${esc(o?.mobile || "—")}</div>
+              <div class="muted-sm">${esc(o?.firm_name || o?.department || o?.designation || "Kanpur Depot")}</div>
+            </div>
+          </div>
+          <span class="u-role-tag ${isInside ? "admin" : "rider"}">${isInside ? "INSIDE DEPOT" : "OUTSIDE"}</span>
+        </div>
+
+        ${v.vehicle_photo ? `<div style="margin-bottom:0.85rem;"><button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(v.vehicle_photo)}', '${esc(v.vehicle_no)} - Vehicle')"><img src="${esc(v.vehicle_photo)}" alt="Vehicle" /><span>View Vehicle Photo</span></button></div>` : ""}
+
+        <div class="grid-2" style="gap:0.65rem;margin-bottom:0.8rem;">
+          <div class="field" style="margin:0;">
+            <label for="gate-name-sel">Gate Name</label>
+            <div class="input-wrap no-icon">
+              <select id="gate-name-sel">
+                <option value="Main Gate">Main Gate</option>
+                <option value="Yard Gate">Yard Gate</option>
+                <option value="Workshop Gate">Workshop Gate</option>
+              </select>
+            </div>
+          </div>
+          <div class="field" style="margin:0;">
+            <label for="gate-safety-sel">Safety Check (Helmet / DL / Pass)</label>
+            <div class="input-wrap no-icon">
+              <select id="gate-safety-sel">
+                <option value="PASS">PASS (All Compliant)</option>
+                <option value="FLAGGED">FLAGGED (No Helmet / Violation)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="field" style="margin-bottom:0.9rem;">
+          <label for="gate-notes-inp">Remarks (Optional)</label>
+          <div class="input-wrap no-icon">
+            <input id="gate-notes-inp" type="text" placeholder="e.g. Helmet worn, DL verified" />
+          </div>
+        </div>
+
+        <button type="button" class="btn-primary ${isInside ? "" : "emerald"}" onclick="submitGateScan('${esc(v.vehicle_no)}', '${nextAction}')">
+          Record ${nextAction} (${isInside ? "Mark Exit" : "Allow Entry"})
+        </button>
+      </div>
+    `;
+    enhanceAllSelects(host);
+  } catch (err) {
+    showToast(err.message, "error");
+    host.innerHTML = `<div class="alert-error" style="margin:0;">${esc(err.message)}</div>`;
+  }
+}
+
+async function submitGateScan(vehicleNo, action) {
+  try {
+    const res = await apiFetch("/api/gate/scan", {
+      method: "POST",
+      body: JSON.stringify({
+        vehicle_no: vehicleNo,
+        action,
+        gate_name: $("gate-name-sel")?.value || "Main Gate",
+        safety_status: $("gate-safety-sel")?.value || "PASS",
+        safety_notes: $("gate-notes-inp")?.value.trim() || ""
+      })
+    });
+    showToast(res.message || `${action} recorded!`, "success");
+    await lookupGateVehicle(vehicleNo);
+    await loadGateDashboard();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function quickGateExit(vehicleNo) {
+  try {
+    const res = await apiFetch("/api/gate/scan", {
+      method: "POST",
+      body: JSON.stringify({ vehicle_no: vehicleNo, action: "EXIT", gate_name: "Main Gate", safety_status: "PASS" })
+    });
+    showToast(res.message || "Exit recorded!", "success");
+    await loadGateDashboard();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
 
 let activePermRole = "SUPERVISOR";
 
@@ -3496,6 +3909,17 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   clearReportFilters,
   exportStyledExcel,
   exportAllReportsWorkbook,
+  toggleAllExportFields,
+  openQrPassModal,
+  closeQrPassModal,
+  downloadQrPassPng,
+  loadGateDashboard,
+  toggleGateQrScanner,
+  toggleGateTorch,
+  scanGateQrFromFile,
+  handleManualGateLookup,
+  submitGateScan,
+  quickGateExit,
   updateExportPreview,
   handleSaveExportSettings,
   toggleTheme

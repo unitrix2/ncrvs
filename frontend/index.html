@@ -9,6 +9,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -341,6 +343,14 @@
             <span class="sb-label">Reports &amp; Logs</span>
           </button>
 
+          <button type="button" class="sb-item" data-tab="gate" data-tooltip="Gate Control &amp; QR" onclick="switchDashTab('gate')">
+            <span class="sb-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            </span>
+            <span class="sb-label">Gate Control</span>
+            <span class="sb-pill emerald" id="sb-inside-pill">0</span>
+          </button>
+
           <button type="button" class="sb-item" data-tab="builder" data-tooltip="Control Panel" onclick="switchDashTab('builder')">
             <span class="sb-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
@@ -357,13 +367,6 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
             </span>
             <span class="sb-label">Permissions</span>
-            <span class="sb-soon">Soon</span>
-          </div>
-          <div class="sb-item muted" data-tooltip="Gate Entry / Exit (Next)">
-            <span class="sb-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-            </span>
-            <span class="sb-label">Gate Control</span>
             <span class="sb-soon">Soon</span>
           </div>
         </div>
@@ -723,6 +726,87 @@
         <div id="rep-table-host"></div>
       </div>
 
+      <!-- TAB 2E: GATE CONTROL & QR SCANNER -->
+      <div id="tab-gate" class="dash-tab-pane hidden">
+        <div class="section-header">
+          <div>
+            <h2>Gate Control &amp; QR Scanner</h2>
+            <p>Scan Digital QR Vehicle Passes or lookup Vehicle Number for instant Entry / Exit &amp; Safety verification.</p>
+          </div>
+          <div class="gate-header-actions">
+            <span class="status-pill ok" id="gate-inside-badge">Inside Depot: 0</span>
+            <button type="button" class="btn-ghost-sm" onclick="loadGateDashboard()">Refresh</button>
+          </div>
+        </div>
+
+        <div class="gate-grid">
+          <!-- Left: QR Camera Scanner + Manual Lookup -->
+          <div class="glass-panel gate-scanner-panel">
+            <div class="panel-head">
+              <div>
+                <h3>Live QR &amp; Vehicle Scanner</h3>
+                <p class="muted-sm">Use camera QR scan, upload QR image, or enter Vehicle No manually.</p>
+              </div>
+            </div>
+
+            <div class="gate-qr-stage" id="gate-qr-stage">
+              <div id="gate-qr-reader" class="gate-qr-reader"></div>
+              <div id="gate-qr-placeholder" class="gate-qr-placeholder">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+                <span>Camera idle &mdash; click Start QR Scanner</span>
+              </div>
+            </div>
+
+            <div class="gate-cam-controls">
+              <button type="button" id="gate-scan-toggle-btn" class="btn-secondary emerald" onclick="toggleGateQrScanner()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                <span id="gate-scan-btn-lbl">Start QR Scanner</span>
+              </button>
+              <button type="button" id="gate-torch-btn" class="btn-ghost-sm hidden" onclick="toggleGateTorch()">Flash Off</button>
+              <input id="gate-qr-file" type="file" accept="image/*" class="hidden" onchange="scanGateQrFromFile(this)" />
+              <button type="button" class="btn-ghost-sm" onclick="document.getElementById('gate-qr-file').click()">Scan Image</button>
+            </div>
+
+            <form onsubmit="handleManualGateLookup(event)" class="gate-manual-form">
+              <div class="input-wrap no-icon" style="flex:1;">
+                <input id="gate-manual-input" type="text" class="mono uppercase" placeholder="Enter Vehicle No (e.g. UP78AB1234) or QR Code" oninput="this.value=this.value.toUpperCase()" />
+              </div>
+              <button type="submit" class="btn-primary sm-btn">Lookup</button>
+            </form>
+          </div>
+
+          <!-- Right: Scanned Vehicle Verification & Action Card -->
+          <div class="glass-panel gate-verify-panel" id="gate-verify-host">
+            <div class="gate-verify-empty">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              <h4>Ready for Gate Verification</h4>
+              <p class="muted-sm">Scan a rider's Digital QR Pass or type a Vehicle Number to verify owner photo, pass validity, and record Entry / Exit.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="gate-lists-grid" style="margin-top:1.1rem;">
+          <div class="glass-panel">
+            <div class="panel-head">
+              <div>
+                <h3>Currently Inside Depot</h3>
+                <p class="muted-sm">Vehicles with open Entry awaiting Exit.</p>
+              </div>
+            </div>
+            <div id="gate-inside-host"></div>
+          </div>
+          <div class="glass-panel">
+            <div class="panel-head">
+              <div>
+                <h3>Recent Gate Movements</h3>
+                <p class="muted-sm">Latest 25 gate scans.</p>
+              </div>
+            </div>
+            <div id="gate-recent-host"></div>
+          </div>
+        </div>
+      </div>
+
       <!-- TAB 3: CONTROL PANEL -->
       <div id="tab-builder" class="dash-tab-pane hidden">
         <div class="section-header">
@@ -935,6 +1019,27 @@
                 </label>
               </div>
               <div class="field">
+                <label for="cp-exp-aadhaar">Aadhaar Number Export Format</label>
+                <div class="input-wrap no-icon">
+                  <select id="cp-exp-aadhaar">
+                    <option value="masked">Masked (XXXX-XXXX-1234) &mdash; Recommended</option>
+                    <option value="full">Full 12-Digit (123456789012)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <div class="flex-between" style="margin-bottom:0.45rem;">
+                  <label style="margin:0;">Select Columns / Fields to Export in Excel</label>
+                  <div style="display:flex;gap:0.4rem;">
+                    <button type="button" class="btn-ghost-sm" onclick="toggleAllExportFields(true)">Select All</button>
+                    <button type="button" class="btn-ghost-sm" onclick="toggleAllExportFields(false)">Clear All</button>
+                  </div>
+                </div>
+                <div id="cp-exp-fields-grid" class="exp-fields-grid"></div>
+              </div>
+
+              <div class="field">
                 <label for="cp-exp-tpl">Excel Filename Structure</label>
                 <div class="input-wrap no-icon">
                   <input id="cp-exp-tpl" type="text" value="NCRVS_{report}_{date}_{time}" oninput="updateExportPreview()" placeholder="NCRVS_{report}_{date}_{time}" />
@@ -1107,6 +1212,47 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
           <span>Flip Cam</span>
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: DIGITAL QR GATE PASS CARD ==================== -->
+  <div id="qr-pass-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeQrPassModal()">
+    <div class="modal-card qr-pass-modal-card">
+      <div class="modal-head">
+        <div>
+          <h3>Digital QR Gate Pass</h3>
+          <span class="muted-sm">North Central Railway &bull; Coaching Depot Kanpur</span>
+        </div>
+        <button type="button" class="btn-close" onclick="closeQrPassModal()">&times;</button>
+      </div>
+
+      <div id="qr-pass-card-capture" class="qr-pass-card">
+        <div class="qr-pass-header">
+          <div>
+            <div class="qr-pass-org">NCRVS &bull; KANPUR DEPOT</div>
+            <div class="qr-pass-sub">OFFICIAL VEHICLE GATE PASS</div>
+          </div>
+          <span class="u-role-tag rider" id="qr-pass-status">ACTIVE</span>
+        </div>
+        <div class="qr-pass-body">
+          <div class="qr-pass-info">
+            <div class="qr-pass-avatar" id="qr-pass-avatar">R</div>
+            <h4 id="qr-pass-name">Rider Name</h4>
+            <div class="muted-sm mono" id="qr-pass-meta">@user &bull; RIDER</div>
+            <div class="qr-pass-veh mono" id="qr-pass-veh">UP78AB1234</div>
+            <div class="muted-sm" id="qr-pass-dept">Department / Firm</div>
+          </div>
+          <div class="qr-code-box">
+            <div id="qr-code-canvas"></div>
+            <span class="mono qr-code-caption" id="qr-code-caption">NCRVS:VEH:...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost-sm" onclick="window.print()">Print Pass</button>
+        <button type="button" class="btn-secondary emerald" onclick="downloadQrPassPng()">Download PNG</button>
       </div>
     </div>
   </div>
