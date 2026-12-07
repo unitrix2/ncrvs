@@ -638,6 +638,7 @@ function renderUsersList() {
 
   if (usersViewMode === "table") {
     host.className = "";
+    const shortType = (t) => (/4-?w/i.test(t) ? "4W" : /comm/i.test(t) ? "CV" : /2-?w/i.test(t) ? "2W" : t);
     const rowsHtml = filtered
       .map((u) => {
         const roleObj = state.roles.find((r) => r.role_key === u.role);
@@ -647,7 +648,7 @@ function renderUsersList() {
         const isMainAdmin = u.username === "admin";
         const vehicles = u.vehicles || [];
         const vehChipsHtml = vehicles
-          .map((v) => `<span class="veh-chip">${esc(v.vehicle_no)} <small>${esc(v.vehicle_type)}</small><button type="button" class="veh-chip-del" title="Remove vehicle" onclick="deleteExtraVehicle(${v.id}, '${esc(v.vehicle_no)}')">&times;</button></span>`)
+          .map((v) => `<span class="veh-chip">${esc(v.vehicle_no)} <small>${esc(shortType(v.vehicle_type))}</small><button type="button" class="veh-chip-del" title="Remove vehicle" onclick="deleteExtraVehicle(${v.id}, '${esc(v.vehicle_no)}')">&times;</button></span>`)
           .join("");
 
         return `<tr>
@@ -663,19 +664,31 @@ function renderUsersList() {
               </div>
             </div>
           </td>
-          <td><span class="u-role-tag ${roleClass}">${esc(roleLabel)}</span></td>
-          <td>${esc(u.designation || u.department || "Depot User")}</td>
-          <td class="mono">${esc(u.mobile || "—")}</td>
-          <td><button type="button" class="pass-pill" onclick="toggleShowPass(this, '${esc(u.admin_plain_pass || "1234")}')">&#128273; &bull;&bull;&bull;&bull;</button></td>
+          <td>
+            <span class="u-role-tag ${roleClass}">${esc(roleLabel)}</span>
+            <span class="tbl-sub-txt">${esc(u.designation || u.department || "Depot User")}</span>
+          </td>
+          <td>
+            <div class="mono" style="font-size:0.78rem;">${esc(u.mobile || "—")}</div>
+            <div style="margin-top:0.25rem;"><button type="button" class="pass-pill" onclick="toggleShowPass(this, '${esc(u.admin_plain_pass || "1234")}')">&#128273; &bull;&bull;&bull;&bull;</button></div>
+          </td>
           <td>
             ${isMainAdmin ? `<span class="muted-sm">—</span>` : `<div class="tbl-vehicles">${vehChipsHtml}<button type="button" class="btn-add-veh" onclick="openVehicleModal(${u.id}, '${esc(u.full_name)}')">+ Add</button></div>`}
           </td>
           <td>
             <div class="tbl-actions">
-              <button type="button" class="btn-icon" title="Edit User" onclick="openEditUserModal(${u.id})">&#9998;</button>
-              ${isMainAdmin ? "" : `<button type="button" class="btn-promote" onclick="openPromoteModal(${u.id})">Promote</button>
-              <button type="button" class="btn-promote" style="border-color:rgba(16,185,129,0.35);background:rgba(16,185,129,0.12);color:#6ee7b7;" onclick="openUserPermsModal(${u.id})">Perms</button>
-              <button type="button" class="btn-icon danger" title="Delete User" onclick="deleteUser(${u.id}, '${esc(u.full_name)}')">&times;</button>`}
+              <button type="button" class="tbl-icon-btn" title="Edit User &amp; Password" onclick="openEditUserModal(${u.id})">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+              </button>
+              ${isMainAdmin ? "" : `<button type="button" class="tbl-icon-btn promote" title="Promote / Change Role" onclick="openPromoteModal(${u.id})">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/></svg>
+              </button>
+              <button type="button" class="tbl-icon-btn perms" title="Assign Permissions" onclick="openUserPermsModal(${u.id})">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </button>
+              <button type="button" class="tbl-icon-btn danger" title="Delete User" onclick="deleteUser(${u.id}, '${esc(u.full_name)}')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              </button>`}
             </div>
           </td>
         </tr>`;
@@ -687,10 +700,8 @@ function renderUsersList() {
         <thead>
           <tr>
             <th>User</th>
-            <th>Role</th>
-            <th>Designation / Dept</th>
-            <th>Mobile</th>
-            <th>Password</th>
+            <th>Role &amp; Dept</th>
+            <th>Mobile &amp; Pass</th>
             <th>Vehicles</th>
             <th>Actions</th>
           </tr>

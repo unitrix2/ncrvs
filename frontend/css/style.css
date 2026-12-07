@@ -2823,18 +2823,18 @@ html, body {
 .dir-table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 920px;
+  min-width: 680px;
   text-align: left;
 }
 
 .dir-table thead th {
-  padding: 0.9rem 1rem;
-  font-size: 0.7rem;
+  padding: 0.78rem 0.85rem;
+  font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
-  background: rgba(6, 11, 22, 0.65);
+  background: rgba(6, 11, 22, 0.72);
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
@@ -2848,16 +2848,57 @@ html, body {
 .dir-table tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
 
 .dir-table td {
-  padding: 0.8rem 1rem;
-  font-size: 0.8rem;
+  padding: 0.72rem 0.85rem;
+  font-size: 0.78rem;
   color: var(--text-soft);
   vertical-align: middle;
 }
 
+.tbl-sub-txt {
+  display: block;
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  margin-top: 0.25rem;
+}
+
+.tbl-vehicles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.tbl-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  white-space: nowrap;
+}
+
+.tbl-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.tbl-icon-btn svg { width: 14px; height: 14px; }
+.tbl-icon-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.tbl-icon-btn.promote:hover { border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc; background: rgba(56, 189, 248, 0.14); }
+.tbl-icon-btn.perms:hover { border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; background: rgba(16, 185, 129, 0.14); }
+.tbl-icon-btn.danger:hover { border-color: rgba(244, 63, 94, 0.45); color: #fda4af; background: rgba(244, 63, 94, 0.14); }
+
+
 .tbl-user {
   display: flex;
   align-items: center;
-  gap: 0.7rem;
+  gap: 0.65rem;
 }
 
 .tbl-avatar {
@@ -2878,18 +2919,3 @@ html, body {
 
 .tbl-user strong { display: block; font-size: 0.84rem; color: #fff; }
 .tbl-user span { display: block; font-size: 0.7rem; color: var(--text-muted); }
-
-.tbl-vehicles {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-  max-width: 280px;
-}
-
-.tbl-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  white-space: nowrap;
-}
