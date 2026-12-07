@@ -4049,6 +4049,58 @@ html, body {
 }
 
 /* Always crisp white high-contrast for physical sticker printing */
+.stk-dim-row {
+  display: grid;
+  grid-template-columns: 1.15fr 0.7fr 0.7fr 0.7fr 1.5fr 1.4fr;
+  gap: 0.65rem;
+  align-items: end;
+}
+
+@media (max-width: 1100px) {
+  .stk-dim-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .stk-dim-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.stk-sub-panel {
+  padding: 0.85rem 0.95rem;
+  border-radius: 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+
+.stk-sub-title {
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--amber);
+  margin-bottom: 0.55rem;
+}
+
+[data-theme="light"] .stk-sub-title {
+  color: #b45309;
+}
+
+.stk-vehicle-pills-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-height: 170px;
+  overflow-y: auto;
+}
+
+.stk-vehicle-pills-wrap .stk-veh-item {
+  flex: 0 1 auto;
+  min-width: 210px;
+}
+
 .grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
