@@ -165,21 +165,97 @@ export default {
           "SELECT * FROM form_fields WHERE role_key = 'SELF_REG' AND is_enabled = 1 ORDER BY sort_order ASC, id ASC"
         ).all();
 
-        const { results: supervisors } = await env.DB.prepare(
-          "SELECT id, full_name, designation, department FROM users WHERE role = 'SUPERVISOR' AND is_active = 1 ORDER BY full_name ASC"
+        const { results: firms } = await env.DB.prepare(
+          "SELECT id, firm_name, section, contract_no FROM firms WHERE is_active = 1 ORDER BY firm_name ASC"
         ).all();
+
+        const { results: allUsers } = await env.DB.prepare(
+          "SELECT id, full_name, designation, department, firm_id, role, permissions_json FROM users WHERE is_active = 1 ORDER BY full_name ASC"
+        ).all();
+
+        const approvers = (allUsers || [])
+          .filter((u) => {
+            if (u.role === "SUPERVISOR") return true;
+            try {
+              const p = JSON.parse(u.permissions_json || "{}");
+              return !!p.approve_requests;
+            } catch {
+              return false;
+            }
+          })
+          .map(({ id, full_name, designation, department, firm_id, role }) => ({
+            id, full_name, designation, department, firm_id, role
+          }));
 
         return jsonResponse({
           ok: true,
           settings: {
             self_reg_enabled: settings.self_reg_enabled !== "0",
             self_reg_title: settings.self_reg_title || "Register Vehicle",
-            self_reg_subtitle: settings.self_reg_subtitle || "Submit your vehicle & staff details for Super Admin / Supervisor approval.",
+            self_reg_subtitle: settings.self_reg_subtitle || "Submit your vehicle & staff details for Depot Command / Supervisor approval.",
             self_reg_show_supervisor: settings.self_reg_show_supervisor !== "0"
           },
           fields: fields || [],
-          supervisors: supervisors || []
+          firms: firms || [],
+          approvers,
+          supervisors: approvers
         });
+      }
+
+      // ==================== ADMIN: FIRMS / CONTRACTORS ====================
+      if (path === "/api/admin/firms" && request.method === "GET") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const { results } = await env.DB.prepare(
+          "SELECT f.*, (SELECT COUNT(*) FROM users u WHERE u.firm_id = f.id) as user_count FROM firms f ORDER BY f.firm_name ASC"
+        ).all();
+        return jsonResponse({ ok: true, firms: results || [] });
+      }
+
+      if (path === "/api/admin/firms" && request.method === "POST") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const body = await request.json().catch(() => ({}));
+        const firmName = String(body.firm_name || "").trim();
+        const section = String(body.section || "").trim();
+        const contractNo = String(body.contract_no || "").trim();
+        if (!firmName) return jsonResponse({ ok: false, error: "Firm Name is required." }, 400);
+
+        const dup = await env.DB.prepare("SELECT id FROM firms WHERE lower(firm_name) = ?").bind(firmName.toLowerCase()).first();
+        if (dup) return jsonResponse({ ok: false, error: `Firm '${firmName}' already exists.` }, 409);
+
+        const info = await env.DB.prepare(
+          "INSERT INTO firms (firm_name, section, contract_no, is_active) VALUES (?, ?, ?, 1)"
+        )
+          .bind(firmName, section, contractNo)
+          .run();
+        return jsonResponse({ ok: true, id: info.meta?.last_row_id }, 201);
+      }
+
+      const firmIdMatch = path.match(/^\/api\/admin\/firms\/(\d+)$/);
+      if (firmIdMatch && request.method === "PUT") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const firmId = Number(firmIdMatch[1]);
+        const body = await request.json().catch(() => ({}));
+        const firmName = String(body.firm_name || "").trim();
+        const section = String(body.section || "").trim();
+        const contractNo = String(body.contract_no || "").trim();
+        const isActive = body.is_active === false ? 0 : 1;
+        if (!firmName) return jsonResponse({ ok: false, error: "Firm Name is required." }, 400);
+        await env.DB.prepare("UPDATE firms SET firm_name = ?, section = ?, contract_no = ?, is_active = ? WHERE id = ?")
+          .bind(firmName, section, contractNo, isActive, firmId)
+          .run();
+        return jsonResponse({ ok: true });
+      }
+
+      if (firmIdMatch && request.method === "DELETE") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const firmId = Number(firmIdMatch[1]);
+        await env.DB.prepare("UPDATE users SET firm_id = NULL WHERE firm_id = ?").bind(firmId).run();
+        await env.DB.prepare("DELETE FROM firms WHERE id = ?").bind(firmId).run();
+        return jsonResponse({ ok: true });
       }
 
       if (path === "/api/admin/settings" && request.method === "GET") {
@@ -296,7 +372,8 @@ export default {
         const mobile = String(data.mobile || "").replace(/\D/g, "");
         const department = String(data.department || "").trim();
         const designation = String(data.designation || "").trim();
-        const supervisorId = body.supervisor_id ? Number(body.supervisor_id) : null;
+        const supervisorId = (data.approver_id || body.supervisor_id) ? Number(data.approver_id || body.supervisor_id) : null;
+        const firmId = data.firm_id ? Number(data.firm_id) : null;
         const password = String(data.password || "").trim() || "1234";
 
         if (!fullName || !vehicleNo) {
@@ -334,10 +411,10 @@ export default {
 
         await env.DB.prepare(
           `INSERT INTO self_registration_requests
-           (request_code, full_name, vehicle_no, vehicle_type, mobile, department, designation, supervisor_id, password_hash, extra_data_json, status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')`
+           (request_code, full_name, vehicle_no, vehicle_type, mobile, department, designation, supervisor_id, firm_id, password_hash, extra_data_json, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')`
         )
-          .bind(requestCode, fullName, vehicleNo, vehicleType, mobile, department, designation, supervisorId, passwordHash, JSON.stringify(extraData))
+          .bind(requestCode, fullName, vehicleNo, vehicleType, mobile, department, designation, supervisorId, firmId, passwordHash, JSON.stringify(extraData))
           .run();
 
         return jsonResponse({
@@ -580,13 +657,13 @@ export default {
         if (auth.error) return auth.error;
 
         const roleFilter = String(url.searchParams.get("role") || "").trim().toUpperCase();
-        let query = "SELECT id, username, admin_plain_pass, full_name, role, designation, department, mobile, permissions_json, extra_data_json, is_active, created_at FROM users";
+        let query = "SELECT u.id, u.username, u.admin_plain_pass, u.full_name, u.role, u.designation, u.department, u.firm_id, f.firm_name, u.mobile, u.permissions_json, u.extra_data_json, u.is_active, u.created_at FROM users u LEFT JOIN firms f ON u.firm_id = f.id";
         const params = [];
         if (roleFilter) {
-          query += " WHERE role = ?";
+          query += " WHERE u.role = ?";
           params.push(roleFilter);
         }
-        query += " ORDER BY id DESC";
+        query += " ORDER BY u.id DESC";
 
         const stmt = env.DB.prepare(query);
         const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
@@ -756,6 +833,7 @@ export default {
         const nextMobile = body.mobile !== undefined ? String(body.mobile).replace(/\D/g, "") : existing.mobile;
         const nextDesig = body.designation !== undefined ? String(body.designation).trim() : existing.designation;
         const nextDept = body.department !== undefined ? String(body.department).trim() : existing.department;
+        const nextFirmId = body.firm_id !== undefined ? (body.firm_id ? Number(body.firm_id) : null) : existing.firm_id;
 
         let nextUsername = existing.username;
         if (existing.username !== "admin" && body.username !== undefined && String(body.username).trim() !== "") {
@@ -783,9 +861,9 @@ export default {
         }
 
         await env.DB.prepare(
-          "UPDATE users SET is_active = ?, role = ?, username = ?, full_name = ?, mobile = ?, designation = ?, department = ?, password_hash = ?, admin_plain_pass = ?, permissions_json = ?, updated_at = datetime('now') WHERE id = ?"
+          "UPDATE users SET is_active = ?, role = ?, username = ?, full_name = ?, mobile = ?, designation = ?, department = ?, firm_id = ?, password_hash = ?, admin_plain_pass = ?, permissions_json = ?, updated_at = datetime('now') WHERE id = ?"
         )
-          .bind(nextActive, nextRole, nextUsername, nextFullName, nextMobile, nextDesig, nextDept, nextPassHash, nextPlainPass, nextPermsJson, userId)
+          .bind(nextActive, nextRole, nextUsername, nextFullName, nextMobile, nextDesig, nextDept, nextFirmId, nextPassHash, nextPlainPass, nextPermsJson, userId)
           .run();
 
         if (body.role !== undefined && nextRole !== existing.role) {

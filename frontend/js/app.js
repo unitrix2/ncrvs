@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   user: null,
   roles: [],
+  firms: [],
   activeRegRole: "GUARD",
   activeBuilderRole: "GUARD",
   fieldsByRole: {},
@@ -174,6 +175,7 @@ function switchDashTab(tabName) {
     renderBuilderFields();
     renderPermRoles();
     renderRolePermsGrid();
+    renderFirmsGrid();
   }
 }
 
@@ -181,7 +183,7 @@ function switchControlPanelTab(cpTab) {
   document.querySelectorAll(".cp-tab").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.cp === cpTab);
   });
-  ["roles", "fields", "permissions", "selfreg"].forEach((t) => {
+  ["roles", "fields", "permissions", "selfreg", "firms"].forEach((t) => {
     const el = $(`cp-pane-${t}`);
     if (el) el.classList.toggle("hidden", t !== cpTab);
   });
@@ -190,6 +192,8 @@ function switchControlPanelTab(cpTab) {
     renderRolePermsGrid();
   } else if (cpTab === "selfreg") {
     loadSelfRegAdminSettings();
+  } else if (cpTab === "firms") {
+    renderFirmsGrid();
   }
 }
 
@@ -243,12 +247,14 @@ function openBuilderForCurrentRole() {
 async function loadAdminWorkspace() {
   if (state.user?.role !== "SUPER_ADMIN") return;
   try {
-    const [rolesRes, usersRes] = await Promise.all([
+    const [rolesRes, usersRes, firmsRes] = await Promise.all([
       apiFetch("/api/admin/roles"),
-      apiFetch("/api/admin/users")
+      apiFetch("/api/admin/users"),
+      apiFetch("/api/admin/firms")
     ]);
     state.roles = rolesRes.roles || [];
     state.users = usersRes.users || [];
+    state.firms = firmsRes.firms || [];
 
     const nonAdminRoles = state.roles.filter((r) => r.role_key !== "SUPER_ADMIN");
     if (nonAdminRoles.length && !nonAdminRoles.some((r) => r.role_key === state.activeRegRole)) {
@@ -280,6 +286,7 @@ async function loadAdminWorkspace() {
     renderBuilderFields();
     renderPermRoles();
     renderRolePermsGrid();
+    renderFirmsGrid();
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -343,13 +350,8 @@ function renderDynamicRegForm() {
       try { opts = JSON.parse(f.options_json || "[]"); } catch { opts = []; }
 
       let controlHtml = "";
-      if (f.field_type === "select") {
-        controlHtml = `<div class="input-wrap no-icon">
-          <select id="${esc(id)}" data-field-key="${esc(f.field_key)}" ${reqAttr}>
-            <option value="">Select ${esc(f.label)}</option>
-            ${opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}
-          </select>
-        </div>`;
+      if (f.field_type === "select" || f.field_type === "firm_select" || f.field_type === "approver") {
+        controlHtml = buildDynamicControlHtml(f);
       } else if (f.field_type === "textarea") {
         controlHtml = `<div class="input-wrap no-icon">
           <textarea id="${esc(id)}" data-field-key="${esc(f.field_key)}" placeholder="${esc(f.placeholder)}" ${reqAttr}></textarea>
@@ -446,6 +448,22 @@ function buildDynamicControlHtml(f, overrideMode = null, overrideOptions = null,
       </select>
     </div>`;
   }
+  if (mode === "firm_select") {
+    const firms = getFirmsList();
+    return `<div class="input-wrap no-icon">
+      <select id="${esc(id)}" data-field-key="${esc(f.field_key)}" ${reqAttr}>
+        <option value="">Select Contractor Firm</option>
+        ${firms.map((fm) => `<option value="${esc(fm.firm_name)}">${esc(fm.firm_name)}</option>`).join("")}
+      </select>
+    </div>`;
+  }
+  if (mode === "approver") {
+    return `<div class="input-wrap no-icon">
+      <select id="${esc(id)}" data-field-key="${esc(f.field_key)}" ${reqAttr}>
+        ${buildFilteredApproverOptions("dyn_")}
+      </select>
+    </div>`;
+  }
   const inputType = ["number", "date"].includes(mode) ? mode : "text";
   return `<div class="input-wrap no-icon">
     <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="${inputType}" placeholder="${esc(placeholder)}" ${reqAttr} />
@@ -455,6 +473,15 @@ function buildDynamicControlHtml(f, overrideMode = null, overrideOptions = null,
 function applyConditionalRules() {
   const fields = (state.fieldsByRole[state.activeRegRole] || []).filter((f) => Number(f.is_enabled) === 1);
   for (const f of fields) {
+    if (f.field_type === "approver") {
+      const apSel = $(`dyn_${f.field_key}`);
+      if (apSel) {
+        const prev = apSel.value;
+        apSel.innerHTML = buildFilteredApproverOptions("dyn_");
+        if (prev) apSel.value = prev;
+        syncCustomSelect(apSel);
+      }
+    }
     let rules = {};
     try { rules = JSON.parse(f.rules_json || "{}"); } catch { rules = {}; }
     if (!rules.depends_on || !Array.isArray(rules.cases) || !rules.cases.length) continue;
@@ -863,6 +890,13 @@ function openEditUserModal(userId) {
   $("edit-user-username").value = u.username || "";
   $("edit-user-username").disabled = u.username === "admin";
   $("edit-user-pass").value = u.admin_plain_pass || "";
+  const efSel = $("edit-user-firm");
+  if (efSel) {
+    efSel.innerHTML = `<option value="">None (Railway Staff / Depot Level)</option>` +
+      state.firms.map((fm) => `<option value="${fm.id}">${esc(fm.firm_name)}</option>`).join("");
+    efSel.value = u.firm_id ? String(u.firm_id) : "";
+    syncCustomSelect(efSel);
+  }
   const delBtn = $("edit-user-delete-btn");
   if (delBtn) delBtn.classList.toggle("hidden", u.username === "admin");
   $("edit-user-modal").classList.remove("hidden");
@@ -887,6 +921,7 @@ async function handleSaveEditUser(e) {
     mobile: $("edit-user-mobile").value.trim(),
     designation: $("edit-user-desig").value.trim(),
     department: $("edit-user-dept").value.trim(),
+    firm_id: $("edit-user-firm")?.value || null,
     username: $("edit-user-username").value.trim(),
     password: $("edit-user-pass").value.trim()
   };
@@ -917,6 +952,13 @@ function openPromoteModal(userId) {
   syncCustomSelect(sel);
   $("promote-designation").value = user.designation || "";
   $("promote-department").value = user.department || "";
+  const pfSel = $("promote-firm-select");
+  if (pfSel) {
+    pfSel.innerHTML = `<option value="">None (Railway Staff / Depot Level)</option>` +
+      state.firms.map((fm) => `<option value="${fm.id}">${esc(fm.firm_name)}</option>`).join("");
+    pfSel.value = user.firm_id ? String(user.firm_id) : "";
+    syncCustomSelect(pfSel);
+  }
   $("promote-modal").classList.remove("hidden");
 }
 
@@ -930,14 +972,97 @@ async function handlePromoteUser(e) {
   const role = $("promote-role-select").value;
   const designation = $("promote-designation").value.trim();
   const department = $("promote-department").value.trim();
+  const firm_id = $("promote-firm-select")?.value || null;
   try {
     await apiFetch(`/api/admin/users/${userId}`, {
       method: "PATCH",
-      body: JSON.stringify({ role, designation, department })
+      body: JSON.stringify({ role, designation, department, firm_id })
     });
     closePromoteModal();
-    showToast(`User promoted / updated to ${role}!`, "success");
+    showToast(`User promoted / updated!`, "success");
     await loadAdminWorkspace();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+// ==================== CONTRACTOR FIRMS MANAGEMENT ====================
+function renderFirmsGrid() {
+  const host = $("firms-grid");
+  if (!host) return;
+  if (!state.firms.length) {
+    host.innerHTML = `<div class="muted-sm">No contractor firms added yet. Click "Add Contractor Firm" to create one.</div>`;
+    return;
+  }
+  host.innerHTML = state.firms
+    .map((f) => `<div class="cp-role-card">
+      <div>
+        <div class="cp-role-top">
+          <div>
+            <strong>${esc(f.firm_name)}</strong>
+            <span class="mono">${esc(f.section || "General Section")}</span>
+          </div>
+          <div class="b-field-actions">
+            <button type="button" class="btn-icon" title="Edit Firm" onclick="openFirmModal(${f.id})">&#9998;</button>
+            <button type="button" class="btn-icon danger" title="Delete Firm" onclick="deleteFirm(${f.id}, '${esc(f.firm_name)}')">&times;</button>
+          </div>
+        </div>
+        <p class="cp-role-desc" style="margin-top:0.55rem;">Contract: ${esc(f.contract_no || "Not specified")}</p>
+      </div>
+      <div class="cp-role-foot">
+        <span class="muted-sm">${f.user_count || 0} linked user(s)</span>
+        <span class="m-badge active">${Number(f.is_active) === 1 ? "Active" : "Inactive"}</span>
+      </div>
+    </div>`)
+    .join("");
+}
+
+function openFirmModal(firmId = null) {
+  const existing = firmId ? state.firms.find((f) => f.id === firmId) : null;
+  $("firm-edit-id").value = existing ? existing.id : "";
+  $("firm-modal-title").textContent = existing ? `Edit Firm (${existing.firm_name})` : "Add Contractor Firm";
+  $("firm-name-input").value = existing ? existing.firm_name : "";
+  $("firm-section-input").value = existing ? existing.section || "" : "";
+  $("firm-contract-input").value = existing ? existing.contract_no || "" : "";
+  $("firm-modal").classList.remove("hidden");
+}
+
+function closeFirmModal() {
+  $("firm-modal").classList.add("hidden");
+}
+
+async function handleSaveFirm(e) {
+  e.preventDefault();
+  const editId = $("firm-edit-id").value;
+  const body = {
+    firm_name: $("firm-name-input").value.trim(),
+    section: $("firm-section-input").value.trim(),
+    contract_no: $("firm-contract-input").value.trim()
+  };
+  if (!body.firm_name) return;
+  try {
+    if (editId) {
+      await apiFetch(`/api/admin/firms/${editId}`, { method: "PUT", body: JSON.stringify(body) });
+      showToast("Firm updated.", "success");
+    } else {
+      await apiFetch("/api/admin/firms", { method: "POST", body: JSON.stringify(body) });
+      showToast(`Added firm "${body.firm_name}".`, "success");
+    }
+    closeFirmModal();
+    await loadAdminWorkspace();
+    await loadSelfRegConfig();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function deleteFirm(firmId, firmName) {
+  if (!confirm(`Delete firm "${firmName}"?`)) return;
+  try {
+    await apiFetch(`/api/admin/firms/${firmId}`, { method: "DELETE" });
+    showToast(`Deleted "${firmName}".`, "success");
+    await loadAdminWorkspace();
+    await loadSelfRegConfig();
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -1206,6 +1331,7 @@ function addConditionRuleRow(rule = {}) {
       </select>
       <select class="cr-mode">
         <option value="select" ${mode === "select" ? "selected" : ""}>Dropdown</option>
+        <option value="firm_select" ${mode === "firm_select" ? "selected" : ""}>Firms Dropdown</option>
         <option value="text" ${mode === "text" ? "selected" : ""}>Text Box</option>
         <option value="number" ${mode === "number" ? "selected" : ""}>Number</option>
         <option value="date" ${mode === "date" ? "selected" : ""}>Date</option>
@@ -1352,12 +1478,61 @@ async function handleSignIn(e) {
 }
 
 let selfRegFieldsCache = [];
+let selfRegFirmsCache = [];
+let selfRegApproversCache = [];
+let selfRegShowApprover = true;
+
+function getFirmsList() {
+  return state.firms.length ? state.firms : selfRegFirmsCache;
+}
+
+function getApproversList() {
+  if (state.users.length) {
+    return state.users.filter((u) => {
+      if (Number(u.is_active) !== 1) return false;
+      if (u.role === "SUPERVISOR") return true;
+      try { return !!JSON.parse(u.permissions_json || "{}").approve_requests; } catch { return false; }
+    });
+  }
+  return selfRegApproversCache;
+}
+
+function buildFilteredApproverOptions(prefix) {
+  const catEl = $(`${prefix}category`);
+  const deptEl = $(`${prefix}department`);
+  const catVal = (catEl ? getFieldValue(catEl) : "").toLowerCase();
+  const deptVal = (deptEl ? getFieldValue(deptEl) : "").trim();
+
+  const allApprovers = getApproversList();
+  let filtered = allApprovers;
+
+  if (catVal === "contractor" && deptVal) {
+    const firmObj = getFirmsList().find((f) => f.firm_name.toLowerCase() === deptVal.toLowerCase() || String(f.id) === deptVal);
+    if (firmObj) {
+      const firmMatches = allApprovers.filter((a) => Number(a.firm_id) === Number(firmObj.id));
+      if (firmMatches.length) filtered = firmMatches;
+    }
+  } else if (catVal === "railway staff" && deptVal) {
+    const secMatches = allApprovers.filter((a) => !a.firm_id && String(a.department || "").toLowerCase().includes(deptVal.toLowerCase()));
+    if (secMatches.length) filtered = secMatches;
+  }
+
+  let html = `<option value="">Depot Command (Super Admin)</option>`;
+  filtered.forEach((a) => {
+    const tag = a.firm_id ? "Firm Senior" : (a.designation || "Supervisor");
+    html += `<option value="${esc(a.id)}">${esc(a.full_name)} (${esc(tag)})</option>`;
+  });
+  return html;
+}
 
 async function loadSelfRegConfig() {
   try {
     const res = await apiFetch("/api/public/self-reg-config");
     const s = res.settings || {};
     selfRegFieldsCache = res.fields || [];
+    selfRegFirmsCache = res.firms || [];
+    selfRegApproversCache = res.approvers || res.supervisors || [];
+    selfRegShowApprover = s.self_reg_show_supervisor !== false;
 
     if ($("sr-title")) $("sr-title").textContent = s.self_reg_title || "Register Vehicle";
     if ($("sr-subtitle")) $("sr-subtitle").textContent = s.self_reg_subtitle || "";
@@ -1365,18 +1540,6 @@ async function loadSelfRegConfig() {
     const enabled = s.self_reg_enabled !== false;
     if ($("sr-disabled-banner")) $("sr-disabled-banner").classList.toggle("hidden", enabled);
     if ($("signup-form")) $("signup-form").classList.toggle("hidden", !enabled);
-    if ($("sr-supervisor-wrap")) $("sr-supervisor-wrap").classList.toggle("hidden", !s.self_reg_show_supervisor);
-
-    const supSel = $("reg-supervisor");
-    if (supSel) {
-      supSel.innerHTML = `<option value="">Main Admin (Depot In-Charge)</option>`;
-      (res.supervisors || []).forEach((sup) => {
-        const opt = document.createElement("option");
-        opt.value = sup.id;
-        opt.textContent = sup.designation ? `${sup.full_name} (${sup.designation})` : sup.full_name;
-        supSel.appendChild(opt);
-      });
-    }
 
     renderSelfRegFormFields();
     enhanceAllSelects(document);
@@ -1388,27 +1551,37 @@ async function loadSelfRegConfig() {
 function renderSelfRegFormFields() {
   const grid = $("sr-fields-grid");
   if (!grid) return;
-  if (!selfRegFieldsCache.length) {
+  const visibleFields = selfRegFieldsCache.filter((f) => selfRegShowApprover || f.field_type !== "approver");
+  if (!visibleFields.length) {
     grid.innerHTML = `<div class="muted-sm full-span">No fields configured.</div>`;
     return;
   }
 
-  grid.innerHTML = selfRegFieldsCache
+  grid.innerHTML = visibleFields
     .map((f, idx) => {
       const reqStar = Number(f.is_required) === 1 ? " *" : "";
       const reqAttr = Number(f.is_required) === 1 ? "required" : "";
       const id = `sr_dyn_${f.field_key}`;
-      const isOddLast = (selfRegFieldsCache.length % 2 === 1) && (idx === selfRegFieldsCache.length - 1);
+      const isOddLast = (visibleFields.length % 2 === 1) && (idx === visibleFields.length - 1);
       const spanClass = (f.field_type === "textarea" || f.field_type === "photo" || isOddLast) ? "full-span" : "";
       let opts = [];
       try { opts = JSON.parse(f.options_json || "[]"); } catch { opts = []; }
 
       let controlHtml = "";
-      if (f.field_type === "select") {
+      if (f.field_type === "select" || f.field_type === "firm_select" || f.field_type === "approver") {
+        controlHtml = buildDynamicControlHtml(f);
+      } else if (f.field_type === "firm_select") {
+        const firms = getFirmsList();
         controlHtml = `<div class="input-wrap no-icon">
           <select id="${esc(id)}" data-field-key="${esc(f.field_key)}" ${reqAttr}>
-            <option value="">Select ${esc(f.label)}</option>
-            ${opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}
+            <option value="">Select Contractor Firm</option>
+            ${firms.map((fm) => `<option value="${esc(fm.firm_name)}">${esc(fm.firm_name)}</option>`).join("")}
+          </select>
+        </div>`;
+      } else if (f.field_type === "approver") {
+        controlHtml = `<div class="input-wrap no-icon">
+          <select id="${esc(id)}" data-field-key="${esc(f.field_key)}" ${reqAttr}>
+            ${buildFilteredApproverOptions("sr_dyn_")}
           </select>
         </div>`;
       } else if (f.field_type === "aadhaar") {
@@ -1477,6 +1650,16 @@ function renderSelfRegFormFields() {
 
 function applySelfRegConditionalRules() {
   for (const f of selfRegFieldsCache) {
+    if (f.field_type === "approver") {
+      const apSel = $(`sr_dyn_${f.field_key}`);
+      if (apSel) {
+        const prev = apSel.value;
+        apSel.innerHTML = buildFilteredApproverOptions("sr_dyn_");
+        if (prev) apSel.value = prev;
+        syncCustomSelect(apSel);
+      }
+    }
+
     let rules = {};
     try { rules = JSON.parse(f.rules_json || "{}"); } catch { rules = {}; }
     if (!rules.depends_on || !Array.isArray(rules.cases) || !rules.cases.length) continue;
@@ -1506,7 +1689,6 @@ function applySelfRegConditionalRules() {
     if (wrap.dataset.condSig === targetSig) continue;
     wrap.dataset.condSig = targetSig;
 
-    const fakeField = { ...f, field_key: `sr_dyn_${f.field_key}`.replace("sr_dyn_", "") };
     const id = `sr_dyn_${f.field_key}`;
     const mode = matched ? matched.input_mode : f.field_type;
     const opts = matched ? (matched.options || []) : (() => { try { return JSON.parse(f.options_json || "[]"); } catch { return []; } })();
@@ -1519,6 +1701,14 @@ function applySelfRegConditionalRules() {
           ${opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}
         </select>
       </div>`;
+    } else if (mode === "firm_select") {
+      const firms = getFirmsList();
+      host.innerHTML = `<div class="input-wrap no-icon">
+        <select id="${esc(id)}" data-field-key="${esc(f.field_key)}">
+          <option value="">Select Contractor Firm</option>
+          ${firms.map((fm) => `<option value="${esc(fm.firm_name)}">${esc(fm.firm_name)}</option>`).join("")}
+        </select>
+      </div>`;
     } else {
       const inputType = ["number", "date"].includes(mode) ? mode : "text";
       host.innerHTML = `<div class="input-wrap no-icon">
@@ -1529,6 +1719,9 @@ function applySelfRegConditionalRules() {
     const oldOther = wrap.querySelector(".cselect-other-wrap");
     if (oldOther) oldOther.remove();
     enhanceAllSelects(host);
+    host.querySelectorAll("input, select, textarea").forEach((inp) => {
+      inp.addEventListener("change", applySelfRegConditionalRules);
+    });
   }
 }
 
@@ -2123,7 +2316,11 @@ async function handleSaveUserPerms(e) {
   setUsersViewMode,
   addConditionRuleRow,
   openSelfRegFieldBuilder,
-  handleSaveSelfRegSettings
+  handleSaveSelfRegSettings,
+  openFirmModal,
+  closeFirmModal,
+  handleSaveFirm,
+  deleteFirm
 });
 
 document.addEventListener("DOMContentLoaded", init);
