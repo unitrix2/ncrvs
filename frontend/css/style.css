@@ -3059,3 +3059,36 @@ html, body {
     color: #000 !important;
   }
 }
+
+
+/* ==================== ADAPTIVE SIDEBAR FOR ANY SCREEN HEIGHT ==================== */
+.sidebar {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.sidebar-top,
+.sidebar-footer {
+  flex-shrink: 0;
+}
+
+.sb-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.22) transparent;
+}
+
+.sb-section-label {
+  flex-shrink: 0;
+  line-height: 1.4;
+  margin-top: 0.25rem;
+}
+
+.sb-item {
+  flex-shrink: 0;
+  padding: 0.56rem 0.78rem;
+}
