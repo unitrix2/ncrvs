@@ -3702,12 +3702,150 @@ async function quickGateExit(vehicleNo) {
   }
 }
 
-// ==================== QR STICKER PRINT STUDIO ====================
+// ==================== QR STICKER CUSTOMIZER, TVS LP 46 TRIO, BIG SHEET & GATE POSTERS ====================
 let stickerVehiclesCache = [];
 let selectedStickerVehNos = new Set();
+let activeStickerPane = "thermal";
+let activeStyleTarget = "header";
+let stickerCatColors = {
+  "Railway Staff": "#0284c7",
+  "Supervisor": "#7c3aed",
+  "Officer": "#b45309",
+  "Contractor": "#059669",
+  "Vendor": "#db2777",
+  "Default": "#0f172a"
+};
+
+const DEFAULT_ELEMENT_STYLES = {
+  header: { font: "Arial, Helvetica, sans-serif", size_pt: 7.5, bold: true, italic: false, uppercase: true, border: true, color: "#0f172a" },
+  bike_id: { font: "'Courier New', Courier, monospace", size_pt: 7, bold: true, italic: false, uppercase: true, border: false, color: "#475569" },
+  vehicle_no: { font: "Arial, Helvetica, sans-serif", size_pt: 11, bold: true, italic: false, uppercase: true, border: true, color: "#0f172a" },
+  rider_name: { font: "Arial, Helvetica, sans-serif", size_pt: 8.5, bold: true, italic: false, uppercase: false, border: false, color: "#1e293b" },
+  details: { font: "Arial, Helvetica, sans-serif", size_pt: 7, bold: false, italic: false, uppercase: false, border: false, color: "#475569" },
+  qr: { size_mm: 26, ec: "H", color: "#000000" }
+};
+let stickerElementStyles = JSON.parse(JSON.stringify(DEFAULT_ELEMENT_STYLES));
+let stickerPolicyLoaded = false;
+
+function switchStickerStudioMode(pane) {
+  activeStickerPane = pane;
+  document.querySelectorAll('.cp-tab[data-stk-pane]').forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.stkPane === pane);
+  });
+  ["thermal", "sheet", "posters"].forEach((p) => {
+    $(`stk-pane-${p}`)?.classList.toggle("hidden", p !== pane);
+  });
+  if (pane === "sheet") renderBigSheetPreview();
+  else if (pane === "posters") renderGatePosterPreview();
+  else updateStickerPreview();
+}
+
+function setStickerColorMode(mode) {
+  if ($("stk-color-mode")) $("stk-color-mode").value = mode;
+  $("btn-stk-mode-color")?.classList.toggle("active", mode === "COLOR");
+  $("btn-stk-mode-bw")?.classList.toggle("active", mode === "BW");
+  renderCategorySwatches();
+  if (activeStickerPane === "sheet") renderBigSheetPreview();
+  else updateStickerPreview();
+}
+
+function getCategoryColor(cat) {
+  if (($("stk-color-mode")?.value || "COLOR") === "BW") return "#0f172a";
+  const key = Object.keys(stickerCatColors).find((k) => k.toLowerCase() === String(cat || "").trim().toLowerCase());
+  return key ? stickerCatColors[key] : stickerCatColors.Default;
+}
+
+function renderCategorySwatches() {
+  const host = $("stk-cat-swatches");
+  const editor = $("stk-cat-editor");
+  const cats = new Set(Object.keys(stickerCatColors).filter((k) => k !== "Default"));
+  stickerVehiclesCache.forEach((v) => { if (v.category) cats.add(v.category); });
+  const list = [...cats, "Default"];
+  const isBW = ($("stk-color-mode")?.value || "COLOR") === "BW";
+
+  if (host) {
+    host.innerHTML = list.map((c) => {
+      const col = isBW ? "#0f172a" : (stickerCatColors[c] || stickerCatColors.Default);
+      return `<span class="stk-cat-pill"><i style="background:${esc(col)};"></i>${esc(c)}</span>`;
+    }).join("");
+  }
+  if (editor) {
+    editor.innerHTML = `<div class="exp-fields-grid" style="margin-top:0.65rem;">${list.map((c) => `
+      <label class="exp-field-chk" style="justify-content:space-between;">
+        <span>${esc(c)}</span>
+        <input type="color" value="${esc(stickerCatColors[c] || "#0f172a")}" onchange="updateCatColor('${esc(c)}', this.value)" />
+      </label>
+    `).join("")}</div>`;
+  }
+}
+
+function toggleCatColorEditor() {
+  $("stk-cat-editor")?.classList.toggle("hidden");
+}
+
+function updateCatColor(cat, hex) {
+  stickerCatColors[cat] = hex;
+  renderCategorySwatches();
+  if (activeStickerPane === "sheet") renderBigSheetPreview();
+  else updateStickerPreview();
+}
+
+async function loadStickerPolicyOnce() {
+  if (stickerPolicyLoaded) return;
+  stickerPolicyLoaded = true;
+  try {
+    const res = await apiFetch("/api/stickers/policy");
+    if (res.category_colors && typeof res.category_colors === "object") {
+      stickerCatColors = { ...stickerCatColors, ...res.category_colors };
+    }
+    const p = res.policy;
+    if (p && typeof p === "object") {
+      if (p.colorMode) setStickerColorMode(p.colorMode);
+      if (p.preset && $("stk-size-preset")) $("stk-size-preset").value = p.preset;
+      if (p.width && $("stk-width")) $("stk-width").value = p.width;
+      if (p.height && $("stk-height")) $("stk-height").value = p.height;
+      if (p.margin != null && $("stk-margin")) $("stk-margin").value = p.margin;
+      if (p.cols && $("stk-cols")) $("stk-cols").value = p.cols;
+      if (p.qrMode && $("stk-qr-mode")) $("stk-qr-mode").value = p.qrMode;
+      if (p.vehFmt && $("stk-veh-fmt")) $("stk-veh-fmt").value = p.vehFmt;
+      if (p.headerText && $("stk-header-text")) $("stk-header-text").value = p.headerText;
+      if (p.elementStyles) stickerElementStyles = { ...stickerElementStyles, ...p.elementStyles };
+      onSlipModeChange(true);
+      enhanceAllSelects($("tab-stickers") || document);
+    }
+  } catch {}
+}
+
+async function saveStickerPolicy() {
+  const payloadPolicy = {
+    colorMode: $("stk-color-mode")?.value || "COLOR",
+    preset: $("stk-size-preset")?.value || "50x75",
+    width: Number($("stk-width")?.value || 50),
+    height: Number($("stk-height")?.value || 75),
+    margin: Number($("stk-margin")?.value || 4),
+    cols: $("stk-cols")?.value || "SINGLE",
+    qrMode: $("stk-qr-mode")?.value || "RICH_TEXT",
+    vehFmt: $("stk-veh-fmt")?.value || "COMPACT",
+    headerText: $("stk-header-text")?.value || "NCRVS • KANPUR DEPOT",
+    elementStyles: stickerElementStyles
+  };
+  try {
+    await apiFetch("/api/admin/settings", {
+      method: "PUT",
+      body: JSON.stringify({
+        sticker_policy_json: JSON.stringify(payloadPolicy),
+        sticker_category_colors_json: JSON.stringify(stickerCatColors)
+      })
+    });
+    showToast("Sticker Policy & Category Colors saved!", "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
 
 async function loadStickersStudio() {
   try {
+    await loadStickerPolicyOnce();
     const res = await apiFetch("/api/reports/directory");
     const users = res.users || [];
     const list = [];
@@ -3716,12 +3854,15 @@ async function loadStickersStudio() {
       try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
       for (const v of u.vehicles || []) {
         list.push({
+          vehicle_id: v.id,
           vehicle_no: v.vehicle_no,
           vehicle_type: v.vehicle_type || "2W",
+          category: v.category || extra.category || "Staff",
           pass_status: v.pass_status || "ACTIVE",
           user_id: u.id,
           full_name: u.full_name || "Rider",
           mobile: u.mobile || "",
+          aadhaar_no: extra.aadhaar_no || "",
           dept: u.firm_name || u.department || u.designation || "Kanpur Depot",
           rider_photo: extra.rider_photo || "",
           qr_payload: `NCRVS:VEH:${v.vehicle_no}:U${u.id}`
@@ -3733,26 +3874,217 @@ async function loadStickersStudio() {
       list.slice(0, 4).forEach((item) => selectedStickerVehNos.add(item.vehicle_no));
     }
     if ($("sb-stickers-pill")) $("sb-stickers-pill").textContent = list.length;
+
+    const catSel = $("stk-cat-filter");
+    if (catSel) {
+      const cats = Array.from(new Set(list.map((i) => i.category).filter(Boolean))).sort();
+      catSel.innerHTML = `<option value="">Pick Category...</option>` + cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    }
+    renderCategorySwatches();
     renderStickerVehiclePicker();
-    renderStickerPreviews();
+    updateStickerPreview();
+    if (activeStickerPane === "posters") renderGatePosterPreview();
   } catch (err) {
     showToast(err.message, "error");
   }
 }
 
-function applyStickerPreset(val) {
-  const presets = {
-    "50x75": [50, 75, 110],
-    "75x100": [75, 100, 140],
-    "50x50": [50, 50, 95],
-    "85x54": [85, 54, 105]
+function applyStickerSizePreset(val) {
+  const map = {
+    "50x75": [50, 75],
+    "50x50": [50, 50],
+    "50x25": [50, 25],
+    "100x50": [100, 50],
+    "100x75": [100, 75],
+    "86x54": [86, 54],
+    "75x100": [75, 100]
   };
-  if (presets[val]) {
-    if ($("stk-w")) $("stk-w").value = presets[val][0];
-    if ($("stk-h")) $("stk-h").value = presets[val][1];
-    if ($("stk-qr-size")) $("stk-qr-size").value = presets[val][2];
-    renderStickerPreviews();
+  if (map[val]) {
+    if ($("stk-width")) $("stk-width").value = map[val][0];
+    if ($("stk-height")) $("stk-height").value = map[val][1];
+    if (val === "100x50" && $("stk-cols")) { $("stk-cols").value = "PAIR_SIDE"; syncCustomSelect($("stk-cols")); }
+    if (val === "100x75" && $("stk-cols")) { $("stk-cols").value = "ROLL_2UP"; syncCustomSelect($("stk-cols")); }
+    onSlipModeChange();
   }
+}
+
+function onStickerDimInput() {
+  if ($("stk-size-preset")) {
+    $("stk-size-preset").value = "CUSTOM";
+    syncCustomSelect($("stk-size-preset"));
+  }
+  updateStickerPreview();
+}
+
+function onSlipModeChange(skipPreview = false) {
+  const mode = $("stk-cols")?.value || "SINGLE";
+  $("stk-pair-opts")?.classList.toggle("hidden", !mode.startsWith("PAIR_"));
+  if (!skipPreview) updateStickerPreview();
+}
+
+function toggleStyleCustomizer() {
+  const body = $("style-customizer-body");
+  const arrow = $("style-cust-arrow");
+  if (!body) return;
+  const hidden = body.classList.toggle("hidden");
+  if (arrow) arrow.innerHTML = hidden ? "&#9654;" : "&#9660;";
+}
+
+function applyStickerStylePreset(preset) {
+  if (preset === "sharp") {
+    stickerElementStyles = JSON.parse(JSON.stringify(DEFAULT_ELEMENT_STYLES));
+  } else if (preset === "bold") {
+    stickerElementStyles.header = { ...stickerElementStyles.header, size_pt: 8.5, bold: true };
+    stickerElementStyles.vehicle_no = { ...stickerElementStyles.vehicle_no, font: "Impact, 'Arial Black', sans-serif", size_pt: 13, bold: true };
+    stickerElementStyles.rider_name = { ...stickerElementStyles.rider_name, size_pt: 9.5, bold: true };
+  } else if (preset === "serif") {
+    ["header", "vehicle_no", "rider_name", "details"].forEach((k) => {
+      stickerElementStyles[k] = { ...stickerElementStyles[k], font: "Georgia, serif" };
+    });
+  } else if (preset === "mono") {
+    ["header", "bike_id", "vehicle_no", "rider_name", "details"].forEach((k) => {
+      stickerElementStyles[k] = { ...stickerElementStyles[k], font: "'Courier New', Courier, monospace" };
+    });
+  }
+  selectStyleTarget(activeStyleTarget);
+  updateStickerPreview();
+}
+
+function selectStyleTarget(target) {
+  activeStyleTarget = target;
+  document.querySelectorAll("#style-target-pills .role-pill").forEach((b) => {
+    b.classList.toggle("active", b.dataset.stTarget === target);
+  });
+  const isQr = target === "qr";
+  $("st-text-controls")?.classList.toggle("hidden", isQr);
+  $("st-qr-controls")?.classList.toggle("hidden", !isQr);
+  if (isQr) {
+    const q = stickerElementStyles.qr;
+    if ($("st-qr-size")) $("st-qr-size").value = q.size_mm;
+    if ($("st-qr-ec")) $("st-qr-ec").value = q.ec;
+    if ($("st-qr-color")) $("st-qr-color").value = q.color;
+  } else {
+    const s = stickerElementStyles[target] || DEFAULT_ELEMENT_STYLES.header;
+    if ($("st-el-font")) $("st-el-font").value = s.font;
+    if ($("st-el-size")) $("st-el-size").value = s.size_pt;
+    if ($("st-el-color")) $("st-el-color").value = s.color;
+    $("st-btn-bold")?.classList.toggle("active-fx", !!s.bold);
+    $("st-btn-italic")?.classList.toggle("active-fx", !!s.italic);
+    $("st-btn-upper")?.classList.toggle("active-fx", !!s.uppercase);
+    $("st-btn-border")?.classList.toggle("active-fx", !!s.border);
+  }
+}
+
+function patchActiveStyle(patch) {
+  if (activeStyleTarget === "qr") return;
+  stickerElementStyles[activeStyleTarget] = { ...stickerElementStyles[activeStyleTarget], ...patch };
+  updateStickerPreview();
+}
+
+function stepActiveFontSize(delta) {
+  const cur = Number(stickerElementStyles[activeStyleTarget]?.size_pt || 8);
+  const next = Math.max(5, Math.min(28, cur + delta));
+  if ($("st-el-size")) $("st-el-size").value = next;
+  patchActiveStyle({ size_pt: next });
+}
+
+function toggleActiveStyleBool(prop) {
+  const cur = !!stickerElementStyles[activeStyleTarget]?.[prop];
+  patchActiveStyle({ [prop]: !cur });
+  selectStyleTarget(activeStyleTarget);
+}
+
+function resetActiveStyleElement() {
+  stickerElementStyles[activeStyleTarget] = { ...DEFAULT_ELEMENT_STYLES[activeStyleTarget] };
+  selectStyleTarget(activeStyleTarget);
+  updateStickerPreview();
+}
+
+function patchQrStyle(patch) {
+  stickerElementStyles.qr = { ...stickerElementStyles.qr, ...patch };
+  updateStickerPreview();
+}
+
+function stepQrSize(delta) {
+  const cur = Number(stickerElementStyles.qr?.size_mm || 26);
+  const next = Math.max(12, Math.min(50, cur + delta));
+  if ($("st-qr-size")) $("st-qr-size").value = next;
+  patchQrStyle({ size_mm: next });
+}
+
+function formatStickerVehNo(vehNo, fmt) {
+  const clean = String(vehNo || "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
+  if (fmt === "COMPACT") return clean;
+  const m = clean.match(/^([A-Z]{2})(\d{1,2})([A-Z]{1,3})(\d{1,4})$/);
+  if (!m) return clean;
+  if (fmt === "RTO_3") return `${m[1]}${m[2]} ${m[3]} ${m[4]}`;
+  if (fmt === "RTO_4") return `${m[1]} ${m[2]} ${m[3]} ${m[4]}`;
+  if (fmt === "DASH") return `${m[1]}${m[2]}-${m[3]}-${m[4]}`;
+  return clean;
+}
+
+function formatStickerAadhaar(raw, mode) {
+  const d = String(raw || "").replace(/\D/g, "");
+  if (!d || mode === "HIDDEN") return "";
+  if (mode === "FULL") return d;
+  return d.length >= 4 ? `XXXX-XXXX-${d.slice(-4)}` : "XXXX-XXXX";
+}
+
+function buildStickerQrPayload(item) {
+  const qrMode = $("stk-qr-mode")?.value || "RICH_TEXT";
+  if (qrMode === "COMPACT_ID") return item.qr_payload;
+  if (qrMode === "DIGITAL_URL") return `${window.location.origin}/?pass=${encodeURIComponent(item.vehicle_no)}`;
+  const lines = [`NCRVS:${item.vehicle_no}`];
+  if ($("qf-veh")?.checked) lines.push(`VEH: ${item.vehicle_no} (${item.vehicle_type})`);
+  if ($("qf-rider")?.checked) lines.push(`NAME: ${item.full_name}`);
+  if ($("qf-cat")?.checked) lines.push(`CAT: ${item.category}`);
+  if ($("qf-dept")?.checked) lines.push(`DEPT: ${item.dept}`);
+  if ($("qf-mobile")?.checked && item.mobile) lines.push(`MOB: ${item.mobile}`);
+  const aad = formatStickerAadhaar(item.aadhaar_no, $("qf-aadhaar")?.value || "HIDDEN");
+  if (aad) lines.push(`AADHAAR: ${aad}`);
+  return lines.join("\n");
+}
+
+function elCss(s, catColor = null) {
+  const col = catColor || s.color || "#0f172a";
+  return `font-family:${s.font};font-size:${s.size_pt}pt;font-weight:${s.bold ? "800" : "500"};font-style:${s.italic ? "italic" : "normal"};text-transform:${s.uppercase ? "uppercase" : "none"};color:${col};`;
+}
+
+function buildStickerHalfHtml(item, slotId, isRiderHalf = false) {
+  const fmtVeh = formatStickerVehNo(item.vehicle_no, $("stk-veh-fmt")?.value || "COMPACT");
+  const catColor = getCategoryColor(item.category);
+  const headerText = $("stk-header-text")?.value.trim() || "NCRVS • KANPUR DEPOT";
+  const riderCopyMode = $("stk-rider-copy-mode")?.value || "SAME";
+  const compactRider = isRiderHalf && riderCopyMode === "COMPACT_ICARD";
+  const st = stickerElementStyles;
+
+  const aadPrint = formatStickerAadhaar(item.aadhaar_no, $("pf-aadhaar")?.value || "HIDDEN");
+  const detailParts = [];
+  if ($("pf-dept")?.checked && !compactRider) detailParts.push(item.dept);
+  if ($("pf-cat")?.checked) detailParts.push(item.category);
+  if ($("pf-mobile")?.checked && item.mobile && !compactRider) detailParts.push(item.mobile);
+  if (aadPrint && !compactRider) detailParts.push(`UID: ${aadPrint}`);
+
+  const scope = $("dl-scope")?.value || "SLIP";
+  if (scope === "QR_ONLY") {
+    return `<div class="stk-half stk-qr-only"><div class="stk-qr-slot" id="${slotId}"></div></div>`;
+  }
+
+  return `<div class="stk-half">
+    ${$("pf-header")?.checked ? `<div class="stk-h-head" style="${elCss(st.header, "#ffffff")}background:${esc(catColor)};${st.header.border ? `border-bottom:1.5px solid ${esc(catColor)};` : ""}">${esc(isRiderHalf ? "RIDER I-CARD PASS" : headerText)}</div>` : ""}
+    <div class="stk-h-body">
+      ${$("pf-photo")?.checked && item.rider_photo ? `<img class="stk-mini-photo" src="${esc(item.rider_photo)}" alt="Rider" />` : ""}
+      <div class="stk-qr-slot" id="${slotId}"></div>
+      ${$("pf-bike-id")?.checked ? `<div style="${elCss(st.bike_id)}">#${esc(item.vehicle_id || item.user_id)} • ${esc(item.vehicle_type)}</div>` : ""}
+      ${$("pf-veh")?.checked ? `<div class="stk-h-veh" style="${elCss(st.vehicle_no)}${st.vehicle_no.border ? `border:1.5px solid ${esc(catColor)};` : ""}">${esc(fmtVeh)}</div>` : ""}
+      ${$("pf-rider")?.checked ? `<div style="${elCss(st.rider_name)}">${esc(item.full_name)}</div>` : ""}
+      ${detailParts.length ? `<div style="${elCss(st.details)}">${esc(detailParts.join(" • "))}</div>` : ""}
+    </div>
+  </div>`;
+}
+
+function getSelectedStickerItems() {
+  return stickerVehiclesCache.filter((i) => selectedStickerVehNos.has(i.vehicle_no));
 }
 
 function renderStickerVehiclePicker() {
@@ -3762,19 +4094,23 @@ function renderStickerVehiclePicker() {
   const filtered = stickerVehiclesCache.filter((item) => !q ||
     item.vehicle_no.toLowerCase().includes(q) ||
     item.full_name.toLowerCase().includes(q) ||
-    item.dept.toLowerCase().includes(q)
+    item.dept.toLowerCase().includes(q) ||
+    item.category.toLowerCase().includes(q)
   );
   if ($("stk-sel-count")) $("stk-sel-count").textContent = selectedStickerVehNos.size;
+  if ($("dl-zip-count")) $("dl-zip-count").textContent = selectedStickerVehNos.size;
   if (!filtered.length) {
     host.innerHTML = `<div class="muted-sm">No registered vehicles found.</div>`;
     return;
   }
   host.innerHTML = filtered.map((item) => {
     const chk = selectedStickerVehNos.has(item.vehicle_no) ? "checked" : "";
+    const col = getCategoryColor(item.category);
     return `<label class="stk-veh-item">
       <input type="checkbox" ${chk} onchange="toggleStickerVehicle('${esc(item.vehicle_no)}', this.checked)" />
+      <span class="stk-cat-dot" style="background:${esc(col)};"></span>
       <div class="stk-veh-meta">
-        <strong class="mono">${esc(item.vehicle_no)}</strong> <span>(${esc(item.vehicle_type)})</span>
+        <strong class="mono">${esc(item.vehicle_no)}</strong> <span>(${esc(item.vehicle_type)} &bull; ${esc(item.category)})</span>
         <div class="muted-sm">${esc(item.full_name)} &bull; ${esc(item.dept)}</div>
       </div>
     </label>`;
@@ -3785,127 +4121,126 @@ function toggleStickerVehicle(vehNo, checked) {
   if (checked) selectedStickerVehNos.add(vehNo);
   else selectedStickerVehNos.delete(vehNo);
   if ($("stk-sel-count")) $("stk-sel-count").textContent = selectedStickerVehNos.size;
-  renderStickerPreviews();
+  if ($("dl-zip-count")) $("dl-zip-count").textContent = selectedStickerVehNos.size;
+  if (activeStickerPane === "sheet") renderBigSheetPreview();
+  else updateStickerPreview();
 }
 
-function toggleAllStickerVehicles(selectAll) {
+function selectAllStickers(selectAll) {
   selectedStickerVehNos.clear();
-  if (selectAll) {
-    stickerVehiclesCache.forEach((item) => selectedStickerVehNos.add(item.vehicle_no));
-  }
+  if (selectAll) stickerVehiclesCache.forEach((i) => selectedStickerVehNos.add(i.vehicle_no));
   renderStickerVehiclePicker();
-  renderStickerPreviews();
+  if (activeStickerPane === "sheet") renderBigSheetPreview();
+  else updateStickerPreview();
 }
 
-function getStickerConfig() {
-  const wMm = Math.max(25, Math.min(200, Number($("stk-w")?.value || 50)));
-  const hMm = Math.max(25, Math.min(250, Number($("stk-h")?.value || 75)));
-  const qrPx = Number($("stk-qr-size")?.value || 110);
-  const radius = Number($("stk-radius")?.value || 10);
-  const border = Number($("stk-border")?.value || 2);
-  const ec = $("stk-ec")?.value || "H";
-  const title = $("stk-title")?.value.trim() || "NCRVS • KANPUR DEPOT";
-  if ($("stk-qr-val")) $("stk-qr-val").textContent = `${qrPx}px`;
-  if ($("stk-rad-val")) $("stk-rad-val").textContent = `${radius}px`;
-  if ($("stk-bw-val")) $("stk-bw-val").textContent = `${border}px`;
-
-  return {
-    wMm, hMm, qrPx, radius, border, ec, title,
-    showName: !!$("stk-show-name")?.checked,
-    showDept: !!$("stk-show-dept")?.checked,
-    showMobile: !!$("stk-show-mobile")?.checked,
-    showType: !!$("stk-show-type")?.checked,
-    showPhoto: !!$("stk-show-photo")?.checked,
-    showCode: !!$("stk-show-code")?.checked
-  };
+function selectStickersByCategory(cat) {
+  if (!cat) return;
+  selectedStickerVehNos.clear();
+  stickerVehiclesCache.filter((i) => i.category === cat).forEach((i) => selectedStickerVehNos.add(i.vehicle_no));
+  renderStickerVehiclePicker();
+  if (activeStickerPane === "sheet") renderBigSheetPreview();
+  else updateStickerPreview();
 }
 
-function renderStickerPreviews() {
-  const stage = $("stk-preview-stage");
+function updateStickerPreview() {
+  const host = $("sticker-preview-host");
   const meta = $("stk-preview-meta");
-  if (!stage) return;
-  const cfg = getStickerConfig();
-  const items = stickerVehiclesCache.filter((i) => selectedStickerVehNos.has(i.vehicle_no));
-  if (meta) meta.textContent = `${items.length} sticker(s) selected • ${cfg.wMm} × ${cfg.hMm} mm`;
+  if (!host) return;
+  const items = getSelectedStickerItems();
+  const wMm = Math.max(15, Math.min(300, Number($("stk-width")?.value || 50)));
+  const hMm = Math.max(15, Math.min(300, Number($("stk-height")?.value || 75)));
+  const marginMm = Math.max(0, Math.min(25, Number($("stk-margin")?.value || 4)));
+  const slipMode = $("stk-cols")?.value || "SINGLE";
+  const showTear = !!$("stk-tear-line")?.checked;
+  const qrMm = Number(stickerElementStyles.qr?.size_mm || 26);
 
+  if (meta) meta.textContent = `${items.length} sticker(s) • ${wMm} × ${hMm} mm • ${slipMode}`;
   if (!items.length) {
-    stage.innerHTML = `<div class="muted-sm" style="padding:2rem;text-align:center;">Select one or more vehicles on the left to preview printable QR stickers.</div>`;
+    host.innerHTML = `<div class="muted-sm" style="padding:2rem;text-align:center;">Select one or more vehicles on the left to preview printable QR stickers.</div>`;
     return;
   }
 
-  const isHorizontal = cfg.wMm > cfg.hMm;
-  const pxScale = 3.78;
-  const wPx = Math.round(cfg.wMm * pxScale);
-  const hPx = Math.round(cfg.hMm * pxScale);
+  const qrQueue = [];
+  const isPairSide = slipMode === "PAIR_SIDE";
+  const isPairStack = slipMode === "PAIR_STACK";
+  const tearCls = showTear ? "with-tear" : "";
 
-  stage.innerHTML = items.map((item, idx) => `
-    <div class="sticker-card-preview ${isHorizontal ? "horiz" : ""}" id="stk-card-${idx}"
-      data-veh="${esc(item.vehicle_no)}"
-      style="width:${wPx}px;height:${hPx}px;border:${cfg.border}px solid #0f172a;border-radius:${cfg.radius}px;">
-      <div class="stk-card-head">
-        <span>${esc(cfg.title)}</span>
-      </div>
-      <div class="stk-card-body">
-        <div class="stk-qr-wrap" id="stk-qr-slot-${idx}"></div>
-        <div class="stk-card-details">
-          ${cfg.showPhoto && item.rider_photo ? `<img class="stk-mini-photo" src="${esc(item.rider_photo)}" alt="Rider" />` : ""}
-          <div class="stk-veh-no mono">${esc(item.vehicle_no)}${cfg.showType ? ` <span>(${esc(item.vehicle_type)})</span>` : ""}</div>
-          ${cfg.showName ? `<div class="stk-rider-name">${esc(item.full_name)}</div>` : ""}
-          ${cfg.showDept ? `<div class="stk-dept">${esc(item.dept)}</div>` : ""}
-          ${cfg.showMobile && item.mobile ? `<div class="stk-mob mono">${esc(item.mobile)}</div>` : ""}
-          ${cfg.showCode ? `<div class="stk-code mono">${esc(item.qr_payload)}</div>` : ""}
-        </div>
-      </div>
-    </div>
-  `).join("");
+  host.innerHTML = `<div class="sticker-sheet-grid ${slipMode === "ROLL_2UP" ? "roll-2up" : ""}">${items.map((item, idx) => {
+    const catCol = getCategoryColor(item.category);
+    const idA = `stk-qr-a-${idx}`;
+    const idB = `stk-qr-b-${idx}`;
+    const qrPayload = buildStickerQrPayload(item);
+    qrQueue.push({ id: idA, payload: qrPayload });
 
-  if (window.QRCode) {
-    const level = window.QRCode.CorrectLevel[cfg.ec] || window.QRCode.CorrectLevel.H;
-    items.forEach((item, idx) => {
-      const slot = $(`stk-qr-slot-${idx}`);
-      if (!slot) return;
-      new window.QRCode(slot, {
-        text: item.qr_payload,
-        width: cfg.qrPx,
-        height: cfg.qrPx,
-        colorDark: "#000000",
-        colorLight: "#ffffff",
-        correctLevel: level
-      });
-    });
-  }
+    let inner = buildStickerHalfHtml(item, idA, false);
+    if (isPairSide || isPairStack) {
+      qrQueue.push({ id: idB, payload: qrPayload });
+      inner = `<div class="stk-pair-wrap ${isPairSide ? "side" : "stack"} ${tearCls}">
+        ${buildStickerHalfHtml(item, idA, false)}
+        ${buildStickerHalfHtml(item, idB, true)}
+      </div>`;
+    }
+
+    return `<div class="sticker-label" id="stk-lbl-${idx}" data-veh="${esc(item.vehicle_no)}"
+      style="width:${wMm}mm;height:${hMm}mm;padding:${marginMm}mm;border-color:${esc(catCol)};">
+      ${inner}
+    </div>`;
+  }).join("")}</div>`;
+
+  renderQrQueueIntoDom(qrQueue, qrMm);
 }
 
-async function captureStickerCanvases() {
+function renderQrQueueIntoDom(queue, qrMm) {
+  if (!window.QRCode) return;
+  const qrPx = Math.max(48, Math.round(qrMm * 3.5));
+  const ec = stickerElementStyles.qr?.ec || "H";
+  const level = window.QRCode.CorrectLevel[ec] || window.QRCode.CorrectLevel.H;
+  const ink = stickerElementStyles.qr?.color || "#000000";
+
+  queue.forEach(({ id, payload }) => {
+    const slot = $(id);
+    if (!slot) return;
+    slot.innerHTML = "";
+    new window.QRCode(slot, {
+      text: payload,
+      width: qrPx,
+      height: qrPx,
+      colorDark: ink,
+      colorLight: "#ffffff",
+      correctLevel: level
+    });
+  });
+}
+
+async function captureDomCards(selector) {
   if (!window.html2canvas) {
     showToast("Capture library still loading.", "error");
     return [];
   }
-  const cards = Array.from(document.querySelectorAll("#stk-preview-stage .sticker-card-preview"));
-  const results = [];
-  for (const card of cards) {
-    const canvas = await window.html2canvas(card, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true });
-    results.push({ veh: card.dataset.veh || "sticker", canvas, dataUrl: canvas.toDataURL("image/png") });
+  const nodes = Array.from(document.querySelectorAll(selector));
+  const out = [];
+  for (const el of nodes) {
+    const canvas = await window.html2canvas(el, { scale: 3, backgroundColor: "#ffffff", useCORS: true });
+    out.push({ veh: el.dataset.veh || "sticker", canvas, dataUrl: canvas.toDataURL("image/png") });
   }
-  return results;
+  return out;
 }
 
-async function printStickers(mode = "a4") {
-  const cards = Array.from(document.querySelectorAll("#stk-preview-stage .sticker-card-preview"));
-  if (!cards.length) {
-    showToast("Please select at least one vehicle sticker.", "error");
-    return;
-  }
-  const cfg = getStickerConfig();
-  const captured = await captureStickerCanvases();
+async function printStickers() {
+  const items = getSelectedStickerItems();
+  if (!items.length) { showToast("Select at least one vehicle.", "error"); return; }
+  const wMm = Number($("stk-width")?.value || 50);
+  const hMm = Number($("stk-height")?.value || 75);
+  const slipMode = $("stk-cols")?.value || "SINGLE";
+  const captured = await captureDomCards("#sticker-preview-host .sticker-label");
   if (!captured.length) return;
 
   const printArea = $("print-area");
-  if (!printArea) return;
-  printArea.className = mode === "a4" ? "a4-grid" : "";
+  printArea.className = slipMode === "ROLL_2UP" ? "roll-2up" : "";
   printArea.innerHTML = captured.map((c) => `
-    <div class="print-label" style="width:${cfg.wMm}mm;height:${cfg.hMm}mm;">
-      <img src="${c.dataUrl}" style="width:${cfg.wMm}mm;height:${cfg.hMm}mm;object-fit:contain;" />
+    <div class="print-label page-break-single" style="width:${wMm}mm;height:${hMm}mm;">
+      <img src="${c.dataUrl}" style="width:${wMm}mm;height:${hMm}mm;object-fit:contain;" />
     </div>
   `).join("");
 
@@ -3915,88 +4250,202 @@ async function printStickers(mode = "a4") {
     styleEl.id = "stk-dynamic-page-style";
     document.head.appendChild(styleEl);
   }
-  styleEl.textContent = mode === "single"
-    ? `@page { size: ${cfg.wMm}mm ${cfg.hMm}mm; margin: 0; }`
-    : `@page { size: A4 portrait; margin: 8mm; }`;
-
+  styleEl.textContent = `@page { size: ${wMm}mm ${hMm}mm; margin: 0; }`;
   setTimeout(() => window.print(), 180);
 }
 
-async function exportStickersBundle() {
-  const fmt = $("stk-export-fmt")?.value || "pdf-a4";
-  const cfg = getStickerConfig();
-  const captured = await captureStickerCanvases();
-  if (!captured.length) {
-    showToast("Please select at least one vehicle sticker.", "error");
-    return;
-  }
-
-  if (fmt === "zip-png") {
-    if (!window.JSZip) {
-      showToast("ZIP library still loading.", "error");
-      return;
-    }
-    const zip = new window.JSZip();
-    captured.forEach((c, idx) => {
-      const b64 = c.dataUrl.split(",")[1];
-      zip.file(`${String(idx + 1).padStart(2, "0")}_${c.veh}_QR.png`, b64, { base64: true });
-    });
-    const blob = await zip.generateAsync({ type: "blob" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `NCRVS_QR_Stickers_${getISTParts(new Date()).date}.zip`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    showToast("ZIP of QR Sticker PNGs downloaded!", "success");
-    return;
-  }
-
-  if (!window.jspdf?.jsPDF) {
-    showToast("PDF library still loading.", "error");
-    return;
-  }
-  const { jsPDF } = window.jspdf;
+async function downloadBulkZip() {
+  const items = getSelectedStickerItems();
+  if (!items.length) { showToast("Select at least one vehicle.", "error"); return; }
+  const fmt = $("dl-zip-fmt")?.value || "png";
+  const wMm = Number($("stk-width")?.value || 50);
+  const hMm = Number($("stk-height")?.value || 75);
+  const captured = await captureDomCards("#sticker-preview-host .sticker-label");
+  if (!captured.length) return;
 
   if (fmt === "pdf-single") {
-    const orient = cfg.wMm > cfg.hMm ? "l" : "p";
-    const doc = new jsPDF({ orientation: orient, unit: "mm", format: [cfg.wMm, cfg.hMm] });
+    if (!window.jspdf?.jsPDF) { showToast("PDF library loading.", "error"); return; }
+    const orient = wMm > hMm ? "l" : "p";
+    const doc = new window.jspdf.jsPDF({ orientation: orient, unit: "mm", format: [wMm, hMm] });
     captured.forEach((c, idx) => {
-      if (idx > 0) doc.addPage([cfg.wMm, cfg.hMm], orient);
-      doc.addImage(c.dataUrl, "PNG", 0, 0, cfg.wMm, cfg.hMm);
+      if (idx > 0) doc.addPage([wMm, hMm], orient);
+      doc.addImage(c.dataUrl, "PNG", 0, 0, wMm, hMm);
     });
     doc.save(`NCRVS_Thermal_Stickers_${getISTParts(new Date()).date}.pdf`);
     showToast("Thermal 1/page PDF downloaded!", "success");
     return;
   }
 
-  // pdf-a4 grid sheet
-  const doc = new jsPDF({ orientation: "p", unit: "mm", format: "a4" });
-  const pageW = 210;
-  const pageH = 297;
-  const margin = 8;
-  const gap = 4;
-  let x = margin;
-  let y = margin;
-
-  captured.forEach((c) => {
-    if (x + cfg.wMm > pageW - margin + 0.1) {
-      x = margin;
-      y += cfg.hMm + gap;
-    }
-    if (y + cfg.hMm > pageH - margin + 0.1) {
-      doc.addPage("a4", "p");
-      x = margin;
-      y = margin;
-    }
-    doc.addImage(c.dataUrl, "PNG", x, y, cfg.wMm, cfg.hMm);
-    x += cfg.wMm + gap;
+  if (!window.JSZip) { showToast("ZIP library loading.", "error"); return; }
+  const zip = new window.JSZip();
+  captured.forEach((c, idx) => {
+    const outUrl = fmt === "jpg" ? c.canvas.toDataURL("image/jpeg", 0.95) : c.dataUrl;
+    zip.file(`${String(idx + 1).padStart(2, "0")}_${c.veh}.${fmt}`, outUrl.split(",")[1], { base64: true });
   });
+  const blob = await zip.generateAsync({ type: "blob" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `NCRVS_Stickers_${fmt.toUpperCase()}_${getISTParts(new Date()).date}.zip`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast(`Bulk ${fmt.toUpperCase()} ZIP downloaded!`, "success");
+}
 
-  doc.save(`NCRVS_A4_Stickers_${getISTParts(new Date()).date}.pdf`);
-  showToast("A4 Grid Sticker PDF downloaded!", "success");
+// ==================== BIG SHEET (A4 / A3) STUDIO ====================
+function getBigSheetDims() {
+  const size = $("sh-page-size")?.value || "A4";
+  const orient = $("sh-orient")?.value || "P";
+  const map = { A4: [210, 297], A3: [297, 420], LETTER: [216, 279] };
+  let [pw, ph] = map[size] || [210, 297];
+  if (orient === "L") [pw, ph] = [ph, pw];
+  return { pw, ph, size, orient };
+}
+
+function renderBigSheetPreview() {
+  const host = $("sh-preview-host");
+  const info = $("sh-fit-info");
+  if (!host) return;
+  const { pw, ph } = getBigSheetDims();
+  const margin = Math.max(0, Number($("sh-margin")?.value || 6));
+  const gap = Math.max(0, Number($("sh-gap")?.value || 3));
+  const wMm = Number($("stk-width")?.value || 50);
+  const hMm = Number($("stk-height")?.value || 75);
+  const autoCols = Math.max(1, Math.floor((pw - margin * 2 + gap) / (wMm + gap)));
+  const autoRows = Math.max(1, Math.floor((ph - margin * 2 + gap) / (hMm + gap)));
+  const cols = Number($("sh-cols-ovr")?.value || 0) || autoCols;
+  const rows = Number($("sh-rows-ovr")?.value || 0) || autoRows;
+  const perPage = cols * rows;
+
+  let items = getSelectedStickerItems();
+  if ($("sh-repeat-one")?.checked && items.length) {
+    const first = items[0];
+    items = Array.from({ length: perPage }, () => first);
+  } else if ($("sh-group-cat")?.checked) {
+    items = [...items].sort((a, b) => a.category.localeCompare(b.category));
+  }
+
+  if (info) info.textContent = `Sheet: ${pw}×${ph} mm | Grid: ${cols} Cols × ${rows} Rows (${perPage}/page) | Total: ${items.length} sticker(s)`;
+  if (!items.length) {
+    host.innerHTML = `<div class="muted-sm" style="padding:2rem;">Select vehicles in Thermal tab (or enable Fill 1st Vehicle) to build Big Sheet.</div>`;
+    return;
+  }
+
+  const cutCls = $("sh-cut-border")?.checked ? "with-cut" : "";
+  const qrQueue = [];
+  const qrMm = Math.min(Number(stickerElementStyles.qr?.size_mm || 26), Math.max(14, Math.min(wMm, hMm) * 0.55));
+  const marginInner = Math.max(0, Number($("stk-margin")?.value || 3));
+
+  host.innerHTML = `<div id="sh-sheet-page" class="sh-sheet-page ${cutCls}"
+    style="width:${pw}mm;min-height:${ph}mm;padding:${margin}mm;gap:${gap}mm;grid-template-columns:repeat(${cols}, ${wMm}mm);">
+    ${items.map((item, idx) => {
+      const slotId = `sh-qr-${idx}`;
+      qrQueue.push({ id: slotId, payload: buildStickerQrPayload(item) });
+      return `<div class="sticker-label" style="width:${wMm}mm;height:${hMm}mm;padding:${marginInner}mm;border-color:${esc(getCategoryColor(item.category))};">
+        ${buildStickerHalfHtml(item, slotId, false)}
+      </div>`;
+    }).join("")}
+  </div>`;
+
+  renderQrQueueIntoDom(qrQueue, qrMm);
+}
+
+async function downloadSheetExport(fmt) {
+  const sheetEl = $("sh-sheet-page");
+  if (!sheetEl || !window.html2canvas) { showToast("Sheet not ready.", "error"); return; }
+  const { pw, ph, orient } = getBigSheetDims();
+  const canvas = await window.html2canvas(sheetEl, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true });
+  const dataUrl = canvas.toDataURL(fmt === "jpg" ? "image/jpeg" : "image/png", 0.95);
+
+  if (fmt === "pdf") {
+    if (!window.jspdf?.jsPDF) { showToast("PDF library loading.", "error"); return; }
+    const doc = new window.jspdf.jsPDF({ orientation: orient === "L" ? "l" : "p", unit: "mm", format: [pw, ph] });
+    doc.addImage(dataUrl, "PNG", 0, 0, pw, ph);
+    doc.save(`NCRVS_Sheet_${getISTParts(new Date()).date}.pdf`);
+    showToast("Big Sheet PDF downloaded!", "success");
+    return;
+  }
+
+  const a = document.createElement("a");
+  a.href = dataUrl;
+  a.download = `NCRVS_Sheet_${getISTParts(new Date()).date}.${fmt}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast(`Big Sheet ${fmt.toUpperCase()} downloaded!`, "success");
+}
+
+async function printBigSheet() {
+  const sheetEl = $("sh-sheet-page");
+  if (!sheetEl || !window.html2canvas) return;
+  const { pw, ph, orient } = getBigSheetDims();
+  const canvas = await window.html2canvas(sheetEl, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true });
+  const printArea = $("print-area");
+  printArea.className = "";
+  printArea.innerHTML = `<div class="print-label" style="width:${pw}mm;height:${ph}mm;"><img src="${canvas.toDataURL("image/png")}" style="width:${pw}mm;height:${ph}mm;object-fit:contain;" /></div>`;
+  let styleEl = $("stk-dynamic-page-style");
+  if (!styleEl) { styleEl = document.createElement("style"); styleEl.id = "stk-dynamic-page-style"; document.head.appendChild(styleEl); }
+  styleEl.textContent = `@page { size: ${pw}mm ${ph}mm; margin: 0; }`;
+  setTimeout(() => window.print(), 180);
+}
+
+// ==================== DEPOT GATE POSTERS ====================
+function renderGatePosterPreview() {
+  const host = $("poster-preview-host");
+  if (!host) return;
+  const title = $("pos-title")?.value || "NORTH CENTRAL RAILWAY • COACHING DEPOT KANPUR";
+  const sub = $("pos-sub")?.value || "MANDATORY VEHICLE QR PASS & SAFETY CHECKPOINT";
+  const gate = $("pos-gate")?.value || "MAIN ENTRY GATE";
+  const rules = ($("pos-rules")?.value || "").split("\n").filter((l) => l.trim());
+  const portalUrl = `${window.location.origin}/?mode=signup`;
+
+  host.innerHTML = `<div id="gate-poster-card" class="gate-poster-card">
+    <div class="gp-top">${esc(title)}</div>
+    <div class="gp-banner">${esc(sub)}</div>
+    <div class="gp-gate">${esc(gate)}</div>
+    <div class="gp-qr-box"><div id="gp-qr-slot"></div><span class="mono">${esc(portalUrl)}</span></div>
+    <div class="gp-rules">${rules.map((r) => `<div>${esc(r)}</div>`).join("")}</div>
+    <div class="gp-foot">NCRVS SMART GATE CONTROL &bull; COACHING DEPOT KANPUR</div>
+  </div>`;
+
+  if (window.QRCode && $("gp-qr-slot")) {
+    new window.QRCode($("gp-qr-slot"), {
+      text: portalUrl,
+      width: 170,
+      height: 170,
+      colorDark: "#0f172a",
+      colorLight: "#ffffff",
+      correctLevel: window.QRCode.CorrectLevel.H
+    });
+  }
+}
+
+async function downloadGatePosterPng() {
+  const el = $("gate-poster-card");
+  if (!el || !window.html2canvas) return;
+  const canvas = await window.html2canvas(el, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true });
+  const a = document.createElement("a");
+  a.href = canvas.toDataURL("image/png");
+  a.download = `NCRVS_Gate_Poster_${getISTParts(new Date()).date}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast("Gate Poster PNG downloaded!", "success");
+}
+
+async function printGatePoster() {
+  const el = $("gate-poster-card");
+  if (!el || !window.html2canvas) return;
+  const canvas = await window.html2canvas(el, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true });
+  const printArea = $("print-area");
+  printArea.className = "";
+  printArea.innerHTML = `<div class="print-label" style="width:210mm;height:297mm;"><img src="${canvas.toDataURL("image/png")}" style="width:210mm;height:297mm;object-fit:contain;" /></div>`;
+  let styleEl = $("stk-dynamic-page-style");
+  if (!styleEl) { styleEl = document.createElement("style"); styleEl.id = "stk-dynamic-page-style"; document.head.appendChild(styleEl); }
+  styleEl.textContent = `@page { size: A4 portrait; margin: 0; }`;
+  setTimeout(() => window.print(), 180);
 }
 
 let activePermRole = "SUPERVISOR";
@@ -4222,13 +4671,36 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   submitGateScan,
   quickGateExit,
   loadStickersStudio,
-  applyStickerPreset,
+  switchStickerStudioMode,
+  setStickerColorMode,
+  toggleCatColorEditor,
+  updateCatColor,
+  saveStickerPolicy,
+  applyStickerSizePreset,
+  onStickerDimInput,
+  onSlipModeChange,
+  toggleStyleCustomizer,
+  applyStickerStylePreset,
+  selectStyleTarget,
+  patchActiveStyle,
+  stepActiveFontSize,
+  toggleActiveStyleBool,
+  resetActiveStyleElement,
+  patchQrStyle,
+  stepQrSize,
   renderStickerVehiclePicker,
   toggleStickerVehicle,
-  toggleAllStickerVehicles,
-  renderStickerPreviews,
+  selectAllStickers,
+  selectStickersByCategory,
+  updateStickerPreview,
   printStickers,
-  exportStickersBundle,
+  downloadBulkZip,
+  renderBigSheetPreview,
+  downloadSheetExport,
+  printBigSheet,
+  renderGatePosterPreview,
+  downloadGatePosterPng,
+  printGatePoster,
   updateExportPreview,
   handleSaveExportSettings,
   toggleTheme

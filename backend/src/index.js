@@ -238,6 +238,21 @@ export default {
         });
       }
 
+      if (path === "/api/stickers/policy" && request.method === "GET") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const { results } = await env.DB.prepare(
+          "SELECT key, value FROM app_settings WHERE key IN ('sticker_policy_json', 'sticker_category_colors_json')"
+        ).all();
+        const s = {};
+        for (const r of results || []) s[r.key] = r.value;
+        let policy = null;
+        let catColors = null;
+        try { if (s.sticker_policy_json) policy = JSON.parse(s.sticker_policy_json); } catch {}
+        try { if (s.sticker_category_colors_json) catColors = JSON.parse(s.sticker_category_colors_json); } catch {}
+        return jsonResponse({ ok: true, policy, category_colors: catColors });
+      }
+
       if (path === "/api/reports/gate-logs" && request.method === "GET") {
         const auth = await requireAuth(request, env, secret);
         if (auth.error) return auth.error;

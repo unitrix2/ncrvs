@@ -818,138 +818,416 @@
         </div>
       </div>
 
-      <!-- TAB 2F: QR STICKER PRINT STUDIO -->
+      <!-- TAB 2F: QR STICKER CUSTOMIZER, TVS LP 46 TRIO, BIG SHEET & GATE POSTERS -->
       <div id="tab-stickers" class="dash-tab-pane hidden">
         <div class="section-header">
           <div>
-            <h2>QR Sticker Print Studio</h2>
-            <p>Design exact-mm vehicle QR stickers, customize fields &amp; layout, and print (Thermal 1/Page or A4 Grid) or export PDF / ZIP.</p>
+            <h2>Sticker Print Studio &amp; Gate Posters</h2>
+            <p>TVS LP 46 Trio Thermal (1-Up / 2-Up / Dual Pair), Category Color Coding, Per-Element Style Customizer, Big Sheet &amp; Gate Posters.</p>
           </div>
-          <div class="sticker-top-actions">
-            <button type="button" class="btn-ghost-sm" onclick="loadStickersStudio()">Refresh Vehicles</button>
-            <button type="button" class="btn-secondary amber" onclick="printStickers('single')">Print 1/Page</button>
-            <button type="button" class="btn-secondary amber" onclick="printStickers('a4')">Print A4 Grid</button>
-            <button type="button" class="btn-secondary emerald" onclick="exportStickersBundle()">Export PDF / ZIP</button>
+          <div class="cp-subtabs" role="tablist">
+            <button type="button" class="cp-tab active" data-stk-pane="thermal" onclick="switchStickerStudioMode('thermal')">Thermal &amp; Pair Stickers</button>
+            <button type="button" class="cp-tab" data-stk-pane="sheet" onclick="switchStickerStudioMode('sheet')">A4 / A3 Big Sheet</button>
+            <button type="button" class="cp-tab" data-stk-pane="posters" onclick="switchStickerStudioMode('posters')">Depot Gate Posters</button>
           </div>
         </div>
 
-        <div class="sticker-studio-grid">
-          <!-- Left: Designer Settings + Vehicle Picker -->
-          <div class="sticker-controls-col">
-            <div class="glass-panel" style="padding:1rem 1.15rem;margin-bottom:1rem;">
-              <div class="panel-head" style="margin-bottom:0.75rem;">
-                <div>
-                  <h3>Sticker Size &amp; Layout</h3>
-                  <p class="muted-sm">Exact millimeter dimensions for thermal &amp; A4 printing</p>
-                </div>
+        <!-- Common Color Mode & Category Swatches Bar -->
+        <div class="glass-panel stk-color-bar" style="margin-bottom:1rem;padding:0.75rem 1rem;">
+          <div class="flex-between" style="flex-wrap:wrap;gap:0.75rem;">
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+              <input id="stk-color-mode" type="hidden" value="COLOR" />
+              <div class="cp-subtabs" style="padding:3px;">
+                <button id="btn-stk-mode-color" type="button" class="cp-tab active" onclick="setStickerColorMode('COLOR')">Colorful (Category)</button>
+                <button id="btn-stk-mode-bw" type="button" class="cp-tab" onclick="setStickerColorMode('BW')">Black &amp; White (Thermal)</button>
               </div>
-
-              <div class="field" style="margin-bottom:0.7rem;">
-                <label for="stk-preset">Sticker Preset</label>
-                <div class="input-wrap no-icon">
-                  <select id="stk-preset" onchange="applyStickerPreset(this.value)">
-                    <option value="50x75">50 &times; 75 mm (Bike Windshield / Mudguard)</option>
-                    <option value="75x100">75 &times; 100 mm (Standard Depot Pass)</option>
-                    <option value="50x50">50 &times; 50 mm (Compact Square)</option>
-                    <option value="85x54">85 &times; 54 mm (Horizontal ID Card)</option>
-                    <option value="custom">Custom Dimensions</option>
-                  </select>
-                </div>
-              </div>
-
-              <div class="grid-2" style="gap:0.6rem;margin-bottom:0.7rem;">
-                <div class="field" style="margin:0;">
-                  <label for="stk-w">Width (mm)</label>
-                  <div class="input-wrap no-icon"><input id="stk-w" type="number" min="25" max="200" value="50" oninput="renderStickerPreviews()" /></div>
-                </div>
-                <div class="field" style="margin:0;">
-                  <label for="stk-h">Height (mm)</label>
-                  <div class="input-wrap no-icon"><input id="stk-h" type="number" min="25" max="250" value="75" oninput="renderStickerPreviews()" /></div>
-                </div>
-              </div>
-
-              <div class="grid-2" style="gap:0.6rem;margin-bottom:0.7rem;">
-                <div class="field" style="margin:0;">
-                  <label for="stk-qr-size">QR Size: <span id="stk-qr-val" class="mono">110px</span></label>
-                  <input id="stk-qr-size" type="range" min="60" max="190" value="110" oninput="renderStickerPreviews()" />
-                </div>
-                <div class="field" style="margin:0;">
-                  <label for="stk-radius">Corner Radius: <span id="stk-rad-val" class="mono">10px</span></label>
-                  <input id="stk-radius" type="range" min="0" max="28" value="10" oninput="renderStickerPreviews()" />
-                </div>
-              </div>
-
-              <div class="grid-2" style="gap:0.6rem;margin-bottom:0.7rem;">
-                <div class="field" style="margin:0;">
-                  <label for="stk-border">Border Width: <span id="stk-bw-val" class="mono">2px</span></label>
-                  <input id="stk-border" type="range" min="0" max="6" value="2" oninput="renderStickerPreviews()" />
-                </div>
-                <div class="field" style="margin:0;">
-                  <label for="stk-ec">QR Error Recovery</label>
-                  <div class="input-wrap no-icon">
-                    <select id="stk-ec" onchange="renderStickerPreviews()">
-                      <option value="H" selected>High (H &bull; 30%)</option>
-                      <option value="Q">Quartile (Q &bull; 25%)</option>
-                      <option value="M">Medium (M &bull; 15%)</option>
-                      <option value="L">Low (L &bull; 7%)</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              <div class="grid-2" style="gap:0.6rem;margin-bottom:0.75rem;">
-                <div class="field" style="margin:0;">
-                  <label for="stk-title">Top Header Text</label>
-                  <div class="input-wrap no-icon"><input id="stk-title" type="text" value="NCRVS • KANPUR DEPOT" oninput="renderStickerPreviews()" /></div>
-                </div>
-                <div class="field" style="margin:0;">
-                  <label for="stk-export-fmt">Export Format</label>
-                  <div class="input-wrap no-icon">
-                    <select id="stk-export-fmt">
-                      <option value="pdf-a4">PDF (A4 Grid Sheet)</option>
-                      <option value="pdf-single">PDF (1 Sticker / Page)</option>
-                      <option value="zip-png">ZIP (Individual PNGs)</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              <div class="exp-fields-grid">
-                <label class="exp-field-chk"><input type="checkbox" id="stk-show-name" checked onchange="renderStickerPreviews()" /><span>Rider Name</span></label>
-                <label class="exp-field-chk"><input type="checkbox" id="stk-show-dept" checked onchange="renderStickerPreviews()" /><span>Dept / Firm</span></label>
-                <label class="exp-field-chk"><input type="checkbox" id="stk-show-mobile" onchange="renderStickerPreviews()" /><span>Mobile No</span></label>
-                <label class="exp-field-chk"><input type="checkbox" id="stk-show-type" checked onchange="renderStickerPreviews()" /><span>Vehicle Type</span></label>
-                <label class="exp-field-chk"><input type="checkbox" id="stk-show-photo" onchange="renderStickerPreviews()" /><span>Rider Photo</span></label>
-                <label class="exp-field-chk"><input type="checkbox" id="stk-show-code" checked onchange="renderStickerPreviews()" /><span>QR Code ID</span></label>
-              </div>
+              <div id="stk-cat-swatches" class="stk-cat-swatches"></div>
             </div>
-
-            <!-- Vehicle Selection List -->
-            <div class="glass-panel" style="padding:1rem 1.15rem;">
-              <div class="flex-between" style="margin-bottom:0.65rem;">
-                <h3 style="margin:0;font-size:0.95rem;">Select Vehicles (<span id="stk-sel-count">0</span>)</h3>
-                <div style="display:flex;gap:0.4rem;">
-                  <button type="button" class="btn-ghost-sm" onclick="toggleAllStickerVehicles(true)">Select All</button>
-                  <button type="button" class="btn-ghost-sm" onclick="toggleAllStickerVehicles(false)">Clear</button>
-                </div>
-              </div>
-              <div class="search-box" style="margin-bottom:0.65rem;">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input id="stk-search" type="text" placeholder="Filter by vehicle no, rider, firm..." oninput="renderStickerVehiclePicker()" />
-              </div>
-              <div id="stk-vehicle-list" class="stk-vehicle-list"></div>
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+              <button type="button" class="btn-ghost-sm" onclick="toggleCatColorEditor()">Edit Category Colors</button>
+              <button type="button" class="btn-secondary" onclick="saveStickerPolicy()">Save Sticker Policy</button>
+              <button type="button" class="btn-secondary emerald" onclick="printStickers()">Print Stickers</button>
             </div>
           </div>
+          <div id="stk-cat-editor" class="stk-cat-editor hidden"></div>
+        </div>
 
-          <!-- Right: Live Sticker Sheet Preview -->
-          <div class="glass-panel sticker-preview-col">
-            <div class="flex-between" style="margin-bottom:0.85rem;">
-              <div>
-                <h3 style="margin:0;">Live Sticker Preview</h3>
-                <span class="muted-sm" id="stk-preview-meta">Select vehicles on the left to preview stickers</span>
+        <!-- PANE 1: THERMAL & DUAL-PAIR STICKER DESIGNER -->
+        <div id="stk-pane-thermal" class="stk-pane">
+          <div class="sticker-studio-grid">
+            <!-- Left Controls -->
+            <div class="sticker-controls-col">
+              <div class="glass-panel" style="padding:1rem 1.1rem;margin-bottom:1rem;">
+                <div class="grid-2" style="gap:0.6rem;margin-bottom:0.7rem;">
+                  <div class="field" style="margin:0;">
+                    <label for="stk-size-preset">Size Preset</label>
+                    <div class="input-wrap no-icon">
+                      <select id="stk-size-preset" onchange="applyStickerSizePreset(this.value)">
+                        <option value="50x75">50 &times; 75 mm (Std)</option>
+                        <option value="50x50">50 &times; 50 mm (Square)</option>
+                        <option value="50x25">50 &times; 25 mm (Mini)</option>
+                        <option value="100x50">100 &times; 50 mm (Pair)</option>
+                        <option value="100x75">100 &times; 75 mm (2-Up)</option>
+                        <option value="86x54">86 &times; 54 mm (I-Card)</option>
+                        <option value="75x100">75 &times; 100 mm (Large)</option>
+                        <option value="CUSTOM">Custom Size</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field" style="margin:0;">
+                    <label for="stk-cols">Slip / Print Mode</label>
+                    <div class="input-wrap no-icon">
+                      <select id="stk-cols" onchange="onSlipModeChange()">
+                        <option value="SINGLE">1-Up Standard Slip</option>
+                        <option value="ROLL_2UP">2-Up Thermal Roll</option>
+                        <option value="PAIR_SIDE">Dual Pair: Vehicle + Rider (Left | Right Tear)</option>
+                        <option value="PAIR_STACK">Dual Pair: Vehicle + Rider (Top / Bottom Tear)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="grid-3" style="gap:0.55rem;margin-bottom:0.7rem;">
+                  <div class="field" style="margin:0;">
+                    <label for="stk-width">Width (mm)</label>
+                    <div class="input-wrap no-icon"><input id="stk-width" type="number" min="15" max="300" value="50" oninput="onStickerDimInput()" /></div>
+                  </div>
+                  <div class="field" style="margin:0;">
+                    <label for="stk-height">Height (mm)</label>
+                    <div class="input-wrap no-icon"><input id="stk-height" type="number" min="15" max="300" value="75" oninput="onStickerDimInput()" /></div>
+                  </div>
+                  <div class="field" style="margin:0;">
+                    <label for="stk-margin">Margin (mm)</label>
+                    <div class="input-wrap no-icon"><input id="stk-margin" type="number" min="0" max="25" value="4" oninput="updateStickerPreview()" /></div>
+                  </div>
+                </div>
+
+                <div id="stk-pair-opts" class="stk-pair-opts hidden" style="margin-bottom:0.7rem;">
+                  <div class="field" style="margin:0 0 0.45rem 0;">
+                    <label for="stk-rider-copy-mode">Rider / I-Card Half</label>
+                    <div class="input-wrap no-icon">
+                      <select id="stk-rider-copy-mode" onchange="updateStickerPreview()">
+                        <option value="SAME">Same Details as Vehicle Slip</option>
+                        <option value="COMPACT_ICARD">Compact I-Card Copy</option>
+                      </select>
+                    </div>
+                  </div>
+                  <label class="exp-field-chk"><input id="stk-tear-line" type="checkbox" checked onchange="updateStickerPreview()" /><span>Show Dotted Tear / Cut Line</span></label>
+                </div>
+
+                <div class="grid-2" style="gap:0.6rem;margin-bottom:0.7rem;">
+                  <div class="field" style="margin:0;">
+                    <label for="stk-qr-mode">QR Data Mode</label>
+                    <div class="input-wrap no-icon">
+                      <select id="stk-qr-mode" onchange="updateStickerPreview()">
+                        <option value="RICH_TEXT">Rich Offline Text (Scanner + App)</option>
+                        <option value="COMPACT_ID">Compact ID Only (Fastest Scan)</option>
+                        <option value="DIGITAL_URL">Live Digital Pass URL</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field" style="margin:0;">
+                    <label for="stk-veh-fmt">Vehicle No Format</label>
+                    <div class="input-wrap no-icon">
+                      <select id="stk-veh-fmt" onchange="updateStickerPreview()">
+                        <option value="COMPACT">Compact (UP78EY7114)</option>
+                        <option value="RTO_3">3-Part (UP78 EY 7114)</option>
+                        <option value="RTO_4">4-Part (UP 78 EY 7114)</option>
+                        <option value="DASH">Dash (UP78-EY-7114)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="field" style="margin-bottom:0.55rem;">
+                  <label for="stk-header-text">Header Text</label>
+                  <div class="input-wrap no-icon"><input id="stk-header-text" type="text" value="NCRVS • KANPUR DEPOT" oninput="updateStickerPreview()" /></div>
+                </div>
+
+                <label class="muted-sm" style="display:block;font-weight:700;margin-bottom:0.35rem;">Printed Fields on Sticker</label>
+                <div class="exp-fields-grid" style="margin-bottom:0.65rem;">
+                  <label class="exp-field-chk"><input id="pf-header" type="checkbox" checked onchange="updateStickerPreview()" /><span>Header</span></label>
+                  <label class="exp-field-chk"><input id="pf-bike-id" type="checkbox" checked onchange="updateStickerPreview()" /><span>Vehicle ID</span></label>
+                  <label class="exp-field-chk"><input id="pf-veh" type="checkbox" checked onchange="updateStickerPreview()" /><span>Vehicle No</span></label>
+                  <label class="exp-field-chk"><input id="pf-rider" type="checkbox" checked onchange="updateStickerPreview()" /><span>Rider Name</span></label>
+                  <label class="exp-field-chk"><input id="pf-dept" type="checkbox" checked onchange="updateStickerPreview()" /><span>Dept / Firm</span></label>
+                  <label class="exp-field-chk"><input id="pf-cat" type="checkbox" checked onchange="updateStickerPreview()" /><span>Category</span></label>
+                  <label class="exp-field-chk"><input id="pf-mobile" type="checkbox" onchange="updateStickerPreview()" /><span>Mobile</span></label>
+                  <label class="exp-field-chk"><input id="pf-photo" type="checkbox" onchange="updateStickerPreview()" /><span>Rider Photo</span></label>
+                </div>
+
+                <div class="grid-2" style="gap:0.6rem;margin-bottom:0.65rem;">
+                  <div class="field" style="margin:0;">
+                    <label for="pf-aadhaar">Printed Aadhaar</label>
+                    <div class="input-wrap no-icon">
+                      <select id="pf-aadhaar" onchange="updateStickerPreview()">
+                        <option value="HIDDEN" selected>Hidden (OFF)</option>
+                        <option value="MASKED">Masked (XXXX-XXXX-1234)</option>
+                        <option value="FULL">Full 12-Digit</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field" style="margin:0;">
+                    <label for="qf-aadhaar">QR Embedded Aadhaar</label>
+                    <div class="input-wrap no-icon">
+                      <select id="qf-aadhaar" onchange="updateStickerPreview()">
+                        <option value="HIDDEN" selected>Hidden (OFF)</option>
+                        <option value="MASKED">Masked (XXXX-XXXX-1234)</option>
+                        <option value="FULL">Full 12-Digit</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- QR Embedded Fields -->
+                <label class="muted-sm" style="display:block;font-weight:700;margin-bottom:0.35rem;">QR Embedded Fields (Rich Offline Text)</label>
+                <div class="exp-fields-grid" style="margin-bottom:0.75rem;">
+                  <label class="exp-field-chk"><input id="qf-veh" type="checkbox" checked onchange="updateStickerPreview()" /><span>Vehicle No</span></label>
+                  <label class="exp-field-chk"><input id="qf-rider" type="checkbox" checked onchange="updateStickerPreview()" /><span>Rider Name</span></label>
+                  <label class="exp-field-chk"><input id="qf-cat" type="checkbox" checked onchange="updateStickerPreview()" /><span>Category</span></label>
+                  <label class="exp-field-chk"><input id="qf-dept" type="checkbox" checked onchange="updateStickerPreview()" /><span>Dept / Firm</span></label>
+                  <label class="exp-field-chk"><input id="qf-mobile" type="checkbox" onchange="updateStickerPreview()" /><span>Mobile</span></label>
+                </div>
+
+                <!-- Collapsible Per-Element Style Customizer -->
+                <div class="stk-style-box">
+                  <div class="flex-between" style="flex-wrap:wrap;gap:0.4rem;">
+                    <button type="button" class="btn-ghost-sm" onclick="toggleStyleCustomizer()">
+                      <span id="style-cust-arrow">&#9654;</span> Customize Fonts, Sizes, Bold/Italic &amp; QR Style
+                    </button>
+                    <div style="display:flex;gap:0.3rem;flex-wrap:wrap;">
+                      <button type="button" class="btn-ghost-sm" onclick="applyStickerStylePreset('sharp')">Thermal Sharp</button>
+                      <button type="button" class="btn-ghost-sm" onclick="applyStickerStylePreset('bold')">Extra Bold</button>
+                      <button type="button" class="btn-ghost-sm" onclick="applyStickerStylePreset('serif')">Serif</button>
+                      <button type="button" class="btn-ghost-sm" onclick="applyStickerStylePreset('mono')">Mono</button>
+                    </div>
+                  </div>
+
+                  <div id="style-customizer-body" class="hidden" style="margin-top:0.75rem;">
+                    <div class="stk-target-pills" id="style-target-pills" style="margin-bottom:0.65rem;">
+                      <button type="button" class="role-pill active" data-st-target="header" onclick="selectStyleTarget('header')">Header</button>
+                      <button type="button" class="role-pill" data-st-target="qr" onclick="selectStyleTarget('qr')">QR Code</button>
+                      <button type="button" class="role-pill" data-st-target="bike_id" onclick="selectStyleTarget('bike_id')">Vehicle ID</button>
+                      <button type="button" class="role-pill" data-st-target="vehicle_no" onclick="selectStyleTarget('vehicle_no')">Vehicle No</button>
+                      <button type="button" class="role-pill" data-st-target="rider_name" onclick="selectStyleTarget('rider_name')">Rider Name</button>
+                      <button type="button" class="role-pill" data-st-target="details" onclick="selectStyleTarget('details')">Details</button>
+                    </div>
+
+                    <div id="st-text-controls" class="stk-el-controls">
+                      <div class="grid-2" style="gap:0.5rem;margin-bottom:0.5rem;">
+                        <div class="input-wrap no-icon">
+                          <select id="st-el-font" onchange="patchActiveStyle({font:this.value})">
+                            <option value="Arial, Helvetica, sans-serif">Arial</option>
+                            <option value="Verdana, Geneva, sans-serif">Verdana</option>
+                            <option value="Tahoma, sans-serif">Tahoma</option>
+                            <option value="Georgia, serif">Georgia (Serif)</option>
+                            <option value="Times New Roman, Times, serif">Times New Roman</option>
+                            <option value="'Courier New', Courier, monospace">Courier New (Mono)</option>
+                            <option value="Impact, 'Arial Black', sans-serif">Impact (Heavy)</option>
+                          </select>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:0.35rem;">
+                          <button type="button" class="btn-ghost-sm" onclick="stepActiveFontSize(-0.5)">-</button>
+                          <input id="st-el-size" type="number" step="0.5" min="5" max="28" value="9" style="width:54px;text-align:center;" oninput="patchActiveStyle({size_pt:Number(this.value||9)})" />
+                          <span class="muted-sm">pt</span>
+                          <button type="button" class="btn-ghost-sm" onclick="stepActiveFontSize(0.5)">+</button>
+                        </div>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                        <button type="button" id="st-btn-bold" class="btn-ghost-sm" onclick="toggleActiveStyleBool('bold')"><strong>B</strong></button>
+                        <button type="button" id="st-btn-italic" class="btn-ghost-sm" onclick="toggleActiveStyleBool('italic')"><em>I</em></button>
+                        <button type="button" id="st-btn-upper" class="btn-ghost-sm" onclick="toggleActiveStyleBool('uppercase')">AA</button>
+                        <button type="button" id="st-btn-border" class="btn-ghost-sm" onclick="toggleActiveStyleBool('border')">Box/Line</button>
+                        <input id="st-el-color" type="color" value="#0f172a" onchange="patchActiveStyle({color:this.value})" title="Text Color" />
+                        <button type="button" class="btn-ghost-sm" onclick="resetActiveStyleElement()">Reset</button>
+                      </div>
+                    </div>
+
+                    <div id="st-qr-controls" class="stk-el-controls hidden">
+                      <div class="grid-2" style="gap:0.5rem;">
+                        <div style="display:flex;align-items:center;gap:0.35rem;">
+                          <button type="button" class="btn-ghost-sm" onclick="stepQrSize(-1)">-</button>
+                          <input id="st-qr-size" type="number" min="12" max="50" value="26" style="width:54px;text-align:center;" oninput="patchQrStyle({size_mm:Number(this.value||26)})" />
+                          <span class="muted-sm">mm</span>
+                          <button type="button" class="btn-ghost-sm" onclick="stepQrSize(1)">+</button>
+                        </div>
+                        <div class="input-wrap no-icon">
+                          <select id="st-qr-ec" onchange="patchQrStyle({ec:this.value})">
+                            <option value="H" selected>H (Max / 30%)</option>
+                            <option value="Q">Q (High / 25%)</option>
+                            <option value="M">M (Balanced / 15%)</option>
+                            <option value="L">L (Sharpest / 7%)</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:0.5rem;margin-top:0.5rem;">
+                        <span class="muted-sm">QR Ink Color:</span>
+                        <input id="st-qr-color" type="color" value="#000000" onchange="patchQrStyle({color:this.value})" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Vehicle Picker & Bulk ZIP Export -->
+              <div class="glass-panel" style="padding:1rem 1.1rem;">
+                <div class="flex-between" style="margin-bottom:0.55rem;flex-wrap:wrap;gap:0.4rem;">
+                  <h3 style="margin:0;font-size:0.95rem;">Select Vehicles (<span id="stk-sel-count">0</span>)</h3>
+                  <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                    <button type="button" class="btn-ghost-sm" onclick="selectAllStickers(true)">All</button>
+                    <button type="button" class="btn-ghost-sm" onclick="selectAllStickers(false)">None</button>
+                    <select id="stk-cat-filter" onchange="selectStickersByCategory(this.value)" style="padding:0.25rem 0.5rem;border-radius:8px;font-size:0.75rem;">
+                      <option value="">Pick Category...</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="search-box" style="margin-bottom:0.55rem;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input id="stk-search" type="text" placeholder="Filter by vehicle no, rider, firm..." oninput="renderStickerVehiclePicker()" />
+                </div>
+                <div id="stk-vehicle-list" class="stk-vehicle-list" style="margin-bottom:0.75rem;"></div>
+
+                <div class="grid-2" style="gap:0.5rem;margin-bottom:0.55rem;">
+                  <div class="input-wrap no-icon">
+                    <select id="dl-scope" onchange="updateStickerPreview()">
+                      <option value="SLIP">Download: Full Slip / Pair</option>
+                      <option value="QR_ONLY">Download: QR Code Only</option>
+                    </select>
+                  </div>
+                  <div class="input-wrap no-icon">
+                    <select id="dl-zip-fmt">
+                      <option value="png">PNG (300 DPI)</option>
+                      <option value="jpg">JPG (300 DPI)</option>
+                      <option value="pdf-single">PDF (1 Sticker / Page)</option>
+                    </select>
+                  </div>
+                </div>
+                <button type="button" class="btn-primary emerald" style="width:100%;" onclick="downloadBulkZip()">
+                  Download Bulk (<span id="dl-zip-count">0</span>)
+                </button>
               </div>
             </div>
-            <div id="stk-preview-stage" class="stk-preview-stage"></div>
+
+            <!-- Right Live Preview -->
+            <div class="glass-panel sticker-preview-col">
+              <div class="flex-between" style="margin-bottom:0.75rem;">
+                <div>
+                  <h3 style="margin:0;">Live WYSIWYG Sticker Preview</h3>
+                  <span class="muted-sm" id="stk-preview-meta">Select vehicles to preview</span>
+                </div>
+              </div>
+              <div id="sticker-preview-host" class="stk-preview-stage"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANE 2: A4 / A3 BIG SHEET GRID -->
+        <div id="stk-pane-sheet" class="stk-pane hidden">
+          <div class="sticker-studio-grid">
+            <div class="glass-panel" style="padding:1rem 1.1rem;">
+              <h3 style="margin-bottom:0.75rem;">Big Sheet Grid Settings</h3>
+              <div class="grid-2" style="gap:0.55rem;margin-bottom:0.65rem;">
+                <div class="field" style="margin:0;">
+                  <label for="sh-page-size">Paper Size</label>
+                  <div class="input-wrap no-icon">
+                    <select id="sh-page-size" onchange="renderBigSheetPreview()">
+                      <option value="A4" selected>A4 (210 &times; 297 mm)</option>
+                      <option value="A3">A3 (297 &times; 420 mm)</option>
+                      <option value="LETTER">Letter (216 &times; 279 mm)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="sh-orient">Orientation</label>
+                  <div class="input-wrap no-icon">
+                    <select id="sh-orient" onchange="renderBigSheetPreview()">
+                      <option value="P" selected>Portrait</option>
+                      <option value="L">Landscape</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid-2" style="gap:0.55rem;margin-bottom:0.65rem;">
+                <div class="field" style="margin:0;">
+                  <label for="sh-margin">Page Margin (mm)</label>
+                  <div class="input-wrap no-icon"><input id="sh-margin" type="number" min="0" max="50" step="0.5" value="6" oninput="renderBigSheetPreview()" /></div>
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="sh-gap">Item Gap (mm)</label>
+                  <div class="input-wrap no-icon"><input id="sh-gap" type="number" min="0" max="40" step="0.5" value="3" oninput="renderBigSheetPreview()" /></div>
+                </div>
+              </div>
+
+              <div class="grid-2" style="gap:0.55rem;margin-bottom:0.75rem;">
+                <div class="field" style="margin:0;">
+                  <label for="sh-cols-ovr">Cols (0 = Auto)</label>
+                  <div class="input-wrap no-icon"><input id="sh-cols-ovr" type="number" min="0" max="50" value="0" oninput="renderBigSheetPreview()" /></div>
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="sh-rows-ovr">Rows (0 = Auto)</label>
+                  <div class="input-wrap no-icon"><input id="sh-rows-ovr" type="number" min="0" max="50" value="0" oninput="renderBigSheetPreview()" /></div>
+                </div>
+              </div>
+
+              <div class="exp-fields-grid" style="margin-bottom:0.85rem;">
+                <label class="exp-field-chk"><input id="sh-cut-border" type="checkbox" checked onchange="renderBigSheetPreview()" /><span>Cut Lines</span></label>
+                <label class="exp-field-chk"><input id="sh-repeat-one" type="checkbox" onchange="renderBigSheetPreview()" /><span>Fill 1st Vehicle</span></label>
+                <label class="exp-field-chk"><input id="sh-group-cat" type="checkbox" checked onchange="renderBigSheetPreview()" /><span>Group by Category</span></label>
+                <label class="exp-field-chk"><input id="sh-cat-row-break" type="checkbox" onchange="renderBigSheetPreview()" /><span>New Row / Category</span></label>
+              </div>
+
+              <div id="sh-fit-info" class="pass-pill" style="display:block;margin-bottom:0.85rem;"></div>
+
+              <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">
+                <button type="button" class="btn-secondary emerald" onclick="downloadSheetExport('pdf')">Download PDF</button>
+                <button type="button" class="btn-secondary amber" onclick="downloadSheetExport('png')">PNG (300 DPI)</button>
+                <button type="button" class="btn-ghost-sm" onclick="downloadSheetExport('jpg')">JPG</button>
+                <button type="button" class="btn-primary sm-btn" onclick="printBigSheet()">Print Sheet</button>
+              </div>
+            </div>
+
+            <div class="glass-panel">
+              <h3 style="margin-bottom:0.75rem;">Sheet Layout Preview</h3>
+              <div id="sh-preview-host" class="stk-preview-stage"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANE 3: DEPOT GATE POSTERS -->
+        <div id="stk-pane-posters" class="stk-pane hidden">
+          <div class="sticker-studio-grid">
+            <div class="glass-panel" style="padding:1rem 1.1rem;">
+              <h3 style="margin-bottom:0.75rem;">Gate Notice &amp; QR Poster</h3>
+              <div class="field" style="margin-bottom:0.65rem;">
+                <label for="pos-title">Depot Heading</label>
+                <div class="input-wrap no-icon"><input id="pos-title" type="text" value="NORTH CENTRAL RAILWAY • COACHING DEPOT KANPUR" oninput="renderGatePosterPreview()" /></div>
+              </div>
+              <div class="field" style="margin-bottom:0.65rem;">
+                <label for="pos-sub">Poster Banner Title</label>
+                <div class="input-wrap no-icon"><input id="pos-sub" type="text" value="MANDATORY VEHICLE QR PASS &amp; SAFETY CHECKPOINT" oninput="renderGatePosterPreview()" /></div>
+              </div>
+              <div class="field" style="margin-bottom:0.65rem;">
+                <label for="pos-gate">Gate / Location Label</label>
+                <div class="input-wrap no-icon"><input id="pos-gate" type="text" value="MAIN ENTRY GATE • SCAN QR FOR SELF-REGISTRATION" oninput="renderGatePosterPreview()" /></div>
+              </div>
+              <div class="field" style="margin-bottom:0.85rem;">
+                <label for="pos-rules">Safety Instructions</label>
+                <div class="input-wrap no-icon"><textarea id="pos-rules" rows="4" oninput="renderGatePosterPreview()">1. Helmet &amp; Valid Driving Licence Mandatory.
+2. Display NCRVS QR Sticker on Front Mudguard / Windshield.
+3. Speed Limit Inside Depot: Max 15 km/h.
+4. Scan QR Below for Online Vehicle Pass Registration.</textarea></div>
+              </div>
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="btn-secondary emerald" onclick="printGatePoster()">Print A4 Poster</button>
+                <button type="button" class="btn-secondary amber" onclick="downloadGatePosterPng()">Download PNG</button>
+              </div>
+            </div>
+
+            <div class="glass-panel">
+              <h3 style="margin-bottom:0.75rem;">A4 Poster Preview</h3>
+              <div id="poster-preview-host" class="stk-preview-stage"></div>
+            </div>
           </div>
         </div>
       </div>
