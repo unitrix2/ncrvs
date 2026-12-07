@@ -193,7 +193,8 @@ export default {
             self_reg_enabled: settings.self_reg_enabled !== "0",
             self_reg_title: settings.self_reg_title || "Register Vehicle",
             self_reg_subtitle: settings.self_reg_subtitle || "Submit your vehicle & staff details for Depot Command / Supervisor approval.",
-            self_reg_show_supervisor: settings.self_reg_show_supervisor !== "0"
+            self_reg_show_supervisor: settings.self_reg_show_supervisor !== "0",
+            self_reg_approver_admin_mode: settings.self_reg_approver_admin_mode || "none"
           },
           fields: fields || [],
           firms: firms || [],
@@ -372,7 +373,8 @@ export default {
         const mobile = String(data.mobile || "").replace(/\D/g, "");
         const department = String(data.department || "").trim();
         const designation = String(data.designation || "").trim();
-        const supervisorId = (data.approver_id || body.supervisor_id) ? Number(data.approver_id || body.supervisor_id) : null;
+        const rawSup = data.approver_id || body.supervisor_id;
+        const supervisorId = (rawSup && rawSup !== "ADMIN" && !isNaN(Number(rawSup))) ? Number(rawSup) : null;
         const firmId = data.firm_id ? Number(data.firm_id) : null;
         const password = String(data.password || "").trim() || "1234";
 

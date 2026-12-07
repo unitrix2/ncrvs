@@ -212,6 +212,10 @@ async function loadSelfRegAdminSettings() {
     if ($("cp-sr-supervisor")) $("cp-sr-supervisor").checked = s.self_reg_show_supervisor !== "0";
     if ($("cp-sr-title")) $("cp-sr-title").value = s.self_reg_title || "Register Vehicle";
     if ($("cp-sr-subtitle")) $("cp-sr-subtitle").value = s.self_reg_subtitle || "";
+    if ($("cp-sr-admin-mode")) {
+      $("cp-sr-admin-mode").value = s.self_reg_approver_admin_mode || "none";
+      syncCustomSelect($("cp-sr-admin-mode"));
+    }
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -223,7 +227,8 @@ async function handleSaveSelfRegSettings(e) {
     self_reg_enabled: $("cp-sr-enabled").checked ? "1" : "0",
     self_reg_show_supervisor: $("cp-sr-supervisor").checked ? "1" : "0",
     self_reg_title: $("cp-sr-title").value.trim() || "Register Vehicle",
-    self_reg_subtitle: $("cp-sr-subtitle").value.trim()
+    self_reg_subtitle: $("cp-sr-subtitle").value.trim(),
+    self_reg_approver_admin_mode: $("cp-sr-admin-mode")?.value || "none"
   };
   try {
     await apiFetch("/api/admin/settings", {
@@ -1481,6 +1486,7 @@ let selfRegFieldsCache = [];
 let selfRegFirmsCache = [];
 let selfRegApproversCache = [];
 let selfRegShowApprover = true;
+let selfRegApproverAdminMode = "none";
 
 function getFirmsList() {
   return state.firms.length ? state.firms : selfRegFirmsCache;
@@ -1504,32 +1510,38 @@ function buildFilteredApproverOptions(prefix) {
   const deptVal = (deptEl ? getFieldValue(deptEl) : "").trim();
 
   const allApprovers = getApproversList();
-  let filtered = allApprovers;
+  let filtered = [];
 
   if (catVal === "contractor") {
-    const firmObj = deptVal
-      ? getFirmsList().find((f) => f.firm_name.toLowerCase() === deptVal.toLowerCase() || String(f.id) === deptVal)
-      : null;
-    if (firmObj) {
-      filtered = allApprovers.filter((a) => Number(a.firm_id) === Number(firmObj.id));
-    } else {
-      filtered = allApprovers.filter((a) => !!a.firm_id);
+    if (deptVal) {
+      const firmObj = getFirmsList().find((f) => f.firm_name.toLowerCase() === deptVal.toLowerCase() || String(f.id) === deptVal);
+      if (firmObj) {
+        filtered = allApprovers.filter((a) => Number(a.firm_id) === Number(firmObj.id));
+      }
     }
   } else if (catVal === "railway staff" || catVal === "officer") {
-    const railApprovers = allApprovers.filter((a) => !a.firm_id);
     if (deptVal) {
-      const secMatches = railApprovers.filter((a) => String(a.department || "").toLowerCase().includes(deptVal.toLowerCase()));
-      filtered = secMatches.length ? secMatches : railApprovers;
-    } else {
-      filtered = railApprovers;
+      const railApprovers = allApprovers.filter((a) => !a.firm_id);
+      filtered = railApprovers.filter((a) => String(a.department || "").toLowerCase().includes(deptVal.toLowerCase()));
     }
   }
 
-  let html = `<option value="">Depot Command (Super Admin)</option>`;
+  const adminMode = selfRegApproverAdminMode || "none";
+  const adminOpt = `<option value="ADMIN">Depot Command (Super Admin)</option>`;
+
+  let placeholder = "Select Approver";
+  if (!catVal) placeholder = "Select Category first";
+  else if (!deptVal && (catVal === "contractor" || catVal === "railway staff" || catVal === "officer")) {
+    placeholder = catVal === "contractor" ? "Select Firm first" : "Select Department first";
+  }
+
+  let html = `<option value="">${placeholder}</option>`;
+  if (adminMode === "top") html += adminOpt;
   filtered.forEach((a) => {
     const tag = a.firm_id ? "Firm Senior" : (a.designation || "Supervisor");
     html += `<option value="${esc(a.id)}">${esc(a.full_name)} (${esc(tag)})</option>`;
   });
+  if (adminMode === "bottom") html += adminOpt;
   return html;
 }
 
@@ -1541,6 +1553,7 @@ async function loadSelfRegConfig() {
     selfRegFirmsCache = res.firms || [];
     selfRegApproversCache = res.approvers || res.supervisors || [];
     selfRegShowApprover = s.self_reg_show_supervisor !== false;
+    selfRegApproverAdminMode = s.self_reg_approver_admin_mode || "none";
 
     if ($("sr-title")) $("sr-title").textContent = s.self_reg_title || "Register Vehicle";
     if ($("sr-subtitle")) $("sr-subtitle").textContent = s.self_reg_subtitle || "";
