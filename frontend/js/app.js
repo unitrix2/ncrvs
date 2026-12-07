@@ -4045,42 +4045,36 @@ function buildStickerQrPayload(item) {
   return lines.join("\n");
 }
 
-function elCss(s, catColor = null) {
-  const col = catColor || s.color || "#0f172a";
-  return `font-family:${s.font};font-size:${s.size_pt}pt;font-weight:${s.bold ? "800" : "500"};font-style:${s.italic ? "italic" : "normal"};text-transform:${s.uppercase ? "uppercase" : "none"};color:${col};`;
-}
-
-function buildStickerHalfHtml(item, slotId, isRiderHalf = false) {
-  const fmtVeh = formatStickerVehNo(item.vehicle_no, $("stk-veh-fmt")?.value || "COMPACT");
-  const catColor = getCategoryColor(item.category);
-  const headerText = $("stk-header-text")?.value.trim() || "NCRVS • KANPUR DEPOT";
-  const riderCopyMode = $("stk-rider-copy-mode")?.value || "SAME";
-  const compactRider = isRiderHalf && riderCopyMode === "COMPACT_ICARD";
-  const st = stickerElementStyles;
-
-  const aadPrint = formatStickerAadhaar(item.aadhaar_no, $("pf-aadhaar")?.value || "HIDDEN");
-  const detailParts = [];
-  if ($("pf-dept")?.checked && !compactRider) detailParts.push(item.dept);
-  if ($("pf-cat")?.checked) detailParts.push(item.category);
-  if ($("pf-mobile")?.checked && item.mobile && !compactRider) detailParts.push(item.mobile);
-  if (aadPrint && !compactRider) detailParts.push(`UID: ${aadPrint}`);
-
-  const scope = $("dl-scope")?.value || "SLIP";
-  if (scope === "QR_ONLY") {
-    return `<div class="stk-half stk-qr-only"><div class="stk-qr-slot" id="${slotId}"></div></div>`;
+function buildQrSvgPath(text, ecLevel, x, y, size, color = "#000000") {
+  if (!window.qrcode) {
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${size.toFixed(1)}" height="${size.toFixed(1)}" fill="none" stroke="${esc(color)}" stroke-width="2"/>`;
   }
-
-  return `<div class="stk-half">
-    ${$("pf-header")?.checked ? `<div class="stk-h-head" style="${elCss(st.header, "#ffffff")}background:${esc(catColor)};${st.header.border ? `border-bottom:1.5px solid ${esc(catColor)};` : ""}">${esc(isRiderHalf ? "RIDER I-CARD PASS" : headerText)}</div>` : ""}
-    <div class="stk-h-body">
-      ${$("pf-photo")?.checked && item.rider_photo ? `<img class="stk-mini-photo" src="${esc(item.rider_photo)}" alt="Rider" />` : ""}
-      <div class="stk-qr-slot" id="${slotId}"></div>
-      ${$("pf-bike-id")?.checked ? `<div style="${elCss(st.bike_id)}">#${esc(item.vehicle_id || item.user_id)} • ${esc(item.vehicle_type)}</div>` : ""}
-      ${$("pf-veh")?.checked ? `<div class="stk-h-veh" style="${elCss(st.vehicle_no)}${st.vehicle_no.border ? `border:1.5px solid ${esc(catColor)};` : ""}">${esc(fmtVeh)}</div>` : ""}
-      ${$("pf-rider")?.checked ? `<div style="${elCss(st.rider_name)}">${esc(item.full_name)}</div>` : ""}
-      ${detailParts.length ? `<div style="${elCss(st.details)}">${esc(detailParts.join(" • "))}</div>` : ""}
-    </div>
-  </div>`;
+  const tryOrder = [ecLevel || "M", "M", "L"];
+  let qr = null;
+  for (const lv of tryOrder) {
+    try {
+      const q = window.qrcode(0, lv);
+      q.addData(String(text || "NCRVS"));
+      q.make();
+      qr = q;
+      break;
+    } catch {}
+  }
+  if (!qr) return "";
+  const count = qr.getModuleCount();
+  const cell = size / count;
+  const parts = [];
+  for (let r = 0; r < count; r++) {
+    for (let c = 0; c < count; c++) {
+      if (qr.isDark(r, c)) {
+        const px = (x + c * cell).toFixed(2);
+        const py = (y + r * cell).toFixed(2);
+        const cw = (cell + 0.06).toFixed(2);
+        parts.push(`M${px},${py}h${cw}v${cw}h-${cw}z`);
+      }
+    }
+  }
+  return `<path d="${parts.join("")}" fill="${esc(color)}"/>`;
 }
 
 function getSelectedStickerItems() {
@@ -4143,106 +4137,290 @@ function selectStickersByCategory(cat) {
   else updateStickerPreview();
 }
 
+function getStickerUnitDimsMm() {
+  const rawW = Math.max(15, Math.min(300, Number($("stk-width")?.value || 50)));
+  const rawH = Math.max(15, Math.min(300, Number($("stk-height")?.value || 75)));
+  const mode = $("stk-cols")?.value || "SINGLE";
+  if (mode === "PAIR_SIDE") return { w: rawW, h: rawH, halfW: rawW / 2, halfH: rawH, isPair: true, pairDir: "SIDE" };
+  if (mode === "PAIR_STACK") return { w: rawW, h: rawH, halfW: rawW, halfH: rawH / 2, isPair: true, pairDir: "STACK" };
+  return { w: rawW, h: rawH, halfW: rawW, halfH: rawH, isPair: false, pairDir: "NONE" };
+}
+
+function renderStickerHalfSvg(item, W, H, isRiderHalf = false) {
+  const marginMm = Math.max(0, Math.min(25, Number($("stk-margin")?.value || 4)));
+  const PAD = Math.min(marginMm * 10, Math.min(W, H) * 0.14);
+  const innerW = Math.max(60, W - PAD * 2);
+  const cx = W / 2;
+  const st = stickerElementStyles;
+  const isColor = ($("stk-color-mode")?.value || "COLOR") !== "BW";
+  const catColor = getCategoryColor(item.category);
+  const headerText = $("stk-header-text")?.value.trim() || "NCRVS • KANPUR DEPOT";
+  const riderCopyMode = $("stk-rider-copy-mode")?.value || "SAME";
+  const compactRider = isRiderHalf && riderCopyMode === "COMPACT_ICARD";
+  const fmtVeh = formatStickerVehNo(item.vehicle_no, $("stk-veh-fmt")?.value || "COMPACT");
+  const aadPrint = formatStickerAadhaar(item.aadhaar_no, $("pf-aadhaar")?.value || "HIDDEN");
+
+  const copyLabel = isRiderHalf ? "RIDER / I-CARD COPY" : "";
+  const tagSpace = copyLabel ? 26 : 0;
+
+  const blocks = [];
+  const ptToVb = 3.5;
+
+  if ($("pf-header")?.checked) {
+    const s = st.header;
+    const fSize = Math.max(14, (s.size_pt || 7.5) * ptToVb);
+    const txt = s.uppercase ? (isRiderHalf ? "RIDER I-CARD PASS" : headerText).toUpperCase() : (isRiderHalf ? "Rider I-Card Pass" : headerText);
+    blocks.push({ id: "header", cfg: s, fSize, lineH: fSize * 1.25, lines: [txt], isBanner: true });
+  }
+
+  const qrPrefVb = Number(st.qr?.size_mm || 26) * 10;
+  blocks.push({ id: "qr", qrSize: Math.min(innerW * 0.86, qrPrefVb) });
+
+  if ($("pf-bike-id")?.checked) {
+    const s = st.bike_id;
+    const fSize = Math.max(12, (s.size_pt || 7) * ptToVb);
+    blocks.push({ id: "bike_id", cfg: s, fSize, lineH: fSize * 1.2, lines: [`#${item.vehicle_id || item.user_id} • ${item.vehicle_type}`] });
+  }
+
+  if ($("pf-veh")?.checked) {
+    const s = st.vehicle_no;
+    const fSize = Math.max(18, (s.size_pt || 11) * ptToVb);
+    blocks.push({ id: "vehicle_no", cfg: s, fSize, lineH: fSize * 1.25, lines: [s.uppercase ? fmtVeh.toUpperCase() : fmtVeh] });
+  }
+
+  if ($("pf-rider")?.checked) {
+    const s = st.rider_name;
+    const fSize = Math.max(15, (s.size_pt || 8.5) * ptToVb);
+    const nm = s.uppercase ? (item.full_name || "").toUpperCase() : (item.full_name || "");
+    blocks.push({ id: "rider_name", cfg: s, fSize, lineH: fSize * 1.2, lines: [nm.slice(0, 26)] });
+  }
+
+  const detLines = [];
+  if ($("pf-dept")?.checked && !compactRider && item.dept) detLines.push(item.dept.slice(0, 28));
+  if ($("pf-cat")?.checked && item.category) detLines.push(item.category);
+  if ($("pf-mobile")?.checked && !compactRider && item.mobile) detLines.push(`Mob: ${item.mobile}`);
+  if (aadPrint && !compactRider) detLines.push(`UID: ${aadPrint}`);
+  if (detLines.length) {
+    const s = st.details;
+    const fSize = Math.max(12, (s.size_pt || 7) * ptToVb);
+    blocks.push({ id: "details", cfg: s, fSize, lineH: fSize * 1.25, lines: detLines });
+  }
+
+  const calcBlockH = (b, sc) => {
+    if (b.id === "qr") return b.qrSize * sc;
+    let h = b.lines.length * b.lineH * sc;
+    if (b.cfg?.border) h += (b.id === "header" ? 10 : 12) * sc;
+    return h;
+  };
+
+  const gapBase = 10;
+  const availH = Math.max(80, H - PAD * 2 - tagSpace);
+  const rawTotal = blocks.reduce((acc, b) => acc + calcBlockH(b, 1), 0) + Math.max(0, blocks.length - 1) * gapBase;
+  const scale = rawTotal > availH ? Math.max(0.42, availH / rawTotal) : Math.min(1.18, availH / Math.max(rawTotal, 1));
+  const gap = gapBase * scale;
+  const scaledTotal = blocks.reduce((acc, b) => acc + calcBlockH(b, scale), 0) + Math.max(0, blocks.length - 1) * gap;
+
+  let y = PAD + tagSpace + Math.max(0, (availH - scaledTotal) / 2);
+  const out = [`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`];
+  if (isColor) {
+    out.push(`<rect x="4" y="4" width="${W - 8}" height="${H - 8}" rx="14" fill="none" stroke="${esc(catColor)}" stroke-width="5"/>`);
+  } else {
+    out.push(`<rect x="4" y="4" width="${W - 8}" height="${H - 8}" rx="12" fill="none" stroke="#0f172a" stroke-width="4"/>`);
+  }
+
+  if (copyLabel) {
+    out.push(`<rect x="${PAD}" y="${(PAD * 0.35).toFixed(1)}" width="${innerW.toFixed(1)}" height="19" rx="5" fill="${esc(catColor)}"/>`);
+    out.push(`<text x="${cx}" y="${(PAD * 0.35 + 13.5).toFixed(1)}" text-anchor="middle" font-family="Arial, sans-serif" font-size="11.5" font-weight="bold" fill="#ffffff">${esc(copyLabel)}</text>`);
+  }
+
+  const payload = buildStickerQrPayload(item);
+  const ec = st.qr?.ec && st.qr.ec !== "AUTO" ? st.qr.ec : (($("stk-qr-mode")?.value || "RICH_TEXT") === "RICH_TEXT" ? "L" : "M");
+  const qrInk = isColor ? (st.qr?.color || "#000000") : "#000000";
+
+  for (const b of blocks) {
+    const bh = calcBlockH(b, scale);
+    if (b.id === "qr") {
+      const qSz = Math.min(innerW * 0.9, b.qrSize * scale);
+      const qx = (W - qSz) / 2;
+      out.push(buildQrSvgPath(payload, ec, qx, y, qSz, qrInk));
+    } else {
+      const fSz = b.fSize * scale;
+      const lh = b.lineH * scale;
+      const clr = isColor ? (b.cfg.color || "#0f172a") : "#000000";
+      const fw = b.cfg.bold ? "bold" : "normal";
+      const fs = b.cfg.italic ? "italic" : "normal";
+      const ff = esc(b.cfg.font || "Arial, sans-serif");
+
+      let textY = y;
+      if (b.isBanner && b.cfg.border) {
+        out.push(`<rect x="${PAD}" y="${y.toFixed(1)}" width="${innerW.toFixed(1)}" height="${bh.toFixed(1)}" rx="6" fill="${esc(catColor)}"/>`);
+        textY += 5 * scale;
+      } else if ((b.id === "vehicle_no" || b.id === "bike_id" || b.id === "rider_name") && b.cfg.border) {
+        out.push(`<rect x="${PAD}" y="${y.toFixed(1)}" width="${innerW.toFixed(1)}" height="${bh.toFixed(1)}" rx="7" fill="none" stroke="${esc(isColor ? catColor : "#000000")}" stroke-width="2.6"/>`);
+        textY += 5 * scale;
+      } else if (b.id === "details" && b.cfg.border) {
+        out.push(`<line x1="${PAD}" y1="${y.toFixed(1)}" x2="${W - PAD}" y2="${y.toFixed(1)}" stroke="${esc(clr)}" stroke-width="1.8"/>`);
+        textY += 6 * scale;
+      }
+
+      const textFill = (b.isBanner && b.cfg.border) ? "#ffffff" : clr;
+      for (let li = 0; li < b.lines.length; li++) {
+        const baseY = textY + li * lh + fSz * 0.86;
+        out.push(`<text x="${cx}" y="${baseY.toFixed(1)}" text-anchor="middle" font-family="${ff}" font-size="${fSz.toFixed(1)}" font-weight="${fw}" font-style="${fs}" fill="${esc(textFill)}">${esc(b.lines[li])}</text>`);
+      }
+    }
+    y += bh + gap;
+  }
+
+  return out.join("");
+}
+
+function buildStickerInnerSvg(item, qrOnly = false) {
+  if (qrOnly) {
+    const isColor = ($("stk-color-mode")?.value || "COLOR") !== "BW";
+    const qrInk = isColor ? (stickerElementStyles.qr?.color || "#000000") : "#000000";
+    const ec = stickerElementStyles.qr?.ec || "M";
+    return {
+      wMm: 50, hMm: 50, vbW: 500, vbH: 500,
+      inner: `<rect x="0" y="0" width="500" height="500" fill="#ffffff"/>` + buildQrSvgPath(buildStickerQrPayload(item), ec, 35, 35, 430, qrInk)
+    };
+  }
+
+  const dims = getStickerUnitDimsMm();
+  const halfW = Math.round(dims.halfW * 10);
+  const halfH = Math.round(dims.halfH * 10);
+
+  if (!dims.isPair) {
+    return { wMm: dims.w, hMm: dims.h, vbW: halfW, vbH: halfH, inner: renderStickerHalfSvg(item, halfW, halfH, false) };
+  }
+
+  const leftHalf = renderStickerHalfSvg(item, halfW, halfH, false);
+  const rightHalf = renderStickerHalfSvg(item, halfW, halfH, true);
+  const showTear = !!$("stk-tear-line")?.checked;
+  const parts = [leftHalf];
+
+  if (dims.pairDir === "SIDE") {
+    parts.push(`<g transform="translate(${halfW},0)">${rightHalf}</g>`);
+    if (showTear) {
+      parts.push(`<line x1="${halfW}" y1="12" x2="${halfW}" y2="${halfH - 12}" stroke="#475569" stroke-width="2.4" stroke-dasharray="10,8"/>`);
+    }
+    return { wMm: dims.w, hMm: dims.h, vbW: halfW * 2, vbH: halfH, inner: parts.join("") };
+  } else {
+    parts.push(`<g transform="translate(0,${halfH})">${rightHalf}</g>`);
+    if (showTear) {
+      parts.push(`<line x1="12" y1="${halfH}" x2="${halfW - 12}" y2="${halfH}" stroke="#475569" stroke-width="2.4" stroke-dasharray="10,8"/>`);
+    }
+    return { wMm: dims.w, hMm: dims.h, vbW: halfW, vbH: halfH * 2, inner: parts.join("") };
+  }
+}
+
+function buildStickerStandaloneSvg(item, qrOnly = false) {
+  const u = buildStickerInnerSvg(item, qrOnly);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${u.wMm}mm" height="${u.hMm}mm" viewBox="0 0 ${u.vbW} ${u.vbH}">${u.inner}</svg>`;
+}
+
+let stickerPreviewTimer = null;
 function updateStickerPreview() {
+  clearTimeout(stickerPreviewTimer);
+  stickerPreviewTimer = setTimeout(renderStickerPreviewImmediate, 35);
+}
+
+function renderStickerPreviewImmediate() {
   const host = $("sticker-preview-host");
   const meta = $("stk-preview-meta");
   if (!host) return;
   const items = getSelectedStickerItems();
-  const wMm = Math.max(15, Math.min(300, Number($("stk-width")?.value || 50)));
-  const hMm = Math.max(15, Math.min(300, Number($("stk-height")?.value || 75)));
-  const marginMm = Math.max(0, Math.min(25, Number($("stk-margin")?.value || 4)));
+  const dims = getStickerUnitDimsMm();
   const slipMode = $("stk-cols")?.value || "SINGLE";
-  const showTear = !!$("stk-tear-line")?.checked;
-  const qrMm = Number(stickerElementStyles.qr?.size_mm || 26);
+  const qrOnly = ($("dl-scope")?.value || "SLIP") === "QR_ONLY";
 
-  if (meta) meta.textContent = `${items.length} sticker(s) • ${wMm} × ${hMm} mm • ${slipMode}`;
+  if (meta) meta.textContent = `${items.length} sticker(s) • ${dims.w} × ${dims.h} mm • ${slipMode}`;
+  if ($("dl-zip-count")) $("dl-zip-count").textContent = items.length;
   if (!items.length) {
     host.innerHTML = `<div class="muted-sm" style="padding:2rem;text-align:center;">Select one or more vehicles on the left to preview printable QR stickers.</div>`;
     return;
   }
 
-  const qrQueue = [];
-  const isPairSide = slipMode === "PAIR_SIDE";
-  const isPairStack = slipMode === "PAIR_STACK";
-  const tearCls = showTear ? "with-tear" : "";
-
-  host.innerHTML = `<div class="sticker-sheet-grid ${slipMode === "ROLL_2UP" ? "roll-2up" : ""}">${items.map((item, idx) => {
-    const catCol = getCategoryColor(item.category);
-    const idA = `stk-qr-a-${idx}`;
-    const idB = `stk-qr-b-${idx}`;
-    const qrPayload = buildStickerQrPayload(item);
-    qrQueue.push({ id: idA, payload: qrPayload });
-
-    let inner = buildStickerHalfHtml(item, idA, false);
-    if (isPairSide || isPairStack) {
-      qrQueue.push({ id: idB, payload: qrPayload });
-      inner = `<div class="stk-pair-wrap ${isPairSide ? "side" : "stack"} ${tearCls}">
-        ${buildStickerHalfHtml(item, idA, false)}
-        ${buildStickerHalfHtml(item, idB, true)}
-      </div>`;
-    }
-
-    return `<div class="sticker-label" id="stk-lbl-${idx}" data-veh="${esc(item.vehicle_no)}"
-      style="width:${wMm}mm;height:${hMm}mm;padding:${marginMm}mm;border-color:${esc(catCol)};">
-      ${inner}
+  host.innerHTML = `<div class="sticker-sheet-grid ${slipMode === "ROLL_2UP" ? "roll-2up" : ""}">${items.map((item) => {
+    const svg = buildStickerStandaloneSvg(item, qrOnly);
+    return `<div class="sticker-card-wrap">
+      <div class="sticker-label" style="width:${qrOnly ? 50 : dims.w}mm;height:${qrOnly ? 50 : dims.h}mm;">${svg}</div>
+      <div class="sticker-dl-bar">
+        <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(item.vehicle_no)}','png')">PNG</button>
+        <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(item.vehicle_no)}','jpg')">JPG</button>
+        <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(item.vehicle_no)}','svg')">SVG</button>
+      </div>
     </div>`;
   }).join("")}</div>`;
-
-  renderQrQueueIntoDom(qrQueue, qrMm);
 }
 
-function renderQrQueueIntoDom(queue, qrMm) {
-  if (!window.QRCode) return;
-  const qrPx = Math.max(48, Math.round(qrMm * 3.5));
-  const ec = stickerElementStyles.qr?.ec || "H";
-  const level = window.QRCode.CorrectLevel[ec] || window.QRCode.CorrectLevel.H;
-  const ink = stickerElementStyles.qr?.color || "#000000";
-
-  queue.forEach(({ id, payload }) => {
-    const slot = $(id);
-    if (!slot) return;
-    slot.innerHTML = "";
-    new window.QRCode(slot, {
-      text: payload,
-      width: qrPx,
-      height: qrPx,
-      colorDark: ink,
-      colorLight: "#ffffff",
-      correctLevel: level
-    });
+function svgToRasterDataUrl(svgString, wPx, hPx, fmt = "png") {
+  return new Promise((resolve, reject) => {
+    const blob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = wPx;
+      canvas.height = hPx;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, wPx, hPx);
+      ctx.drawImage(img, 0, 0, wPx, hPx);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL(fmt === "jpg" ? "image/jpeg" : "image/png", 0.96));
+    };
+    img.onerror = (e) => {
+      URL.revokeObjectURL(url);
+      reject(e);
+    };
+    img.src = url;
   });
 }
 
-async function captureDomCards(selector) {
-  if (!window.html2canvas) {
-    showToast("Capture library still loading.", "error");
-    return [];
+async function downloadSingleSticker(vehNo, fmt = "png") {
+  const item = stickerVehiclesCache.find((i) => i.vehicle_no === vehNo);
+  if (!item) return;
+  const qrOnly = ($("dl-scope")?.value || "SLIP") === "QR_ONLY";
+  const svg = buildStickerStandaloneSvg(item, qrOnly);
+  if (fmt === "svg") {
+    const blob = new Blob([svg], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${vehNo}_QR.svg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    return;
   }
-  const nodes = Array.from(document.querySelectorAll(selector));
-  const out = [];
-  for (const el of nodes) {
-    const canvas = await window.html2canvas(el, { scale: 3, backgroundColor: "#ffffff", useCORS: true });
-    out.push({ veh: el.dataset.veh || "sticker", canvas, dataUrl: canvas.toDataURL("image/png") });
-  }
-  return out;
+  const dims = getStickerUnitDimsMm();
+  const dpiScale = 11.811; // 300 DPI
+  const wPx = Math.round((qrOnly ? 50 : dims.w) * dpiScale);
+  const hPx = Math.round((qrOnly ? 50 : dims.h) * dpiScale);
+  const dataUrl = await svgToRasterDataUrl(svg, wPx, hPx, fmt);
+  const a = document.createElement("a");
+  a.href = dataUrl;
+  a.download = `${vehNo}_QR.${fmt}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
-async function printStickers() {
+function printStickers() {
   const items = getSelectedStickerItems();
   if (!items.length) { showToast("Select at least one vehicle.", "error"); return; }
-  const wMm = Number($("stk-width")?.value || 50);
-  const hMm = Number($("stk-height")?.value || 75);
+  const dims = getStickerUnitDimsMm();
   const slipMode = $("stk-cols")?.value || "SINGLE";
-  const captured = await captureDomCards("#sticker-preview-host .sticker-label");
-  if (!captured.length) return;
+  const colsPerPage = slipMode === "ROLL_2UP" ? 2 : 1;
 
   const printArea = $("print-area");
-  printArea.className = slipMode === "ROLL_2UP" ? "roll-2up" : "";
-  printArea.innerHTML = captured.map((c) => `
-    <div class="print-label page-break-single" style="width:${wMm}mm;height:${hMm}mm;">
-      <img src="${c.dataUrl}" style="width:${wMm}mm;height:${hMm}mm;object-fit:contain;" />
-    </div>
-  `).join("");
+  printArea.className = colsPerPage === 2 ? "roll-2up" : "";
+  printArea.innerHTML = items.map((item) => {
+    const cls = colsPerPage === 1 ? "print-label page-break-single" : "print-label";
+    return `<div class="${cls}" style="width:${dims.w}mm;height:${dims.h}mm;">${buildStickerStandaloneSvg(item, false)}</div>`;
+  }).join("");
 
   let styleEl = $("stk-dynamic-page-style");
   if (!styleEl) {
@@ -4250,27 +4428,31 @@ async function printStickers() {
     styleEl.id = "stk-dynamic-page-style";
     document.head.appendChild(styleEl);
   }
-  styleEl.textContent = `@page { size: ${wMm}mm ${hMm}mm; margin: 0; }`;
-  setTimeout(() => window.print(), 180);
+  styleEl.textContent = `@page { size: ${dims.w * colsPerPage}mm ${dims.h}mm; margin: 0; }`;
+  setTimeout(() => window.print(), 100);
 }
 
 async function downloadBulkZip() {
   const items = getSelectedStickerItems();
   if (!items.length) { showToast("Select at least one vehicle.", "error"); return; }
   const fmt = $("dl-zip-fmt")?.value || "png";
-  const wMm = Number($("stk-width")?.value || 50);
-  const hMm = Number($("stk-height")?.value || 75);
-  const captured = await captureDomCards("#sticker-preview-host .sticker-label");
-  if (!captured.length) return;
+  const qrOnly = ($("dl-scope")?.value || "SLIP") === "QR_ONLY";
+  const dims = getStickerUnitDimsMm();
+  const wMm = qrOnly ? 50 : dims.w;
+  const hMm = qrOnly ? 50 : dims.h;
+  const dpiScale = 11.811;
+  const wPx = Math.round(wMm * dpiScale);
+  const hPx = Math.round(hMm * dpiScale);
 
   if (fmt === "pdf-single") {
     if (!window.jspdf?.jsPDF) { showToast("PDF library loading.", "error"); return; }
     const orient = wMm > hMm ? "l" : "p";
     const doc = new window.jspdf.jsPDF({ orientation: orient, unit: "mm", format: [wMm, hMm] });
-    captured.forEach((c, idx) => {
+    for (let idx = 0; idx < items.length; idx++) {
       if (idx > 0) doc.addPage([wMm, hMm], orient);
-      doc.addImage(c.dataUrl, "PNG", 0, 0, wMm, hMm);
-    });
+      const dataUrl = await svgToRasterDataUrl(buildStickerStandaloneSvg(items[idx], qrOnly), wPx, hPx, "png");
+      doc.addImage(dataUrl, "PNG", 0, 0, wMm, hMm);
+    }
     doc.save(`NCRVS_Thermal_Stickers_${getISTParts(new Date()).date}.pdf`);
     showToast("Thermal 1/page PDF downloaded!", "success");
     return;
@@ -4278,10 +4460,12 @@ async function downloadBulkZip() {
 
   if (!window.JSZip) { showToast("ZIP library loading.", "error"); return; }
   const zip = new window.JSZip();
-  captured.forEach((c, idx) => {
-    const outUrl = fmt === "jpg" ? c.canvas.toDataURL("image/jpeg", 0.95) : c.dataUrl;
-    zip.file(`${String(idx + 1).padStart(2, "0")}_${c.veh}.${fmt}`, outUrl.split(",")[1], { base64: true });
-  });
+  for (let idx = 0; idx < items.length; idx++) {
+    const it = items[idx];
+    const svg = buildStickerStandaloneSvg(it, qrOnly);
+    const dataUrl = await svgToRasterDataUrl(svg, wPx, hPx, fmt);
+    zip.file(`${String(idx + 1).padStart(2, "0")}_${it.vehicle_no}.${fmt}`, dataUrl.split(",")[1], { base64: true });
+  }
   const blob = await zip.generateAsync({ type: "blob" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -4294,7 +4478,7 @@ async function downloadBulkZip() {
   showToast(`Bulk ${fmt.toUpperCase()} ZIP downloaded!`, "success");
 }
 
-// ==================== BIG SHEET (A4 / A3) STUDIO ====================
+// ==================== BIG SHEET (A4 / A3) VECTOR SVG STUDIO ====================
 function getBigSheetDims() {
   const size = $("sh-page-size")?.value || "A4";
   const orient = $("sh-orient")?.value || "P";
@@ -4304,6 +4488,7 @@ function getBigSheetDims() {
   return { pw, ph, size, orient };
 }
 
+let activeBigSheetSvg = "";
 function renderBigSheetPreview() {
   const host = $("sh-preview-host");
   const info = $("sh-fit-info");
@@ -4311,8 +4496,9 @@ function renderBigSheetPreview() {
   const { pw, ph } = getBigSheetDims();
   const margin = Math.max(0, Number($("sh-margin")?.value || 6));
   const gap = Math.max(0, Number($("sh-gap")?.value || 3));
-  const wMm = Number($("stk-width")?.value || 50);
-  const hMm = Number($("stk-height")?.value || 75);
+  const dims = getStickerUnitDimsMm();
+  const wMm = dims.w;
+  const hMm = dims.h;
   const autoCols = Math.max(1, Math.floor((pw - margin * 2 + gap) / (wMm + gap)));
   const autoRows = Math.max(1, Math.floor((ph - margin * 2 + gap) / (hMm + gap)));
   const cols = Number($("sh-cols-ovr")?.value || 0) || autoCols;
@@ -4329,35 +4515,52 @@ function renderBigSheetPreview() {
 
   if (info) info.textContent = `Sheet: ${pw}×${ph} mm | Grid: ${cols} Cols × ${rows} Rows (${perPage}/page) | Total: ${items.length} sticker(s)`;
   if (!items.length) {
+    activeBigSheetSvg = "";
     host.innerHTML = `<div class="muted-sm" style="padding:2rem;">Select vehicles in Thermal tab (or enable Fill 1st Vehicle) to build Big Sheet.</div>`;
     return;
   }
 
-  const cutCls = $("sh-cut-border")?.checked ? "with-cut" : "";
-  const qrQueue = [];
-  const qrMm = Math.min(Number(stickerElementStyles.qr?.size_mm || 26), Math.max(14, Math.min(wMm, hMm) * 0.55));
-  const marginInner = Math.max(0, Number($("stk-margin")?.value || 3));
+  const vbW = pw * 10;
+  const vbH = ph * 10;
+  const showCut = !!$("sh-cut-border")?.checked;
+  const newRowPerCat = !!$("sh-cat-row-break")?.checked;
+  const pageItems = items.slice(0, perPage);
+  const parts = [`<rect x="0" y="0" width="${vbW}" height="${vbH}" fill="#ffffff"/>`];
 
-  host.innerHTML = `<div id="sh-sheet-page" class="sh-sheet-page ${cutCls}"
-    style="width:${pw}mm;min-height:${ph}mm;padding:${margin}mm;gap:${gap}mm;grid-template-columns:repeat(${cols}, ${wMm}mm);">
-    ${items.map((item, idx) => {
-      const slotId = `sh-qr-${idx}`;
-      qrQueue.push({ id: slotId, payload: buildStickerQrPayload(item) });
-      return `<div class="sticker-label" style="width:${wMm}mm;height:${hMm}mm;padding:${marginInner}mm;border-color:${esc(getCategoryColor(item.category))};">
-        ${buildStickerHalfHtml(item, slotId, false)}
-      </div>`;
-    }).join("")}
-  </div>`;
+  let colIdx = 0;
+  let rowIdx = 0;
+  let lastCat = null;
 
-  renderQrQueueIntoDom(qrQueue, qrMm);
+  for (const item of pageItems) {
+    if (newRowPerCat && lastCat !== null && item.category !== lastCat && colIdx > 0) {
+      colIdx = 0;
+      rowIdx++;
+    }
+    if (rowIdx >= rows) break;
+    const x = (margin + colIdx * (wMm + gap)) * 10;
+    const y = (margin + rowIdx * (hMm + gap)) * 10;
+    const unit = buildStickerInnerSvg(item, false);
+    parts.push(`<g transform="translate(${x},${y})">${unit.inner}</g>`);
+    if (showCut) {
+      parts.push(`<rect x="${x}" y="${y}" width="${wMm * 10}" height="${hMm * 10}" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="10,8"/>`);
+    }
+    lastCat = item.category;
+    colIdx++;
+    if (colIdx >= cols) {
+      colIdx = 0;
+      rowIdx++;
+    }
+  }
+
+  activeBigSheetSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pw}mm" height="${ph}mm" viewBox="0 0 ${vbW} ${vbH}">${parts.join("")}</svg>`;
+  host.innerHTML = `<div class="sh-svg-preview">${activeBigSheetSvg}</div>`;
 }
 
 async function downloadSheetExport(fmt) {
-  const sheetEl = $("sh-sheet-page");
-  if (!sheetEl || !window.html2canvas) { showToast("Sheet not ready.", "error"); return; }
+  if (!activeBigSheetSvg) { showToast("Sheet not ready.", "error"); return; }
   const { pw, ph, orient } = getBigSheetDims();
-  const canvas = await window.html2canvas(sheetEl, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true });
-  const dataUrl = canvas.toDataURL(fmt === "jpg" ? "image/jpeg" : "image/png", 0.95);
+  const dpiScale = 8; // crisp ~200+ DPI sheet
+  const dataUrl = await svgToRasterDataUrl(activeBigSheetSvg, Math.round(pw * dpiScale), Math.round(ph * dpiScale), fmt === "jpg" ? "jpg" : "png");
 
   if (fmt === "pdf") {
     if (!window.jspdf?.jsPDF) { showToast("PDF library loading.", "error"); return; }
@@ -4377,18 +4580,16 @@ async function downloadSheetExport(fmt) {
   showToast(`Big Sheet ${fmt.toUpperCase()} downloaded!`, "success");
 }
 
-async function printBigSheet() {
-  const sheetEl = $("sh-sheet-page");
-  if (!sheetEl || !window.html2canvas) return;
-  const { pw, ph, orient } = getBigSheetDims();
-  const canvas = await window.html2canvas(sheetEl, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true });
+function printBigSheet() {
+  if (!activeBigSheetSvg) return;
+  const { pw, ph } = getBigSheetDims();
   const printArea = $("print-area");
   printArea.className = "";
-  printArea.innerHTML = `<div class="print-label" style="width:${pw}mm;height:${ph}mm;"><img src="${canvas.toDataURL("image/png")}" style="width:${pw}mm;height:${ph}mm;object-fit:contain;" /></div>`;
+  printArea.innerHTML = `<div class="print-label" style="width:${pw}mm;height:${ph}mm;">${activeBigSheetSvg}</div>`;
   let styleEl = $("stk-dynamic-page-style");
   if (!styleEl) { styleEl = document.createElement("style"); styleEl.id = "stk-dynamic-page-style"; document.head.appendChild(styleEl); }
   styleEl.textContent = `@page { size: ${pw}mm ${ph}mm; margin: 0; }`;
-  setTimeout(() => window.print(), 180);
+  setTimeout(() => window.print(), 100);
 }
 
 // ==================== DEPOT GATE POSTERS ====================
@@ -4693,6 +4894,7 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   selectAllStickers,
   selectStickersByCategory,
   updateStickerPreview,
+  downloadSingleSticker,
   printStickers,
   downloadBulkZip,
   renderBigSheetPreview,

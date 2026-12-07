@@ -4121,16 +4121,48 @@ html, body {
   gap: 0.65rem;
 }
 
+.sticker-card-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.sticker-dl-bar {
+  display: flex;
+  gap: 0.35rem;
+}
+
 .sticker-label {
   background: #ffffff !important;
   color: #0f172a !important;
-  border: 1.5px solid #0f172a;
-  border-radius: 8px;
-  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+  border-radius: 6px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
   overflow: hidden;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
+  flex-shrink: 0;
+}
+
+.sticker-label svg,
+.print-label svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.sh-svg-preview {
+  max-width: 100%;
+  overflow: auto;
+  box-shadow: 0 14px 38px rgba(15, 23, 42, 0.22);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.sh-svg-preview svg {
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  display: block;
 }
 
 .stk-pair-wrap {
