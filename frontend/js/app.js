@@ -4148,7 +4148,7 @@ function getStickerUnitDimsMm() {
 
 function renderStickerHalfSvg(item, W, H, isRiderHalf = false) {
   const marginMm = Math.max(0, Math.min(25, Number($("stk-margin")?.value || 4)));
-  const PAD = Math.min(marginMm * 10, Math.min(W, H) * 0.14);
+  const PAD = Math.min(marginMm * 10, Math.min(W, H) * 0.12);
   const innerW = Math.max(60, W - PAD * 2);
   const cx = W / 2;
   const st = stickerElementStyles;
@@ -4161,76 +4161,86 @@ function renderStickerHalfSvg(item, W, H, isRiderHalf = false) {
   const aadPrint = formatStickerAadhaar(item.aadhaar_no, $("pf-aadhaar")?.value || "HIDDEN");
 
   const copyLabel = isRiderHalf ? "RIDER / I-CARD COPY" : "";
-  const tagSpace = copyLabel ? 26 : 0;
+  const tagSpace = copyLabel ? 24 : 0;
+
+  const fitTextSize = (lines, desiredPt, isBold, isUpper, padPx = 14) => {
+    let f = Math.max(10, desiredPt * 3.4);
+    const maxChars = Math.max(...lines.map((l) => String(l || "").length), 1);
+    const factor = (isBold ? 0.65 : 0.56) * (isUpper ? 1.06 : 1.0);
+    const maxByWidth = Math.max(7, (innerW - padPx) / (maxChars * factor));
+    return Math.min(f, maxByWidth);
+  };
 
   const blocks = [];
-  const ptToVb = 3.5;
 
   if ($("pf-header")?.checked) {
     const s = st.header;
-    const fSize = Math.max(14, (s.size_pt || 7.5) * ptToVb);
-    const txt = s.uppercase ? (isRiderHalf ? "RIDER I-CARD PASS" : headerText).toUpperCase() : (isRiderHalf ? "Rider I-Card Pass" : headerText);
-    blocks.push({ id: "header", cfg: s, fSize, lineH: fSize * 1.25, lines: [txt], isBanner: true });
+    const rawH = isRiderHalf ? "RIDER I-CARD PASS" : headerText;
+    const hLines = rawH.includes("•") && W < 360 ? rawH.split("•").map((x) => x.trim()).filter(Boolean) : [rawH];
+    const finalHLines = hLines.map((l) => (s.uppercase ? l.toUpperCase() : l));
+    const fSize = fitTextSize(finalHLines, s.size_pt || 7.5, s.bold, s.uppercase, 10);
+    blocks.push({ id: "header", cfg: s, fSize, lineH: fSize * 1.24, lines: finalHLines });
   }
 
   const qrPrefVb = Number(st.qr?.size_mm || 26) * 10;
-  blocks.push({ id: "qr", qrSize: Math.min(innerW * 0.86, qrPrefVb) });
+  blocks.push({ id: "qr", qrSize: Math.min(innerW * 0.84, qrPrefVb) });
 
   if ($("pf-bike-id")?.checked) {
     const s = st.bike_id;
-    const fSize = Math.max(12, (s.size_pt || 7) * ptToVb);
-    blocks.push({ id: "bike_id", cfg: s, fSize, lineH: fSize * 1.2, lines: [`#${item.vehicle_id || item.user_id} • ${item.vehicle_type}`] });
+    const idLines = [`NCR-${item.vehicle_type}-${String(item.vehicle_id || item.user_id).padStart(3, "0")}`];
+    const fSize = fitTextSize(idLines, s.size_pt || 7, s.bold, s.uppercase, 12);
+    blocks.push({ id: "bike_id", cfg: s, fSize, lineH: fSize * 1.2, lines: idLines });
   }
 
   if ($("pf-veh")?.checked) {
     const s = st.vehicle_no;
-    const fSize = Math.max(18, (s.size_pt || 11) * ptToVb);
-    blocks.push({ id: "vehicle_no", cfg: s, fSize, lineH: fSize * 1.25, lines: [s.uppercase ? fmtVeh.toUpperCase() : fmtVeh] });
+    const vLines = [s.uppercase ? fmtVeh.toUpperCase() : fmtVeh];
+    const fSize = fitTextSize(vLines, s.size_pt || 11, s.bold, s.uppercase, 22);
+    blocks.push({ id: "vehicle_no", cfg: s, fSize, lineH: fSize * 1.25, lines: vLines });
   }
 
   if ($("pf-rider")?.checked) {
     const s = st.rider_name;
-    const fSize = Math.max(15, (s.size_pt || 8.5) * ptToVb);
     const nm = s.uppercase ? (item.full_name || "").toUpperCase() : (item.full_name || "");
-    blocks.push({ id: "rider_name", cfg: s, fSize, lineH: fSize * 1.2, lines: [nm.slice(0, 26)] });
+    const rLines = [nm.slice(0, 28)];
+    const fSize = fitTextSize(rLines, s.size_pt || 8.5, s.bold, s.uppercase, 12);
+    blocks.push({ id: "rider_name", cfg: s, fSize, lineH: fSize * 1.22, lines: rLines });
   }
 
   const detLines = [];
-  if ($("pf-dept")?.checked && !compactRider && item.dept) detLines.push(item.dept.slice(0, 28));
+  if ($("pf-dept")?.checked && !compactRider && item.dept) detLines.push(`Dept: ${item.dept.slice(0, 24)}`);
   if ($("pf-cat")?.checked && item.category) detLines.push(item.category);
   if ($("pf-mobile")?.checked && !compactRider && item.mobile) detLines.push(`Mob: ${item.mobile}`);
   if (aadPrint && !compactRider) detLines.push(`UID: ${aadPrint}`);
   if (detLines.length) {
-    const s = st.details;
-    const fSize = Math.max(12, (s.size_pt || 7) * ptToVb);
-    blocks.push({ id: "details", cfg: s, fSize, lineH: fSize * 1.25, lines: detLines });
+    const s = { ...st.details, border: true };
+    const fSize = fitTextSize(detLines, s.size_pt || 7, s.bold, s.uppercase, 10);
+    blocks.push({ id: "details", cfg: s, fSize, lineH: fSize * 1.26, lines: detLines });
   }
 
   const calcBlockH = (b, sc) => {
     if (b.id === "qr") return b.qrSize * sc;
     let h = b.lines.length * b.lineH * sc;
-    if (b.cfg?.border) h += (b.id === "header" ? 10 : 12) * sc;
+    if (b.cfg?.border) h += (b.id === "header" ? 8 : b.id === "details" ? 10 : 14) * sc;
     return h;
   };
 
   const gapBase = 10;
   const availH = Math.max(80, H - PAD * 2 - tagSpace);
   const rawTotal = blocks.reduce((acc, b) => acc + calcBlockH(b, 1), 0) + Math.max(0, blocks.length - 1) * gapBase;
-  const scale = rawTotal > availH ? Math.max(0.42, availH / rawTotal) : Math.min(1.18, availH / Math.max(rawTotal, 1));
+  const scale = rawTotal > availH ? Math.max(0.4, availH / rawTotal) : Math.min(1.12, availH / Math.max(rawTotal, 1));
   const gap = gapBase * scale;
   const scaledTotal = blocks.reduce((acc, b) => acc + calcBlockH(b, scale), 0) + Math.max(0, blocks.length - 1) * gap;
 
   let y = PAD + tagSpace + Math.max(0, (availH - scaledTotal) / 2);
   const out = [`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`];
-  if (isColor) {
-    out.push(`<rect x="4" y="4" width="${W - 8}" height="${H - 8}" rx="14" fill="none" stroke="${esc(catColor)}" stroke-width="5"/>`);
-  } else {
-    out.push(`<rect x="4" y="4" width="${W - 8}" height="${H - 8}" rx="12" fill="none" stroke="#0f172a" stroke-width="4"/>`);
-  }
+  const frameStroke = isColor ? catColor : "#0f172a";
+  out.push(`<rect x="2.5" y="2.5" width="${W - 5}" height="${H - 5}" rx="8" fill="none" stroke="${esc(frameStroke)}" stroke-width="${isColor ? "3.5" : "2.5"}"/>`);
 
   if (copyLabel) {
-    out.push(`<rect x="${PAD}" y="${(PAD * 0.35).toFixed(1)}" width="${innerW.toFixed(1)}" height="19" rx="5" fill="${esc(catColor)}"/>`);
-    out.push(`<text x="${cx}" y="${(PAD * 0.35 + 13.5).toFixed(1)}" text-anchor="middle" font-family="Arial, sans-serif" font-size="11.5" font-weight="bold" fill="#ffffff">${esc(copyLabel)}</text>`);
+    const lblSize = Math.min(11, (innerW - 14) / (copyLabel.length * 0.62));
+    out.push(`<rect x="${PAD}" y="${(PAD * 0.35).toFixed(1)}" width="${innerW.toFixed(1)}" height="17" rx="4" fill="${esc(frameStroke)}"/>`);
+    out.push(`<text x="${cx}" y="${(PAD * 0.35 + 12.2).toFixed(1)}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${lblSize.toFixed(1)}" font-weight="bold" fill="#ffffff">${esc(copyLabel)}</text>`);
   }
 
   const payload = buildStickerQrPayload(item);
@@ -4240,33 +4250,35 @@ function renderStickerHalfSvg(item, W, H, isRiderHalf = false) {
   for (const b of blocks) {
     const bh = calcBlockH(b, scale);
     if (b.id === "qr") {
-      const qSz = Math.min(innerW * 0.9, b.qrSize * scale);
+      const qSz = Math.min(innerW * 0.88, b.qrSize * scale);
       const qx = (W - qSz) / 2;
       out.push(buildQrSvgPath(payload, ec, qx, y, qSz, qrInk));
     } else {
       const fSz = b.fSize * scale;
       const lh = b.lineH * scale;
       const clr = isColor ? (b.cfg.color || "#0f172a") : "#000000";
+      const strokeClr = isColor ? catColor : "#000000";
       const fw = b.cfg.bold ? "bold" : "normal";
       const fs = b.cfg.italic ? "italic" : "normal";
       const ff = esc(b.cfg.font || "Arial, sans-serif");
 
       let textY = y;
-      if (b.isBanner && b.cfg.border) {
-        out.push(`<rect x="${PAD}" y="${y.toFixed(1)}" width="${innerW.toFixed(1)}" height="${bh.toFixed(1)}" rx="6" fill="${esc(catColor)}"/>`);
-        textY += 5 * scale;
-      } else if ((b.id === "vehicle_no" || b.id === "bike_id" || b.id === "rider_name") && b.cfg.border) {
-        out.push(`<rect x="${PAD}" y="${y.toFixed(1)}" width="${innerW.toFixed(1)}" height="${bh.toFixed(1)}" rx="7" fill="none" stroke="${esc(isColor ? catColor : "#000000")}" stroke-width="2.6"/>`);
-        textY += 5 * scale;
+      if ((b.id === "vehicle_no" || b.id === "bike_id" || b.id === "rider_name") && b.cfg.border) {
+        out.push(`<rect x="${PAD}" y="${y.toFixed(1)}" width="${innerW.toFixed(1)}" height="${bh.toFixed(1)}" rx="7" fill="none" stroke="${esc(strokeClr)}" stroke-width="2.6"/>`);
+        textY += 7 * scale;
       } else if (b.id === "details" && b.cfg.border) {
-        out.push(`<line x1="${PAD}" y1="${y.toFixed(1)}" x2="${W - PAD}" y2="${y.toFixed(1)}" stroke="${esc(clr)}" stroke-width="1.8"/>`);
-        textY += 6 * scale;
+        out.push(`<line x1="${PAD}" y1="${y.toFixed(1)}" x2="${W - PAD}" y2="${y.toFixed(1)}" stroke="${esc(strokeClr)}" stroke-width="1.8"/>`);
+        textY += 7 * scale;
       }
 
-      const textFill = (b.isBanner && b.cfg.border) ? "#ffffff" : clr;
       for (let li = 0; li < b.lines.length; li++) {
         const baseY = textY + li * lh + fSz * 0.86;
-        out.push(`<text x="${cx}" y="${baseY.toFixed(1)}" text-anchor="middle" font-family="${ff}" font-size="${fSz.toFixed(1)}" font-weight="${fw}" font-style="${fs}" fill="${esc(textFill)}">${esc(b.lines[li])}</text>`);
+        out.push(`<text x="${cx}" y="${baseY.toFixed(1)}" text-anchor="middle" font-family="${ff}" font-size="${fSz.toFixed(1)}" font-weight="${fw}" font-style="${fs}" fill="${esc(clr)}">${esc(b.lines[li])}</text>`);
+      }
+
+      if (b.id === "header" && b.cfg.border) {
+        const lineY = y + bh - 2;
+        out.push(`<line x1="${PAD}" y1="${lineY.toFixed(1)}" x2="${W - PAD}" y2="${lineY.toFixed(1)}" stroke="${esc(strokeClr)}" stroke-width="2.2"/>`);
       }
     }
     y += bh + gap;
