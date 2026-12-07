@@ -482,26 +482,7 @@ function renderDynamicRegForm() {
           <span class="aadhaar-status-icon hidden" id="${esc(id)}_icon"></span>
         </div>`;
       } else if (f.field_type === "photo") {
-        controlHtml = `<div class="photo-field-card" id="${esc(id)}_card">
-          <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="hidden" ${reqAttr} />
-          <input id="${esc(id)}_file" type="file" accept="image/*" class="hidden" onchange="handlePhotoFileSelect(this, '${esc(id)}')" />
-          <div class="photo-thumb" id="${esc(id)}_thumb">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-          </div>
-          <div class="photo-actions">
-            <button type="button" class="btn-photo cam" onclick="openCameraModal('${esc(id)}', '${esc(f.label)}')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-              Camera
-            </button>
-            <button type="button" class="btn-photo browse" onclick="document.getElementById('${esc(id)}_file').click()">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              Browse
-            </button>
-            <button type="button" class="btn-photo clear hidden" id="${esc(id)}_clear" onclick="clearPhotoField('${esc(id)}')">
-              Clear
-            </button>
-          </div>
-        </div>`;
+        controlHtml = buildPhotoControlHtml(id, f, reqAttr);
       } else if (f.field_type === "vehicle_no") {
         controlHtml = `<div class="input-wrap no-icon">
           <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" class="mono uppercase" type="text"
@@ -1714,7 +1695,7 @@ function renderSelfRegFormFields() {
       const reqAttr = Number(f.is_required) === 1 ? "required" : "";
       const id = `sr_dyn_${f.field_key}`;
       const isOddLast = (visibleFields.length % 2 === 1) && (idx === visibleFields.length - 1);
-      const spanClass = (f.field_type === "textarea" || f.field_type === "photo" || isOddLast) ? "full-span" : "";
+      const spanClass = (f.field_type === "textarea" || isOddLast) ? "full-span" : "";
       let opts = [];
       try { opts = JSON.parse(f.options_json || "[]"); } catch { opts = []; }
 
@@ -1729,18 +1710,7 @@ function renderSelfRegFormFields() {
           <span class="aadhaar-status-icon hidden" id="${esc(id)}_icon"></span>
         </div>`;
       } else if (f.field_type === "photo") {
-        controlHtml = `<div class="photo-field-card" id="${esc(id)}_card">
-          <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="hidden" ${reqAttr} />
-          <input id="${esc(id)}_file" type="file" accept="image/*" class="hidden" onchange="handlePhotoFileSelect(this, '${esc(id)}')" />
-          <div class="photo-thumb" id="${esc(id)}_thumb">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-          </div>
-          <div class="photo-actions">
-            <button type="button" class="btn-photo cam" onclick="openCameraModal('${esc(id)}', '${esc(f.label)}')">Camera</button>
-            <button type="button" class="btn-photo browse" onclick="document.getElementById('${esc(id)}_file').click()">Browse</button>
-            <button type="button" class="btn-photo clear hidden" id="${esc(id)}_clear" onclick="clearPhotoField('${esc(id)}')">Clear</button>
-          </div>
-        </div>`;
+        controlHtml = buildPhotoControlHtml(id, f, reqAttr);
       } else if (f.field_type === "vehicle_no") {
         controlHtml = `<div class="input-wrap no-icon">
           <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" class="mono uppercase" type="text"
@@ -2092,6 +2062,56 @@ const camState = {
   flashOn: false
 };
 
+function getPhotoPlaceholderSvg(fieldKey = "", label = "") {
+  const hint = `${fieldKey} ${label}`;
+  if (/rider|user|staff|person/i.test(hint)) {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+  }
+  if (/vehicle|bike|car/i.test(hint)) {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M15 6h-4l-2 5H4.5"/><path d="M8 17.5h7l2.5-6.5H13l-1.5-5"/><path d="M15 6l2 2"/></svg>`;
+  }
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`;
+}
+
+function buildPhotoControlHtml(id, f, reqAttr = "") {
+  const placeholderSvg = getPhotoPlaceholderSvg(f.field_key, f.label);
+  const safeId = esc(id);
+  const safeLabel = esc(f.label);
+  const safeHint = esc(`${f.field_key || ""} ${f.label || ""}`);
+  return `<div class="photo-field-card" id="${safeId}_card">
+    <input id="${safeId}" data-field-key="${esc(f.field_key)}" type="hidden" ${reqAttr} />
+    <input id="${safeId}_file" type="file" accept="image/*" class="hidden" onchange="handlePhotoFileSelect(this, '${safeId}')" />
+    <div class="photo-thumb" id="${safeId}_thumb" data-hint="${safeHint}" title="Click to preview">${placeholderSvg}</div>
+    <div class="photo-actions">
+      <button type="button" class="btn-photo cam" onclick="openCameraModal('${safeId}', '${safeLabel}')" title="Take live photo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        <span>Live</span>
+      </button>
+      <button type="button" class="btn-photo browse" onclick="document.getElementById('${safeId}_file').click()" title="Browse from device">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Browse</span>
+      </button>
+      <button type="button" class="btn-photo clear hidden" id="${safeId}_clear" onclick="clearPhotoField('${safeId}')" title="Remove photo" aria-label="Remove photo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </div>`;
+}
+
+function openPhotoLightbox(src, title = "Photo Preview") {
+  if (!src) return;
+  const img = $("photo-lightbox-img");
+  const ttl = $("photo-lightbox-title");
+  if (img) img.src = src;
+  if (ttl) ttl.textContent = title || "Photo Preview";
+  $("photo-lightbox-modal")?.classList.remove("hidden");
+}
+
+function closePhotoLightbox() {
+  $("photo-lightbox-modal")?.classList.add("hidden");
+  if ($("photo-lightbox-img")) $("photo-lightbox-img").src = "";
+}
+
 function setPhotoFieldValue(inputId, dataUrl) {
   const input = $(inputId);
   const thumb = $(`${inputId}_thumb`);
@@ -2102,10 +2122,12 @@ function setPhotoFieldValue(inputId, dataUrl) {
   input.value = dataUrl || "";
   if (dataUrl) {
     thumb.innerHTML = `<img src="${dataUrl}" alt="Photo preview" />`;
+    thumb.onclick = () => openPhotoLightbox(dataUrl, thumb.dataset.hint || "Photo Preview");
     card.classList.add("has-photo");
     if (clearBtn) clearBtn.classList.remove("hidden");
   } else {
-    thumb.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`;
+    thumb.innerHTML = getPhotoPlaceholderSvg(thumb.dataset.hint || "", "");
+    thumb.onclick = null;
     card.classList.remove("has-photo");
     if (clearBtn) clearBtn.classList.add("hidden");
   }
@@ -2156,6 +2178,8 @@ function handlePhotoFileSelect(fileInput, targetInputId) {
 async function openCameraModal(targetInputId, label = "Capture Photo") {
   camState.targetInputId = targetInputId;
   camState.flashOn = false;
+  camState.torchSupported = false;
+  camState.facingMode = /rider|user|staff|person/i.test(`${targetInputId} ${label}`) ? "user" : "environment";
   $("cam-modal-title").textContent = label;
   updateFlashUI(false);
   $("camera-modal").classList.remove("hidden");
@@ -2176,6 +2200,9 @@ async function startCameraStream() {
     const video = $("cam-video");
     video.srcObject = camState.stream;
     await video.play();
+    const track = camState.stream.getVideoTracks()?.[0];
+    const caps = track?.getCapabilities ? track.getCapabilities() : {};
+    camState.torchSupported = !!caps.torch;
   } catch (err) {
     showToast("Could not access camera: " + err.message, "error");
   }
@@ -2186,38 +2213,48 @@ function stopCameraStream() {
     camState.stream.getTracks().forEach((t) => t.stop());
     camState.stream = null;
   }
+  camState.torchSupported = false;
+  $("cam-screen-light")?.classList.add("hidden");
 }
 
 function closeCameraModal() {
   stopCameraStream();
+  updateFlashUI(false);
   $("camera-modal").classList.add("hidden");
 }
 
-function updateFlashUI(on) {
+function updateFlashUI(on, pillText = "FLASH ON") {
   camState.flashOn = on;
   const btn = $("cam-flash-btn");
   const lbl = $("cam-flash-lbl");
   const pill = $("cam-flash-pill");
+  const screenLight = $("cam-screen-light");
   if (btn) btn.classList.toggle("flash-on", on);
-  if (lbl) lbl.textContent = on ? "Flash On" : "Flash Off";
-  if (pill) pill.classList.toggle("hidden", !on);
+  if (lbl) lbl.textContent = on ? (pillText === "SCREEN LIGHT" ? "Light On" : "Flash On") : "Flash Off";
+  if (pill) {
+    pill.textContent = pillText;
+    pill.classList.toggle("hidden", !on);
+  }
+  if (screenLight && !on) screenLight.classList.add("hidden");
 }
 
 async function toggleCameraFlash() {
   const track = camState.stream?.getVideoTracks()?.[0];
   if (!track) return;
   const next = !camState.flashOn;
-  try {
-    const caps = track.getCapabilities ? track.getCapabilities() : {};
-    if (!caps.torch) {
-      showToast("Flashlight (torch) is not supported on this camera.", "error");
+  if (camState.torchSupported) {
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next }] });
+      updateFlashUI(next, "FLASH ON");
       return;
+    } catch {
+      // Fall through to screen fill-light fallback if device rejects torch constraint
     }
-    await track.applyConstraints({ advanced: [{ torch: next }] });
-    updateFlashUI(next);
-  } catch {
-    showToast("Unable to toggle flashlight on this device.", "error");
   }
+  const screenLight = $("cam-screen-light");
+  if (screenLight) screenLight.classList.toggle("hidden", !next);
+  updateFlashUI(next, "SCREEN LIGHT");
+  if (next) showToast("Device LED flash unavailable — Screen Fill-Light ON", "success");
 }
 
 async function switchCameraFacing() {
@@ -2304,11 +2341,26 @@ function renderApprovalsList() {
         ? `${r.approver_name}${r.approver_designation ? ` (${r.approver_designation})` : ""}`
         : "Depot Command (Super Admin)";
 
+      const avatarHtml = extra.rider_photo
+        ? `<img src="${esc(extra.rider_photo)}" alt="${esc(r.full_name)}" class="u-avatar-img" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(r.full_name)} - Rider Photo')" />`
+        : esc(r.full_name.charAt(0).toUpperCase());
+
+      const photoStrip = (extra.rider_photo || extra.vehicle_photo)
+        ? `<div class="ap-photo-strip">
+            ${extra.rider_photo ? `<button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(r.full_name)} - Rider Photo')">
+              <img src="${esc(extra.rider_photo)}" alt="Rider" /><span>Rider Photo</span>
+            </button>` : ""}
+            ${extra.vehicle_photo ? `<button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(extra.vehicle_photo)}', '${esc(r.vehicle_no)} - Vehicle Photo')">
+              <img src="${esc(extra.vehicle_photo)}" alt="Vehicle" /><span>Vehicle Photo</span>
+            </button>` : ""}
+          </div>`
+        : "";
+
       return `<article class="u-card">
         <div>
           <div class="u-card-head">
             <div class="u-card-identity">
-              <div class="u-card-avatar">${esc(r.full_name.charAt(0).toUpperCase())}</div>
+              <div class="u-card-avatar">${avatarHtml}</div>
               <div class="u-card-title">
                 <h4>${esc(r.full_name)}</h4>
                 <span class="mono">${esc(r.request_code)} &bull; ${esc(r.vehicle_no)}</span>
@@ -2335,6 +2387,7 @@ function renderApprovalsList() {
               <span>To: ${esc(forwardLabel)}</span>
             </div>
           </div>
+          ${photoStrip}
           ${r.remarks ? `<div class="muted-sm" style="padding:0 1.2rem 0.75rem;">Remarks: ${esc(r.remarks)}</div>` : ""}
         </div>
 
@@ -2897,6 +2950,8 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   closeFieldModal,
   handleSaveField,
   openCameraModal,
+  openPhotoLightbox,
+  closePhotoLightbox,
   closeCameraModal,
   toggleCameraFlash,
   switchCameraFacing,

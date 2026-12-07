@@ -1067,6 +1067,7 @@
       <div class="camera-stage">
         <video id="cam-video" autoplay playsinline muted></video>
         <canvas id="cam-canvas" class="hidden"></canvas>
+        <div id="cam-screen-light" class="cam-screen-light hidden"></div>
         <div class="cam-frame-guide"></div>
         <div id="cam-flash-pill" class="cam-flash-pill hidden">FLASH ON</div>
       </div>
@@ -1085,6 +1086,22 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
           <span>Flip Cam</span>
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PHOTO PREVIEW LIGHTBOX ==================== -->
+  <div id="photo-lightbox-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closePhotoLightbox()">
+    <div class="modal-card photo-lightbox-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="photo-lightbox-title">Photo Preview</h3>
+          <span class="muted-sm">Attached verification image</span>
+        </div>
+        <button type="button" class="btn-close" onclick="closePhotoLightbox()">&times;</button>
+      </div>
+      <div class="photo-lightbox-body">
+        <img id="photo-lightbox-img" src="" alt="Photo Preview" />
       </div>
     </div>
   </div>

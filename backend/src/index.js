@@ -717,10 +717,10 @@ export default {
             const dupVeh = await env.DB.prepare("SELECT id FROM vehicles WHERE vehicle_no = ?").bind(vehNo).first();
             if (!dupVeh) {
               await env.DB.prepare(
-                `INSERT INTO vehicles (user_id, vehicle_no, vehicle_type, category, pass_status, is_primary)
-                 VALUES (?, ?, ?, ?, 'ACTIVE', 1)`
+                `INSERT INTO vehicles (user_id, vehicle_no, vehicle_type, category, vehicle_photo, pass_status, is_primary)
+                 VALUES (?, ?, ?, ?, ?, 'ACTIVE', 1)`
               )
-                .bind(userId, vehNo, reqRow.vehicle_type || "2W", extra.category || "")
+                .bind(userId, vehNo, reqRow.vehicle_type || "2W", extra.category || "", String(extra.vehicle_photo || "").trim())
                 .run();
             }
           }
