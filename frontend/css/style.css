@@ -2958,3 +2958,51 @@ html, body {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ==================== PREVENT LONG TEXT / DROPDOWNS FROM STRETCHING GRID ==================== */
+.grid-2,
+.dyn-grid,
+.sr-dyn-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+}
+
+.field,
+.dyn-control-host,
+.input-wrap,
+.cselect {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.panel-form {
+  overflow-x: hidden;
+}
+
+.cselect-trigger {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.cselect-val {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cselect-opt {
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.35;
+}
+
+@media (max-width: 860px) {
+  .grid-2,
+  .dyn-grid,
+  .sr-dyn-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
