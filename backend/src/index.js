@@ -293,7 +293,7 @@ export default {
         }
 
         const user = await env.DB.prepare(
-          "SELECT id, username, password_hash, full_name, role, designation, department, permissions_json, is_active FROM users WHERE lower(username) = ?"
+          "SELECT id, username, password_hash, full_name, role, designation, department, permissions_json, is_active, must_change_password FROM users WHERE lower(username) = ?"
         )
           .bind(username)
           .first();
@@ -334,6 +334,7 @@ export default {
             role: user.role,
             designation: user.designation,
             department: user.department,
+            must_change_password: Boolean(user.must_change_password),
             permissions
           }
         });
@@ -354,9 +355,27 @@ export default {
             role: user.role,
             designation: user.designation,
             department: user.department,
+            must_change_password: Boolean(user.must_change_password),
             permissions
           }
         });
+      }
+
+      if (path === "/api/auth/change-password" && request.method === "POST") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const body = await request.json().catch(() => ({}));
+        const newPass = String(body.new_password || "").trim();
+        if (newPass.length < 4) {
+          return jsonResponse({ ok: false, error: "New password must be at least 4 characters." }, 400);
+        }
+        const newHash = await hashPassword(newPass);
+        await env.DB.prepare(
+          "UPDATE users SET password_hash = ?, admin_plain_pass = ?, must_change_password = 0, updated_at = datetime('now') WHERE id = ?"
+        )
+          .bind(newHash, newPass, auth.user.id)
+          .run();
+        return jsonResponse({ ok: true });
       }
 
       if (path === "/api/auth/self-register" && request.method === "POST") {
@@ -380,7 +399,9 @@ export default {
           const firmMatch = await env.DB.prepare("SELECT id FROM firms WHERE lower(firm_name) = ?").bind(department.toLowerCase()).first();
           if (firmMatch) firmId = firmMatch.id;
         }
-        const password = String(data.password || "").trim() || "1234";
+        const rawPass = String(data.password || "").trim();
+        const isDefaultPass = !rawPass;
+        const password = rawPass || (mobile.length >= 4 ? mobile.slice(-4) : "1234");
 
         if (!fullName || !vehicleNo) {
           return jsonResponse(
@@ -832,7 +853,9 @@ export default {
         const data = body.data && typeof body.data === "object" ? body.data : body;
 
         const vehicleNo = String(data.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
-        const password = String(data.password || "").trim() || "1234";
+        const rawPass = String(data.password || "").trim();
+        const isDefaultPass = !rawPass;
+        const password = rawPass || (mobile.length >= 4 ? mobile.slice(-4) : "1234");
 
         let username = String(data.username || "").trim().toLowerCase().replace(/\s+/g, "");
         let fullName = String(data.full_name || "").trim();
@@ -874,10 +897,10 @@ export default {
         const permsJson = roleRow?.default_permissions_json || "{}";
 
         const info = await env.DB.prepare(
-          `INSERT INTO users (username, password_hash, admin_plain_pass, full_name, role, designation, department, mobile, permissions_json, extra_data_json, is_active, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+          `INSERT INTO users (username, password_hash, admin_plain_pass, full_name, role, designation, department, mobile, permissions_json, extra_data_json, must_change_password, is_active, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
         )
-          .bind(username, passwordHash, password, fullName, role, designation, department, mobile, permsJson, JSON.stringify(extraData), auth.user.id)
+          .bind(username, passwordHash, password, fullName, role, designation, department, mobile, permsJson, JSON.stringify(extraData), isDefaultPass ? 1 : 0, auth.user.id)
           .run();
 
         const newUserId = info.meta?.last_row_id;

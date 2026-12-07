@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS users (
   mobile TEXT DEFAULT '',
   permissions_json TEXT NOT NULL DEFAULT '{}',
   extra_data_json TEXT NOT NULL DEFAULT '{}',
+  must_change_password INTEGER NOT NULL DEFAULT 0,
   is_active INTEGER NOT NULL DEFAULT 1,
   created_by INTEGER,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),

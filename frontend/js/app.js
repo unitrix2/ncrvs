@@ -140,6 +140,43 @@ function showDashboard(user) {
 
   if (isSuper) loadAdminWorkspace();
   if (canApprove) loadApprovals();
+
+  if (user.must_change_password) {
+    $("fp-new-pass").value = "";
+    $("fp-confirm-pass").value = "";
+    $("fp-error").classList.add("hidden");
+    $("force-pass-modal").classList.remove("hidden");
+  }
+}
+
+async function handleForceChangePassword(e) {
+  e.preventDefault();
+  const errEl = $("fp-error");
+  errEl.classList.add("hidden");
+  const p1 = $("fp-new-pass").value.trim();
+  const p2 = $("fp-confirm-pass").value.trim();
+  if (p1.length < 4) {
+    errEl.textContent = "Password must be at least 4 characters.";
+    errEl.classList.remove("hidden");
+    return;
+  }
+  if (p1 !== p2) {
+    errEl.textContent = "Passwords do not match.";
+    errEl.classList.remove("hidden");
+    return;
+  }
+  try {
+    await apiFetch("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ new_password: p1 })
+    });
+    state.user.must_change_password = false;
+    $("force-pass-modal").classList.add("hidden");
+    showToast("Password updated! Welcome to NCRVS.", "success");
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.classList.remove("hidden");
+  }
 }
 
 function showAuth() {
@@ -928,10 +965,9 @@ function openEditUserModal(userId) {
   $("edit-user-pass").value = u.admin_plain_pass || "";
   const efSel = $("edit-user-firm");
   if (efSel) {
-    const showFirm = isContractorUser(u);
     const firmWrap = efSel.closest(".field");
-    if (firmWrap) firmWrap.classList.toggle("hidden", !showFirm);
-    efSel.innerHTML = `<option value="">None (Railway Staff / Depot Level)</option>` +
+    if (firmWrap) firmWrap.classList.remove("hidden");
+    efSel.innerHTML = `<option value="">None (No Firm Linked)</option>` +
       state.firms.map((fm) => `<option value="${fm.id}">${esc(fm.firm_name)}</option>`).join("");
     efSel.value = u.firm_id ? String(u.firm_id) : "";
     syncCustomSelect(efSel);
@@ -993,10 +1029,9 @@ function openPromoteModal(userId) {
   $("promote-department").value = user.department || "";
   const pfSel = $("promote-firm-select");
   if (pfSel) {
-    const showFirm = isContractorUser(user);
     const firmWrap = pfSel.closest(".field");
-    if (firmWrap) firmWrap.classList.toggle("hidden", !showFirm);
-    pfSel.innerHTML = `<option value="">None (Railway Staff / Depot Level)</option>` +
+    if (firmWrap) firmWrap.classList.remove("hidden");
+    pfSel.innerHTML = `<option value="">None (No Firm Linked)</option>` +
       state.firms.map((fm) => `<option value="${fm.id}">${esc(fm.firm_name)}</option>`).join("");
     pfSel.value = user.firm_id ? String(user.firm_id) : "";
     syncCustomSelect(pfSel);
@@ -2478,7 +2513,8 @@ async function handleSaveUserPerms(e) {
   deleteFirm,
   setApprovalsFilter,
   loadApprovals,
-  reviewApproval
+  reviewApproval,
+  handleForceChangePassword
 });
 
 document.addEventListener("DOMContentLoaded", init);

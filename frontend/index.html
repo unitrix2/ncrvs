@@ -974,10 +974,10 @@
           </div>
         </div>
         <div class="field">
-          <label for="promote-firm-select">Link to Contractor Firm (For Firm Senior)</label>
+          <label for="promote-firm-select">Assigned Contractor Firm (Optional &mdash; for Verification Authority)</label>
           <div class="input-wrap no-icon">
             <select id="promote-firm-select">
-              <option value="">None (Railway Staff / Depot Level)</option>
+              <option value="">None (No Firm Linked)</option>
             </select>
           </div>
         </div>
@@ -1082,10 +1082,10 @@
           </div>
         </div>
         <div class="field">
-          <label for="edit-user-firm">Contractor Firm (If Contractor / Firm Senior)</label>
+          <label for="edit-user-firm">Assigned Contractor Firm (Optional &mdash; for Verification Authority)</label>
           <div class="input-wrap no-icon">
             <select id="edit-user-firm">
-              <option value="">None (Railway Staff / Depot Level)</option>
+              <option value="">None (No Firm Linked)</option>
             </select>
           </div>
         </div>
@@ -1167,6 +1167,36 @@
         <div class="modal-actions">
           <button type="button" class="btn-ghost-sm" onclick="closeFirmModal()">Cancel</button>
           <button type="submit" class="btn-primary sm-btn">Save Firm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: FORCE PASSWORD CHANGE ON FIRST LOGIN ==================== -->
+  <div id="force-pass-modal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-head">
+        <div>
+          <h3>Set Your New Password</h3>
+          <span class="muted-sm">You signed in with a default password. Please set a personal password to continue.</span>
+        </div>
+      </div>
+      <form onsubmit="handleForceChangePassword(event)">
+        <div class="field">
+          <label for="fp-new-pass">New Password (min 4 characters) *</label>
+          <div class="input-wrap no-icon">
+            <input id="fp-new-pass" type="password" minlength="4" placeholder="Enter new password" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="fp-confirm-pass">Confirm New Password *</label>
+          <div class="input-wrap no-icon">
+            <input id="fp-confirm-pass" type="password" minlength="4" placeholder="Re-enter new password" required />
+          </div>
+        </div>
+        <div id="fp-error" class="alert-error hidden"></div>
+        <div class="modal-actions">
+          <button type="submit" class="btn-primary sm-btn">Update Password &amp; Continue</button>
         </div>
       </form>
     </div>
