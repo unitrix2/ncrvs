@@ -3730,11 +3730,13 @@ async function toggleGateQrScanner() {
           return { width: s, height: s };
         }
       },
-      (decodedText) => {
+      async (decodedText) => {
         const now = Date.now();
-        if (decodedText === gateLastScan.text && now - gateLastScan.at < 3000) return;
+        if (decodedText === gateLastScan.text && now - gateLastScan.at < 2500) return;
         gateLastScan = { text: decodedText, at: now };
-        lookupGateVehicle(decodedText);
+        if (navigator.vibrate) navigator.vibrate(60);
+        await stopGateQrScanner();
+        await lookupGateVehicle(decodedText, true);
       },
       () => {}
     );
@@ -3798,32 +3800,75 @@ function handleManualGateLookup(e) {
   lookupGateVehicle(q);
 }
 
-async function lookupGateVehicle(query) {
+async function lookupGateVehicle(query, scrollToCard = false) {
   const host = $("gate-verify-host");
   if (!host) return;
+  let cleanQuery = String(query || "").trim();
+  if (/^https?:\/\//i.test(cleanQuery) && cleanQuery.includes("pass=")) {
+    try {
+      const u = new URL(cleanQuery);
+      cleanQuery = u.searchParams.get("pass") || cleanQuery;
+    } catch {}
+  }
   try {
-    const res = await apiFetch(`/api/gate/lookup?q=${encodeURIComponent(query)}`);
+    const res = await apiFetch(`/api/gate/lookup?q=${encodeURIComponent(cleanQuery)}`);
     activeGateLookup = res;
     const v = res.vehicle;
     const o = res.owner;
     const isInside = !!res.inside;
     const nextAction = isInside ? "EXIT" : "ENTRY";
+    const passActive = (v.pass_status || "ACTIVE") === "ACTIVE";
+
+    const riderMedia = o?.rider_photo
+      ? `<img src="${esc(o.rider_photo)}" alt="Rider" onclick="openPhotoLightbox('${esc(o.rider_photo)}', '${esc(o.full_name || "Rider")} - Rider Photo')" />`
+      : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+
+    const vehMedia = v.vehicle_photo
+      ? `<img src="${esc(v.vehicle_photo)}" alt="Vehicle" onclick="openPhotoLightbox('${esc(v.vehicle_photo)}', '${esc(v.vehicle_no)} - Vehicle Photo')" />`
+      : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M15 6h-4l-2 5H4.5"/><path d="M8 17.5h7l2.5-6.5H13l-1.5-5"/><path d="M15 6l2 2"/></svg>`;
 
     host.innerHTML = `
       <div class="gate-verify-card">
-        <div class="flex-between" style="margin-bottom:0.85rem;">
-          <div class="u-card-identity">
-            <div class="u-card-avatar">${o?.rider_photo ? `<img src="${esc(o.rider_photo)}" alt="Rider" class="u-avatar-img" onclick="openPhotoLightbox('${esc(o.rider_photo)}', '${esc(o.full_name)}')" />` : esc((o?.full_name || "R").charAt(0))}</div>
-            <div>
-              <h4 style="margin:0;">${esc(o?.full_name || "Unknown Rider")}</h4>
-              <div class="muted-sm mono">${esc(v.vehicle_no)} (${esc(v.vehicle_type || "2W")}) &bull; ${esc(o?.mobile || "—")}</div>
-              <div class="muted-sm">${esc(o?.firm_name || o?.department || o?.designation || "Kanpur Depot")}</div>
-            </div>
+        <div class="flex-between" style="flex-wrap:wrap;gap:0.6rem;margin-bottom:0.9rem;">
+          <div>
+            <div class="gv-veh-title mono">${esc(v.vehicle_no)}</div>
+            <div class="muted-sm">${esc(v.vehicle_type || "2W")}${v.vehicle_model ? ` &bull; ${esc(v.vehicle_model)}` : ""}${v.category ? ` &bull; ${esc(v.category)}` : ""}</div>
           </div>
-          <span class="u-role-tag ${isInside ? "admin" : "rider"}">${isInside ? "INSIDE DEPOT" : "OUTSIDE"}</span>
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+            <span class="u-role-tag ${passActive ? "rider" : "admin"}">${esc(v.pass_status || "ACTIVE")} PASS</span>
+            <span class="u-role-tag ${isInside ? "admin" : "rider"}">${isInside ? "INSIDE DEPOT" : "OUTSIDE"}</span>
+          </div>
         </div>
 
-        ${v.vehicle_photo ? `<div style="margin-bottom:0.85rem;"><button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(v.vehicle_photo)}', '${esc(v.vehicle_no)} - Vehicle')"><img src="${esc(v.vehicle_photo)}" alt="Vehicle" /><span>View Vehicle Photo</span></button></div>` : ""}
+        <div class="gv-photos-row">
+          <div class="gv-photo-card ${o?.rider_photo ? "clickable" : ""}">
+            <div class="gv-photo-box">${riderMedia}</div>
+            <span>Rider Photo</span>
+          </div>
+          <div class="gv-photo-card ${v.vehicle_photo ? "clickable" : ""}">
+            <div class="gv-photo-box">${vehMedia}</div>
+            <span>Vehicle Photo</span>
+          </div>
+          <div class="gv-rider-info">
+            <h4>${esc(o?.full_name || "Unknown Rider")}</h4>
+            <div class="gv-info-line">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+              <span class="mono">${esc(o?.mobile || "No Mobile")}</span>
+            </div>
+            <div class="gv-info-line">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+              <span>${esc(o?.firm_name || o?.department || "Kanpur Depot")}${o?.designation ? ` &bull; ${esc(o.designation)}` : ""}</span>
+            </div>
+            <div class="gv-info-line">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span>${esc(o?.role || "RIDER")}${v.dl_no ? ` &bull; DL: ${esc(v.dl_no)}` : ""}</span>
+            </div>
+            ${isInside && res.open_entry?.entry_time ? `<div class="gv-info-line" style="color:var(--amber);">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span class="mono">In: ${esc(formatIST(res.open_entry.entry_time))} (${esc(res.open_entry.gate_name || "Main Gate")})</span>
+            </div>` : ""}
+          </div>
+        </div>
 
         <div class="grid-2" style="gap:0.65rem;margin-bottom:0.8rem;">
           <div class="field" style="margin:0;">
@@ -3854,15 +3899,27 @@ async function lookupGateVehicle(query) {
           </div>
         </div>
 
-        <button type="button" class="btn-primary ${isInside ? "" : "emerald"}" onclick="submitGateScan('${esc(v.vehicle_no)}', '${nextAction}')">
-          Record ${nextAction} (${isInside ? "Mark Exit" : "Allow Entry"})
-        </button>
+        <div class="gv-actions-bar">
+          <button type="button" class="gv-btn-main ${isInside ? "exit" : "entry"}" onclick="submitGateScan('${esc(v.vehicle_no)}', '${nextAction}')">
+            ${isInside
+              ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>Mark EXIT (OUT)</span>`
+              : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg><span>Allow ENTRY (IN)</span>`}
+          </button>
+          <button type="button" class="btn-secondary amber" onclick="toggleGateQrScanner()" title="Scan Next QR">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            <span>Scan Next</span>
+          </button>
+        </div>
       </div>
     `;
     enhanceAllSelects(host);
+    if (scrollToCard) {
+      host.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   } catch (err) {
     showToast(err.message, "error");
     host.innerHTML = `<div class="alert-error" style="margin:0;">${esc(err.message)}</div>`;
+    if (scrollToCard) host.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 }
 

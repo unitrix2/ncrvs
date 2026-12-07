@@ -4341,6 +4341,118 @@ html, body {
 .pub-pass-row span { color: var(--text-muted); }
 .pub-pass-row strong { color: var(--text); text-align: right; }
 
+/* ==================== GATE VERIFICATION CARD (RIDER + VEHICLE PHOTOS & ACTIONS) ==================== */
+.gv-veh-title {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: 0.03em;
+}
+
+.gv-photos-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.85rem;
+  padding: 0.8rem;
+  border-radius: 14px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  margin-bottom: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.gv-photo-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
+.gv-photo-card.clickable { cursor: pointer; }
+
+.gv-photo-box {
+  width: 78px;
+  height: 78px;
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.08);
+  border: 1.5px solid var(--border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--text-muted);
+}
+
+.gv-photo-box img { width: 100%; height: 100%; object-fit: cover; }
+.gv-photo-box svg { width: 30px; height: 30px; opacity: 0.65; }
+.gv-photo-card span { font-size: 0.68rem; font-weight: 700; color: var(--text-muted); }
+
+.gv-rider-info {
+  flex: 1;
+  min-width: 170px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.32rem;
+}
+
+.gv-rider-info h4 {
+  margin: 0 0 0.15rem 0;
+  font-size: 1.02rem;
+  color: var(--text);
+}
+
+.gv-info-line {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  color: var(--text-soft);
+}
+
+.gv-info-line svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.gv-actions-bar {
+  display: flex;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.gv-btn-main {
+  flex: 1;
+  min-width: 180px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.78rem 1.1rem;
+  border-radius: 12px;
+  border: none;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #ffffff;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.gv-btn-main svg { width: 18px; height: 18px; }
+.gv-btn-main.entry {
+  background: linear-gradient(135deg, #059669, #10b981);
+  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.3);
+}
+.gv-btn-main.exit {
+  background: linear-gradient(135deg, #d97706, #f59e0b);
+  box-shadow: 0 8px 22px rgba(245, 158, 11, 0.3);
+}
+.gv-btn-main:hover { transform: translateY(-1px); }
+
 /* ==================== MOBILE CONTAINMENT & IN-APP RESPONSIVE POLISH ==================== */
 .btn-secondary.rose {
   background: rgba(225, 29, 72, 0.16);
