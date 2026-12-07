@@ -3848,7 +3848,9 @@ html, body {
 .gate-qr-stage {
   position: relative;
   width: 100%;
-  min-height: 240px;
+  max-width: 100%;
+  height: 260px;
+  max-height: 280px;
   border-radius: 14px;
   overflow: hidden;
   background: #020617;
@@ -3859,7 +3861,24 @@ html, body {
   justify-content: center;
 }
 
-.gate-qr-reader { width: 100%; }
+.gate-qr-reader {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  border: none !important;
+  overflow: hidden !important;
+}
+
+#gate-qr-reader > div,
+#gate-qr-reader video,
+#gate-qr-reader canvas {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  max-height: 280px !important;
+  object-fit: cover !important;
+  border-radius: 12px;
+}
 
 .gate-qr-placeholder {
   position: absolute;
@@ -4205,6 +4224,57 @@ html, body {
 [data-theme="light"] .stk-acc-ico.amber { color: #b45309; }
 [data-theme="light"] .stk-acc-ico.emerald { color: #047857; }
 [data-theme="light"] .stk-acc-badge { background: rgba(15, 23, 42, 0.07); color: #334155; }
+
+/* ==================== MOBILE CONTAINMENT & IN-APP RESPONSIVE POLISH ==================== */
+.btn-secondary.rose {
+  background: rgba(225, 29, 72, 0.16);
+  border-color: rgba(225, 29, 72, 0.4);
+  color: #fb7185;
+}
+
+.btn-secondary.rose:hover {
+  background: rgba(225, 29, 72, 0.28);
+}
+
+[data-theme="light"] .btn-secondary.rose {
+  color: #be123c;
+}
+
+@media (max-width: 768px) {
+  .app-main,
+  .dash-tab-pane,
+  .glass-panel,
+  .gate-scanner-panel,
+  .gate-verify-panel {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .gate-qr-stage {
+    height: 220px;
+    max-height: 230px;
+  }
+
+  .stk-vehicle-pills-wrap .stk-veh-item {
+    min-width: 0;
+    width: 100%;
+  }
+
+  #sticker-preview-host .sticker-card-wrap {
+    max-width: 100%;
+  }
+
+  #sticker-preview-host .sticker-label {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  #sticker-preview-host .sticker-label svg {
+    width: 100% !important;
+    height: auto !important;
+  }
+}
 
 .stk-sub-title {
   font-size: 0.75rem;

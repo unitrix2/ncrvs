@@ -1196,8 +1196,52 @@ async function handleSaveFirm(e) {
   }
 }
 
+let inAppDialogResolver = null;
+function openInAppDialog({ title = "Confirm Action", message = "", confirmLabel = "Confirm", danger = false, withInput = false, placeholder = "Optional remarks..." }) {
+  return new Promise((resolve) => {
+    inAppDialogResolver = resolve;
+    if ($("inapp-dlg-title")) $("inapp-dlg-title").textContent = title;
+    if ($("inapp-dlg-msg")) $("inapp-dlg-msg").textContent = message;
+    const inpWrap = $("inapp-dlg-input-wrap");
+    const inp = $("inapp-dlg-input");
+    if (inpWrap) inpWrap.classList.toggle("hidden", !withInput);
+    if (inp) {
+      inp.value = "";
+      inp.placeholder = placeholder;
+    }
+    const okBtn = $("inapp-dlg-ok-btn");
+    if (okBtn) {
+      okBtn.textContent = confirmLabel;
+      okBtn.className = danger ? "btn-secondary rose" : "btn-primary sm-btn";
+    }
+    $("inapp-dialog-modal")?.classList.remove("hidden");
+    if (withInput && inp) setTimeout(() => inp.focus(), 50);
+  });
+}
+
+function submitInAppDialog() {
+  const withInput = !$("inapp-dlg-input-wrap")?.classList.contains("hidden");
+  const val = withInput ? ($("inapp-dlg-input")?.value || "") : true;
+  resolveInAppDialog(val);
+}
+
+function resolveInAppDialog(val) {
+  $("inapp-dialog-modal")?.classList.add("hidden");
+  if (inAppDialogResolver) {
+    const fn = inAppDialogResolver;
+    inAppDialogResolver = null;
+    fn(val);
+  }
+}
+
 async function deleteFirm(firmId, firmName) {
-  if (!confirm(`Delete firm "${firmName}"?`)) return;
+  const ok = await openInAppDialog({
+    title: "Delete Contractor Firm",
+    message: `Delete firm "${firmName}"?`,
+    confirmLabel: "Delete Firm",
+    danger: true
+  });
+  if (!ok) return;
   try {
     await apiFetch(`/api/admin/firms/${firmId}`, { method: "DELETE" });
     showToast(`Deleted "${firmName}".`, "success");
@@ -1247,7 +1291,13 @@ async function handleAddExtraVehicle(e) {
 }
 
 async function deleteExtraVehicle(vehId, vehNo) {
-  if (!confirm(`Remove vehicle "${vehNo}"?`)) return;
+  const ok = await openInAppDialog({
+    title: "Remove Vehicle",
+    message: `Remove vehicle "${vehNo}"?`,
+    confirmLabel: "Remove",
+    danger: true
+  });
+  if (!ok) return;
   try {
     await apiFetch(`/api/admin/vehicles/${vehId}`, { method: "DELETE" });
     showToast(`Removed vehicle ${vehNo}.`, "success");
@@ -1271,7 +1321,13 @@ async function toggleUserActive(id, nextState) {
 }
 
 async function deleteUser(id, name) {
-  if (!confirm(`Delete user "${name}"?`)) return;
+  const ok = await openInAppDialog({
+    title: "Delete User",
+    message: `Delete user "${name}" and all associated records?`,
+    confirmLabel: "Delete User",
+    danger: true
+  });
+  if (!ok) return;
   try {
     await apiFetch(`/api/admin/users/${id}`, { method: "DELETE" });
     showToast("User deleted.", "success");
@@ -1385,7 +1441,13 @@ async function quickToggleField(fieldId, key, val) {
 }
 
 async function deleteField(fieldId, label) {
-  if (!confirm(`Delete field "${label}"?`)) return;
+  const ok = await openInAppDialog({
+    title: "Delete Form Field",
+    message: `Delete field "${label}"?`,
+    confirmLabel: "Delete Field",
+    danger: true
+  });
+  if (!ok) return;
   try {
     await apiFetch(`/api/admin/fields/${fieldId}`, { method: "DELETE" });
     showToast(`Deleted field "${label}".`, "success");
@@ -1441,7 +1503,13 @@ async function handleSaveRole(e) {
 }
 
 async function deleteRole(roleKey, roleName) {
-  if (!confirm(`Delete User Type "${roleName}" and all its fields?`)) return;
+  const ok = await openInAppDialog({
+    title: "Delete User Type",
+    message: `Delete User Type "${roleName}" and all its fields?`,
+    confirmLabel: "Delete Type",
+    danger: true
+  });
+  if (!ok) return;
   try {
     await apiFetch(`/api/admin/roles/${encodeURIComponent(roleKey)}`, { method: "DELETE" });
     showToast(`Deleted "${roleName}".`, "success");
@@ -2433,10 +2501,19 @@ function renderApprovalsList() {
 }
 
 async function reviewApproval(reqId, action) {
-  const remarks = action === "REJECT"
-    ? (prompt("Reason for rejection (optional):") ?? null)
-    : "";
-  if (action === "REJECT" && remarks === null) return;
+  let remarks = "";
+  if (action === "REJECT") {
+    const res = await openInAppDialog({
+      title: "Reject Registration Request",
+      message: "Enter an optional reason for rejection:",
+      confirmLabel: "Reject Request",
+      danger: true,
+      withInput: true,
+      placeholder: "e.g. Unclear vehicle photo or invalid details"
+    });
+    if (res === null) return;
+    remarks = res;
+  }
   try {
     await apiFetch(`/api/approvals/${reqId}/review`, {
       method: "POST",
@@ -3532,7 +3609,13 @@ async function toggleGateQrScanner() {
     gateHtml5Qr = new window.Html5Qrcode("gate-qr-reader");
     await gateHtml5Qr.start(
       { facingMode: "environment" },
-      { fps: 10, qrbox: { width: 220, height: 220 } },
+      {
+        fps: 10,
+        qrbox: (vw, vh) => {
+          const s = Math.max(140, Math.min(220, Math.floor(Math.min(vw, vh) * 0.68)));
+          return { width: s, height: s };
+        }
+      },
       (decodedText) => {
         const now = Date.now();
         if (decodedText === gateLastScan.text && now - gateLastScan.at < 3000) return;
@@ -4939,6 +5022,8 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   printGatePoster,
   updateExportPreview,
   handleSaveExportSettings,
+  resolveInAppDialog,
+  submitInAppDialog,
   toggleTheme
 });
 
