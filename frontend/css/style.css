@@ -4049,6 +4049,27 @@ html, body {
 }
 
 /* Always crisp white high-contrast for physical sticker printing */
+.stk-workspace-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(360px, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.stk-sticky-preview {
+  position: sticky;
+  top: 76px;
+}
+
+@media (max-width: 1180px) {
+  .stk-workspace-split {
+    grid-template-columns: 1fr;
+  }
+  .stk-sticky-preview {
+    position: static;
+  }
+}
+
 .stk-dim-row {
   display: grid;
   grid-template-columns: 1.15fr 0.7fr 0.7fr 0.7fr 1.5fr 1.4fr;

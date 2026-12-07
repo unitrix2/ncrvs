@@ -853,9 +853,11 @@
           <div id="stk-cat-editor" class="stk-cat-editor hidden"></div>
         </div>
 
-        <!-- PANE 1: THERMAL & DUAL-PAIR STICKER DESIGNER (FULL-WIDTH STRUCTURED FLOW) -->
+        <!-- PANE 1: THERMAL & DUAL-PAIR STICKER DESIGNER (CONTROLS LEFT + STICKY LIVE PREVIEW RIGHT) -->
         <div id="stk-pane-thermal" class="stk-pane">
-          <div class="glass-panel" style="padding:1.1rem 1.2rem;margin-bottom:1rem;">
+          <div class="stk-workspace-split">
+            <div class="stk-left-col">
+              <div class="glass-panel" style="padding:1.1rem 1.2rem;margin-bottom:1rem;">
             <!-- Row 1: Dimensions, Preset, Slip Mode & QR Data Mode -->
             <div class="stk-dim-row" style="margin-bottom:0.85rem;">
               <div class="field" style="margin:0;">
@@ -1100,17 +1102,19 @@
             </div>
             <div id="stk-vehicle-list" class="stk-vehicle-pills-wrap"></div>
           </div>
+            </div><!-- /.stk-left-col -->
 
-          <!-- FULL-WIDTH Live WYSIWYG Preview -->
-          <div class="glass-panel" style="padding:1.1rem 1.2rem;">
+          <!-- STICKY Live WYSIWYG Preview (Always visible beside controls) -->
+          <div class="glass-panel stk-sticky-preview" style="padding:1.1rem 1.2rem;">
             <div class="flex-between" style="margin-bottom:0.75rem;">
               <div>
                 <h3 style="margin:0;">Live WYSIWYG Sticker Preview</h3>
-                <span class="muted-sm" id="stk-preview-meta">Select vehicles above to preview stickers</span>
+                <span class="muted-sm" id="stk-preview-meta">Select vehicles to preview stickers</span>
               </div>
             </div>
             <div id="sticker-preview-host" class="stk-preview-stage"></div>
           </div>
+          </div><!-- /.stk-workspace-split -->
         </div>
 
         <!-- PANE 2: A4 / A3 BIG SHEET GRID -->
