@@ -22,6 +22,45 @@ function esc(str) {
     .replace(/"/g, "&quot;");
 }
 
+function parseAsDate(raw) {
+  if (!raw) return null;
+  if (raw instanceof Date) return raw;
+  const s = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)) {
+    return new Date(s.replace(" ", "T") + "Z");
+  }
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function getISTParts(raw = new Date()) {
+  const d = parseAsDate(raw) || new Date();
+  const fmt = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false
+  });
+  const map = {};
+  fmt.formatToParts(d).forEach((p) => { map[p.type] = p.value; });
+  return {
+    date: `${map.day}-${map.month}-${map.year}`,
+    time24: `${map.hour}:${map.minute}:${map.second}`,
+    timeFile: `${map.hour}-${map.minute}-${map.second}`
+  };
+}
+
+function formatIST(raw) {
+  const d = parseAsDate(raw);
+  if (!d) return raw ? String(raw) : "—";
+  const p = getISTParts(d);
+  return `${p.date}, ${p.time24}`;
+}
+
 function showToast(message, type = "success") {
   const el = $("toast");
   el.textContent = message;
@@ -2363,9 +2402,9 @@ async function loadExportAdminSettings() {
 }
 
 function buildExportFilename(reportSlug) {
-  const now = new Date();
-  const dateStr = now.toISOString().slice(0, 10);
-  const timeStr = now.toTimeString().slice(0, 5).replace(":", "-");
+  const parts = getISTParts(new Date());
+  const dateStr = parts.date;
+  const timeStr = parts.timeFile;
   const userStr = (state.user?.username || "admin").replace(/[^a-zA-Z0-9_-]/g, "");
   const tpl = ($("cp-exp-tpl")?.value || reportExportSettings.export_filename_template || "NCRVS_{report}_{date}_{time}").trim();
   const clean = tpl
@@ -2485,7 +2524,7 @@ function renderCurrentReport() {
       <td><span class="u-role-tag ${l.movement_type === "ENTRY" ? "rider" : "admin"}">${esc(l.movement_type)}</span></td>
       <td>${esc(l.gate_name || "Main Gate")}<span class="tbl-sub-txt">${esc(l.guard_name || "—")}</span></td>
       <td><span class="u-role-tag ${l.safety_status === "PASS" ? "rider" : "admin"}">${esc(l.safety_status || "PASS")}</span></td>
-      <td class="mono" style="font-size:0.72rem;">In: ${esc(l.entry_time || "—")}<span class="tbl-sub-txt">Out: ${esc(l.exit_time || "Inside")}</span></td>
+      <td class="mono" style="font-size:0.72rem;">In: ${esc(formatIST(l.entry_time))}<span class="tbl-sub-txt">Out: ${l.exit_time ? esc(formatIST(l.exit_time)) : "Inside"}</span></td>
     </tr>`).join("");
 
     host.innerHTML = `<div class="dir-table-wrap"><table class="dir-table">
@@ -2497,7 +2536,7 @@ function renderCurrentReport() {
       const isAlert = /FAIL|DELETE|REJECT/.test(a.action);
       const isGood = /APPROVE|CREATE|LOGIN$/.test(a.action);
       return `<tr>
-        <td class="mono" style="font-size:0.72rem;">#${a.id}<span class="tbl-sub-txt">${esc(a.created_at)}</span></td>
+        <td class="mono" style="font-size:0.72rem;">#${a.id}<span class="tbl-sub-txt">${esc(formatIST(a.created_at))}</span></td>
         <td><strong class="mono">@${esc(a.actor_username || "system")}</strong></td>
         <td><span class="u-role-tag ${isAlert ? "admin" : isGood ? "rider" : ""}">${esc(a.action)}</span></td>
         <td class="mono">${esc(a.target || "—")}</td>
@@ -2534,8 +2573,8 @@ async function exportStyledExcel() {
   });
 
   const headers = isGate
-    ? ["Log ID", "Vehicle No", "Type", "Owner Name", "Category", "Dept / Firm", "Movement", "Gate", "Guard", "Safety", "Entry Time", "Exit Time", "Remarks"]
-    : ["Log ID", "Timestamp (UTC)", "Actor Username", "Action", "Target", "Details"];
+    ? ["Log ID", "Vehicle No", "Type", "Owner Name", "Category", "Dept / Firm", "Movement", "Gate", "Guard", "Safety", "Entry Time (IST)", "Exit Time (IST)", "Remarks"]
+    : ["Log ID", "Date & Time (IST)", "Actor Username", "Action", "Target", "Details"];
 
   const colCount = headers.length;
 
@@ -2564,7 +2603,7 @@ async function exportStyledExcel() {
     metaParts.push(`Exported By: ${state.user?.full_name || "Admin"} (@${state.user?.username || "admin"} • ${state.user?.role || ""})`);
   }
   if (reportExportSettings.export_include_datetime) {
-    metaParts.push(`Exported On: ${new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST`);
+    metaParts.push(`Exported On: ${formatIST(new Date())} IST`);
   }
   const r3 = ws.getCell(3, 1);
   r3.value = metaParts.length ? metaParts.join("   |   ") : "Official NCRVS Depot Report";
@@ -2609,13 +2648,13 @@ async function exportStyledExcel() {
           item.gate_name || "Main Gate",
           item.guard_name || "",
           item.safety_status || "PASS",
-          item.entry_time || "",
-          item.exit_time || "Inside",
+          formatIST(item.entry_time),
+          item.exit_time ? formatIST(item.exit_time) : "Inside",
           item.safety_notes || ""
         ]
       : [
           item.id,
-          item.created_at,
+          formatIST(item.created_at),
           item.actor_username || "system",
           item.action,
           item.target || "",
