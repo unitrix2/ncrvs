@@ -285,17 +285,19 @@ export default {
       if (path === "/api/auth/login" && request.method === "POST") {
         await ensureSuperAdmin(env);
         const body = await request.json().catch(() => ({}));
-        const username = String(body.username || "").trim().toLowerCase();
+        const rawInput = String(body.username || "").trim();
+        const username = rawInput.toLowerCase();
+        const mobileLookup = rawInput.replace(/\D/g, "");
         const password = String(body.password || "");
 
         if (!username || !password) {
-          return jsonResponse({ ok: false, error: "Username and password are required." }, 400);
+          return jsonResponse({ ok: false, error: "Username / Mobile and password are required." }, 400);
         }
 
         const user = await env.DB.prepare(
-          "SELECT id, username, password_hash, full_name, role, designation, department, permissions_json, is_active, must_change_password FROM users WHERE lower(username) = ?"
+          "SELECT id, username, password_hash, full_name, role, designation, department, permissions_json, is_active, must_change_password FROM users WHERE lower(username) = ? OR (mobile != '' AND mobile = ?) LIMIT 1"
         )
-          .bind(username)
+          .bind(username, mobileLookup || "__none__")
           .first();
 
         if (!user) {
@@ -550,7 +552,8 @@ export default {
           let extra = {};
           try { extra = JSON.parse(reqRow.extra_data_json || "{}"); } catch { extra = {}; }
           const vehNo = String(reqRow.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
-          const username = (vehNo ? vehNo.toLowerCase() : reqRow.mobile) || `user_${reqId}`;
+          const mobNo = String(reqRow.mobile || "").replace(/\D/g, "");
+          const username = mobNo || (vehNo ? vehNo.toLowerCase() : `user_${reqId}`);
 
           let userRow = await env.DB.prepare("SELECT id FROM users WHERE lower(username) = ?").bind(username).first();
           let userId = userRow?.id;
@@ -863,8 +866,8 @@ export default {
           fullName = vehicleNo || mobile || username || `User ${Math.floor(Math.random() * 900 + 100)}`;
         }
         if (!username) {
-          if (vehicleNo) username = vehicleNo.toLowerCase();
-          else if (mobile) username = mobile;
+          if (mobile) username = mobile;
+          else if (vehicleNo) username = vehicleNo.toLowerCase();
           else username = `${slugKey(fullName) || "user"}_${Math.floor(Math.random() * 900 + 100)}`;
         }
 
