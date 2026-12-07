@@ -906,15 +906,26 @@
             </div>
           </div>
         </div>
-        <div class="field">
-          <label for="edit-user-pass">Password (Leave blank to keep current)</label>
-          <div class="input-wrap no-icon">
-            <input id="edit-user-pass" type="text" placeholder="Enter new password" />
+        <div class="grid-2">
+          <div class="field">
+            <label for="edit-user-username">Username</label>
+            <div class="input-wrap no-icon">
+              <input id="edit-user-username" type="text" placeholder="Username" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="edit-user-pass">Password (Leave blank to keep current)</label>
+            <div class="input-wrap no-icon">
+              <input id="edit-user-pass" type="text" placeholder="Enter new password" />
+            </div>
           </div>
         </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-ghost-sm" onclick="closeEditUserModal()">Cancel</button>
-          <button type="submit" class="btn-primary sm-btn">Save Changes</button>
+        <div class="modal-actions" style="justify-content: space-between;">
+          <button type="button" id="edit-user-delete-btn" class="btn-secondary" style="background:rgba(244,63,94,0.14);border-color:rgba(244,63,94,0.35);color:#fda4af;" onclick="deleteUserFromModal()">Delete User</button>
+          <div style="display:flex;gap:0.6rem;">
+            <button type="button" class="btn-ghost-sm" onclick="closeEditUserModal()">Cancel</button>
+            <button type="submit" class="btn-primary sm-btn">Save Changes</button>
+          </div>
         </div>
       </form>
     </div>

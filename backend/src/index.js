@@ -686,6 +686,16 @@ export default {
         const nextDesig = body.designation !== undefined ? String(body.designation).trim() : existing.designation;
         const nextDept = body.department !== undefined ? String(body.department).trim() : existing.department;
 
+        let nextUsername = existing.username;
+        if (existing.username !== "admin" && body.username !== undefined && String(body.username).trim() !== "") {
+          const candidate = String(body.username).trim().toLowerCase().replace(/\s+/g, "");
+          if (candidate !== existing.username) {
+            const dup = await env.DB.prepare("SELECT id FROM users WHERE lower(username) = ? AND id != ?").bind(candidate, userId).first();
+            if (dup) return jsonResponse({ ok: false, error: `Username '${candidate}' is already taken.` }, 409);
+            nextUsername = candidate;
+          }
+        }
+
         let nextPassHash = existing.password_hash;
         let nextPlainPass = existing.admin_plain_pass || "";
         if (body.password !== undefined && String(body.password).trim() !== "") {
@@ -694,9 +704,9 @@ export default {
         }
 
         await env.DB.prepare(
-          "UPDATE users SET is_active = ?, role = ?, full_name = ?, mobile = ?, designation = ?, department = ?, password_hash = ?, admin_plain_pass = ?, updated_at = datetime('now') WHERE id = ?"
+          "UPDATE users SET is_active = ?, role = ?, username = ?, full_name = ?, mobile = ?, designation = ?, department = ?, password_hash = ?, admin_plain_pass = ?, updated_at = datetime('now') WHERE id = ?"
         )
-          .bind(nextActive, nextRole, nextFullName, nextMobile, nextDesig, nextDept, nextPassHash, nextPlainPass, userId)
+          .bind(nextActive, nextRole, nextUsername, nextFullName, nextMobile, nextDesig, nextDept, nextPassHash, nextPlainPass, userId)
           .run();
 
         if (body.role !== undefined && nextRole !== existing.role) {

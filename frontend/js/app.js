@@ -546,12 +546,23 @@ function openEditUserModal(userId) {
   $("edit-user-mobile").value = u.mobile || "";
   $("edit-user-desig").value = u.designation || "";
   $("edit-user-dept").value = u.department || "";
+  $("edit-user-username").value = u.username || "";
+  $("edit-user-username").disabled = u.username === "admin";
   $("edit-user-pass").value = u.admin_plain_pass || "";
+  const delBtn = $("edit-user-delete-btn");
+  if (delBtn) delBtn.classList.toggle("hidden", u.username === "admin");
   $("edit-user-modal").classList.remove("hidden");
 }
 
 function closeEditUserModal() {
   $("edit-user-modal").classList.add("hidden");
+}
+
+async function deleteUserFromModal() {
+  const userId = Number($("edit-user-id").value);
+  const name = $("edit-user-name").value || "this user";
+  closeEditUserModal();
+  await deleteUser(userId, name);
 }
 
 async function handleSaveEditUser(e) {
@@ -562,6 +573,7 @@ async function handleSaveEditUser(e) {
     mobile: $("edit-user-mobile").value.trim(),
     designation: $("edit-user-desig").value.trim(),
     department: $("edit-user-dept").value.trim(),
+    username: $("edit-user-username").value.trim(),
     password: $("edit-user-pass").value.trim()
   };
   try {
@@ -1090,6 +1102,18 @@ function enhanceAllSelects(root = document) {
       if (!wasOpen) box.classList.add("open");
     });
 
+    if (sel.id) {
+      const lbl = root.querySelector(`label[for="${sel.id}"]`) || document.querySelector(`label[for="${sel.id}"]`);
+      if (lbl && lbl.dataset.cselectBound !== "1") {
+        lbl.dataset.cselectBound = "1";
+        lbl.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          trigger.click();
+        });
+      }
+    }
+
     sel.addEventListener("change", () => syncCustomSelect(sel));
     syncCustomSelect(sel);
   });
@@ -1375,6 +1399,7 @@ Object.assign(window, {
   toggleShowPass,
   openEditUserModal,
   closeEditUserModal,
+  deleteUserFromModal,
   handleSaveEditUser
 });
 

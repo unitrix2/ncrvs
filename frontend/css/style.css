@@ -1918,11 +1918,7 @@ html, body {
 }
 
 .cselect-native {
-  position: absolute !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  width: 1px !important;
-  height: 1px !important;
+  display: none !important;
 }
 
 .cselect-trigger {
