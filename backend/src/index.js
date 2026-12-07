@@ -291,6 +291,55 @@ export default {
         return jsonResponse({ ok: true, logs: results || [] });
       }
 
+      if (path === "/api/reports/directory" && request.method === "GET") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        let perms = {};
+        try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+        const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
+        const canViewGate = isSuper || !!perms.view_gate_logs || !!perms.view_logs_reports || u.role === "SUPERVISOR" || u.role === "GUARD";
+        if (!canViewGate) {
+          return jsonResponse({ ok: false, error: "Reports permission required." }, 403);
+        }
+
+        let sql = "SELECT u.id, u.username, u.full_name, u.role, u.designation, u.department, u.firm_id, f.firm_name, u.mobile, u.extra_data_json, u.is_active, u.created_at FROM users u LEFT JOIN firms f ON u.firm_id = f.id";
+        const where = [];
+        const params = [];
+
+        if (!isSuper && u.role !== "GUARD") {
+          const fullUser = await env.DB.prepare("SELECT firm_id, department FROM users WHERE id = ?").bind(u.id).first();
+          if (fullUser?.firm_id) {
+            where.push("u.firm_id = ?");
+            params.push(fullUser.firm_id);
+          } else if (fullUser?.department) {
+            where.push("lower(u.department) = lower(?)");
+            params.push(fullUser.department);
+          }
+        }
+        if (where.length) sql += " WHERE " + where.join(" AND ");
+        sql += " ORDER BY u.id DESC";
+
+        const stmt = env.DB.prepare(sql);
+        const { results: userRows } = params.length ? await stmt.bind(...params).all() : await stmt.all();
+        const { results: vehRows } = await env.DB.prepare(
+          "SELECT id, user_id, vehicle_no, vehicle_type, vehicle_model, category, dl_no, pass_status, is_primary, created_at FROM vehicles ORDER BY is_primary DESC, id ASC"
+        ).all();
+
+        const vehMap = {};
+        for (const v of vehRows || []) {
+          if (!vehMap[v.user_id]) vehMap[v.user_id] = [];
+          vehMap[v.user_id].push(v);
+        }
+
+        const users = (userRows || []).map((row) => ({
+          ...row,
+          vehicles: vehMap[row.id] || []
+        }));
+
+        return jsonResponse({ ok: true, users });
+      }
+
       if (path === "/api/reports/audit-logs" && request.method === "GET") {
         const auth = await requireAuth(request, env, secret);
         if (auth.error) return auth.error;

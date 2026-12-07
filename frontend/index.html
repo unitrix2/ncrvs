@@ -623,16 +623,28 @@
         <div class="section-header">
           <div>
             <h2>Reports &amp; Logs</h2>
-            <p>Vehicle Gate Movement &amp; Safety Logs + System Admin Audit Trail with styled Excel export.</p>
+            <p>Gate movements, All Riders &amp; Vehicles directory, Individual Dossiers, Approvals &amp; Audit trails with styled Excel export.</p>
           </div>
-          <div class="cp-subtabs" role="tablist">
+          <div class="cp-subtabs rep-subtabs" role="tablist">
             <button type="button" class="cp-tab active" data-rep="gate" onclick="switchReportTab('gate')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="2"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-              Gate &amp; Vehicle Logs
+              Gate Logs
+            </button>
+            <button type="button" class="cp-tab" data-rep="directory" onclick="switchReportTab('directory')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              Riders &amp; Vehicles
+            </button>
+            <button type="button" class="cp-tab" data-rep="individual" onclick="switchReportTab('individual')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              Individual Dossier
+            </button>
+            <button type="button" class="cp-tab" data-rep="approvals" onclick="switchReportTab('approvals')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              Approvals
             </button>
             <button type="button" class="cp-tab" data-rep="audit" onclick="switchReportTab('audit')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-              Admin &amp; Audit Logs
+              Audit Logs
             </button>
           </div>
         </div>
@@ -681,18 +693,27 @@
         <div class="glass-panel" style="margin-bottom:1.1rem;padding:1rem 1.2rem;">
           <div class="rep-toolbar">
             <div class="rep-filters">
+              <div id="rep-individual-wrap" class="rep-ind-wrap hidden">
+                <select id="rep-individual-select" onchange="renderCurrentReport()" title="Select Rider or Vehicle">
+                  <option value="">Select Rider or Vehicle...</option>
+                </select>
+              </div>
               <input id="rep-from" type="date" onchange="loadCurrentReport()" title="From Date" />
               <input id="rep-to" type="date" onchange="loadCurrentReport()" title="To Date" />
               <div class="search-box">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input id="rep-search" type="text" placeholder="Search vehicle, user, action..." oninput="renderCurrentReport()" />
+                <input id="rep-search" type="text" placeholder="Search vehicle, rider, firm, action..." oninput="renderCurrentReport()" />
               </div>
               <button type="button" class="btn-ghost-sm" onclick="clearReportFilters()">All Dates</button>
             </div>
             <div class="rep-exports">
               <button type="button" class="btn-secondary emerald" onclick="exportStyledExcel()">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                Export Styled Excel (.xlsx)
+                Export View (.xlsx)
+              </button>
+              <button type="button" class="btn-secondary amber" onclick="exportAllReportsWorkbook()" title="Export all report sheets in one Excel workbook">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+                All-in-One (.xlsx)
               </button>
               <button type="button" class="btn-ghost-sm" onclick="window.print()">Print</button>
             </div>

@@ -2428,6 +2428,8 @@ async function reviewApproval(reqId, action) {
 let activeReportTab = "gate";
 let gateLogsCache = [];
 let auditLogsCache = [];
+let directoryReportCache = [];
+let approvalsReportCache = [];
 let reportExportSettings = {
   export_include_user: true,
   export_include_datetime: true,
@@ -2503,7 +2505,43 @@ function switchReportTab(repTab) {
   document.querySelectorAll('.cp-tab[data-rep]').forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.rep === repTab);
   });
-  loadCurrentReport();
+  $("rep-individual-wrap")?.classList.toggle("hidden", repTab !== "individual");
+  renderCurrentReport();
+}
+
+function openIndividualDossier(value) {
+  activeReportTab = "individual";
+  document.querySelectorAll('.cp-tab[data-rep]').forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.rep === "individual");
+  });
+  $("rep-individual-wrap")?.classList.remove("hidden");
+  const sel = $("rep-individual-select");
+  if (sel && value) {
+    sel.value = value;
+    syncCustomSelect(sel);
+  }
+  renderCurrentReport();
+}
+
+function populateIndividualReportSelect() {
+  const sel = $("rep-individual-select");
+  if (!sel) return;
+  const prev = sel.value;
+  const userOpts = directoryReportCache.map((u) => {
+    const vehSummary = (u.vehicles || []).map((v) => v.vehicle_no).join(", ");
+    return `<option value="user:${u.id}">${esc(u.full_name)} (@${esc(u.username)})${vehSummary ? ` — ${esc(vehSummary)}` : ""}</option>`;
+  });
+  const vehOpts = [];
+  for (const u of directoryReportCache) {
+    for (const v of u.vehicles || []) {
+      vehOpts.push(`<option value="veh:${esc(v.vehicle_no)}">${esc(v.vehicle_no)} (${esc(v.vehicle_type || "2W")}) — ${esc(u.full_name)}</option>`);
+    }
+  }
+  sel.innerHTML = `<option value="">Select Rider or Vehicle...</option>
+    ${userOpts.length ? `<optgroup label="Riders / Staff">${userOpts.join("")}</optgroup>` : ""}
+    ${vehOpts.length ? `<optgroup label="Vehicles">${vehOpts.join("")}</optgroup>` : ""}`;
+  if (prev) sel.value = prev;
+  enhanceAllSelects($("rep-individual-wrap") || document);
 }
 
 function clearReportFilters() {
@@ -2525,11 +2563,26 @@ async function loadCurrentReport() {
     const isSuper = state.user?.role === "SUPER_ADMIN" || !!perms.all;
     const canGate = isSuper || !!perms.view_gate_logs || !!perms.view_logs_reports || state.user?.role === "SUPERVISOR" || state.user?.role === "GUARD";
     const canAudit = isSuper || !!perms.view_audit_logs;
+    const canApprovals = isSuper || !!perms.approve_requests || state.user?.role === "SUPERVISOR";
+
+    document.querySelector('.cp-tab[data-rep="audit"]')?.classList.toggle("hidden", !canAudit);
+    document.querySelector('.cp-tab[data-rep="approvals"]')?.classList.toggle("hidden", !canApprovals);
 
     const jobs = [];
-    if (canGate) jobs.push(apiFetch(`/api/reports/gate-logs?${qs}`).then((r) => { gateLogsCache = r.logs || []; }));
-    if (canAudit) jobs.push(apiFetch(`/api/reports/audit-logs?${qs}`).then((r) => { auditLogsCache = r.logs || []; }));
+    if (canGate) {
+      jobs.push(apiFetch(`/api/reports/gate-logs?${qs}`).then((r) => { gateLogsCache = r.logs || []; }));
+      jobs.push(apiFetch("/api/reports/directory").then((r) => { directoryReportCache = r.users || []; }));
+    }
+    if (canApprovals) {
+      jobs.push(apiFetch("/api/approvals?status=ALL").then((r) => { approvalsReportCache = r.requests || []; }));
+    }
+    if (canAudit) {
+      jobs.push(apiFetch(`/api/reports/audit-logs?${qs}`).then((r) => { auditLogsCache = r.logs || []; }));
+    }
     await Promise.all(jobs);
+
+    populateIndividualReportSelect();
+    $("rep-individual-wrap")?.classList.toggle("hidden", activeReportTab !== "individual");
 
     if ($("rep-kpi-gate-total")) $("rep-kpi-gate-total").textContent = gateLogsCache.length;
     if ($("rep-kpi-inside")) $("rep-kpi-inside").textContent = gateLogsCache.filter((l) => l.movement_type === "ENTRY" && !l.exit_time).length;
@@ -2542,9 +2595,80 @@ async function loadCurrentReport() {
   }
 }
 
-function getFilteredReportRows() {
+function getFlattenedDirectoryRows() {
+  const flat = [];
+  for (const u of directoryReportCache) {
+    let extra = {};
+    try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
+    const vehs = u.vehicles && u.vehicles.length ? u.vehicles : [null];
+    for (const v of vehs) {
+      flat.push({
+        user_id: u.id,
+        full_name: u.full_name || "",
+        username: u.username || "",
+        role: u.role || "",
+        mobile: u.mobile || "",
+        designation: u.designation || "",
+        firm_or_dept: u.firm_name || u.department || "",
+        is_active: Number(u.is_active) === 1 ? "ACTIVE" : "DISABLED",
+        aadhaar_no: extra.aadhaar_no || "",
+        rider_photo: extra.rider_photo || "",
+        created_at: u.created_at || "",
+        vehicle_no: v ? v.vehicle_no : "—",
+        vehicle_type: v ? (v.vehicle_type || "2W") : "—",
+        vehicle_model: v ? (v.vehicle_model || "") : "",
+        category: v ? (v.category || "") : "",
+        dl_no: v ? (v.dl_no || "") : "",
+        pass_status: v ? (v.pass_status || "ACTIVE") : "NO VEHICLE",
+        is_primary: v ? (Number(v.is_primary) === 1 ? "Primary" : "Extra") : "—"
+      });
+    }
+  }
+  return flat;
+}
+
+function getIndividualDossierData() {
+  const selVal = $("rep-individual-select")?.value || "";
+  let user = null;
+  let targetVeh = "";
+  if (selVal.startsWith("user:")) {
+    const uid = Number(selVal.slice(5));
+    user = directoryReportCache.find((u) => Number(u.id) === uid) || null;
+  } else if (selVal.startsWith("veh:")) {
+    targetVeh = selVal.slice(4).toUpperCase();
+    user = directoryReportCache.find((u) => (u.vehicles || []).some((v) => (v.vehicle_no || "").toUpperCase() === targetVeh)) || null;
+  }
+
+  const vehSet = new Set();
+  if (targetVeh) vehSet.add(targetVeh);
+  if (user) {
+    for (const v of user.vehicles || []) {
+      if (v.vehicle_no) vehSet.add(v.vehicle_no.toUpperCase());
+    }
+  }
+
+  const gateLogs = gateLogsCache.filter((l) => {
+    if (targetVeh) return (l.vehicle_no || "").toUpperCase() === targetVeh;
+    if (user) {
+      return Number(l.user_id) === Number(user.id) || vehSet.has((l.vehicle_no || "").toUpperCase());
+    }
+    return false;
+  });
+
+  const approvals = approvalsReportCache.filter((a) => {
+    if (targetVeh) return (a.vehicle_no || "").toUpperCase() === targetVeh;
+    if (user) {
+      return (user.mobile && a.mobile === user.mobile) || vehSet.has((a.vehicle_no || "").toUpperCase());
+    }
+    return false;
+  });
+
+  return { selVal, user, targetVeh, vehicles: user?.vehicles || [], gateLogs, approvals };
+}
+
+function getFilteredReportRows(tabOverride = activeReportTab) {
   const q = ($("rep-search")?.value || "").trim().toLowerCase();
-  if (activeReportTab === "gate") {
+  if (tabOverride === "gate") {
     return gateLogsCache.filter((l) => !q ||
       (l.vehicle_no || "").toLowerCase().includes(q) ||
       (l.owner_name || "").toLowerCase().includes(q) ||
@@ -2553,20 +2677,104 @@ function getFilteredReportRows() {
       (l.department || "").toLowerCase().includes(q)
     );
   }
-  return auditLogsCache.filter((a) => !q ||
-    (a.actor_username || "").toLowerCase().includes(q) ||
-    (a.action || "").toLowerCase().includes(q) ||
-    (a.target || "").toLowerCase().includes(q) ||
-    (a.details_json || "").toLowerCase().includes(q)
-  );
+  if (tabOverride === "directory") {
+    return getFlattenedDirectoryRows().filter((r) => !q ||
+      r.full_name.toLowerCase().includes(q) ||
+      r.username.toLowerCase().includes(q) ||
+      r.mobile.toLowerCase().includes(q) ||
+      r.vehicle_no.toLowerCase().includes(q) ||
+      r.firm_or_dept.toLowerCase().includes(q) ||
+      r.designation.toLowerCase().includes(q) ||
+      r.role.toLowerCase().includes(q)
+    );
+  }
+  if (tabOverride === "approvals") {
+    return approvalsReportCache.filter((a) => !q ||
+      (a.request_code || "").toLowerCase().includes(q) ||
+      (a.full_name || "").toLowerCase().includes(q) ||
+      (a.vehicle_no || "").toLowerCase().includes(q) ||
+      (a.mobile || "").toLowerCase().includes(q) ||
+      (a.linked_firm_name || a.department || "").toLowerCase().includes(q) ||
+      (a.status || "").toLowerCase().includes(q)
+    );
+  }
+  if (tabOverride === "audit") {
+    return auditLogsCache.filter((a) => !q ||
+      (a.actor_username || "").toLowerCase().includes(q) ||
+      (a.action || "").toLowerCase().includes(q) ||
+      (a.target || "").toLowerCase().includes(q) ||
+      (a.details_json || "").toLowerCase().includes(q)
+    );
+  }
+  return [];
 }
 
 function renderCurrentReport() {
   const host = $("rep-table-host");
   if (!host) return;
-  const rows = getFilteredReportRows();
+
+  if (activeReportTab === "individual") {
+    const dossier = getIndividualDossierData();
+    if (!dossier.selVal || (!dossier.user && !dossier.targetVeh)) {
+      host.innerHTML = `<div class="glass-panel muted-sm" style="padding:1.4rem;">
+        Select any <strong>Rider / Staff</strong> or <strong>Vehicle Number</strong> from the dropdown above (or click <em>Dossier</em> in the Riders &amp; Vehicles tab) to view their complete profile, attached vehicles, and full Entry/Exit log history.
+      </div>`;
+      return;
+    }
+
+    const u = dossier.user;
+    let extra = {};
+    try { extra = JSON.parse(u?.extra_data_json || "{}"); } catch { extra = {}; }
+    const avatarHtml = extra.rider_photo
+      ? `<img src="${esc(extra.rider_photo)}" alt="${esc(u?.full_name || "")}" class="u-avatar-img" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(u?.full_name || "Rider")} - Photo')" />`
+      : esc((u?.full_name || dossier.targetVeh || "R").charAt(0).toUpperCase());
+
+    const vehBadges = (dossier.vehicles || []).map((v) => `
+      <span class="pass-pill">
+        <strong class="mono">${esc(v.vehicle_no)}</strong> (${esc(v.vehicle_type || "2W")}) &bull; ${esc(v.pass_status || "ACTIVE")}
+      </span>
+    `).join("") || `<span class="muted-sm">No registered vehicles</span>`;
+
+    const gateTrs = dossier.gateLogs.map((l) => `<tr>
+      <td class="mono">#${l.id}</td>
+      <td class="mono" style="font-weight:700;">${esc(l.vehicle_no)}</td>
+      <td><span class="u-role-tag ${l.movement_type === "ENTRY" ? "rider" : "admin"}">${esc(l.movement_type)}</span></td>
+      <td>${esc(l.gate_name || "Main Gate")}<span class="tbl-sub-txt">${esc(l.guard_name || "—")}</span></td>
+      <td><span class="u-role-tag ${l.safety_status === "PASS" ? "rider" : "admin"}">${esc(l.safety_status || "PASS")}</span></td>
+      <td class="mono" style="font-size:0.72rem;">In: ${esc(formatIST(l.entry_time))}<span class="tbl-sub-txt">Out: ${l.exit_time ? esc(formatIST(l.exit_time)) : "Inside"}</span></td>
+    </tr>`).join("");
+
+    host.innerHTML = `
+      <div class="glass-panel dossier-summary-card" style="margin-bottom:1rem;padding:1.15rem 1.25rem;">
+        <div class="dossier-head">
+          <div class="u-card-identity">
+            <div class="u-card-avatar">${avatarHtml}</div>
+            <div>
+              <h3 style="margin:0;font-size:1.08rem;">${esc(u?.full_name || dossier.targetVeh)}</h3>
+              <div class="muted-sm mono">@${esc(u?.username || "—")} &bull; ${esc(u?.role || "RIDER")} &bull; ${esc(u?.mobile || "No Mobile")}</div>
+              <div class="muted-sm">${esc(u?.firm_name || u?.department || "No Dept/Firm")}${u?.designation ? ` &bull; ${esc(u.designation)}` : ""}</div>
+            </div>
+          </div>
+          <div class="dossier-stats">
+            <span class="u-role-tag ${Number(u?.is_active) === 1 ? "rider" : "admin"}">${Number(u?.is_active) === 1 ? "ACTIVE" : "DISABLED"}</span>
+            <span class="pass-pill">Gate Logs: <strong>${dossier.gateLogs.length}</strong></span>
+          </div>
+        </div>
+        <div class="dossier-vehs">${vehBadges}</div>
+      </div>
+      ${dossier.gateLogs.length
+        ? `<div class="dir-table-wrap"><table class="dir-table">
+            <thead><tr><th>Log</th><th>Vehicle</th><th>Movement</th><th>Gate &amp; Guard</th><th>Safety</th><th>Timing (IST)</th></tr></thead>
+            <tbody>${gateTrs}</tbody>
+          </table></div>`
+        : `<div class="glass-panel muted-sm">No Gate Entry/Exit logs recorded yet for this Rider / Vehicle.</div>`}
+    `;
+    return;
+  }
+
+  const rows = getFilteredReportRows(activeReportTab);
   if (!rows.length) {
-    host.innerHTML = `<div class="glass-panel muted-sm">No ${activeReportTab === "gate" ? "vehicle movement" : "system audit"} records found for the selected filter.</div>`;
+    host.innerHTML = `<div class="glass-panel muted-sm">No records found for the selected filter.</div>`;
     return;
   }
 
@@ -2582,6 +2790,37 @@ function renderCurrentReport() {
 
     host.innerHTML = `<div class="dir-table-wrap"><table class="dir-table">
       <thead><tr><th>Vehicle</th><th>Owner / Dept / Firm</th><th>Movement</th><th>Gate &amp; Guard</th><th>Safety</th><th>Timing</th></tr></thead>
+      <tbody>${trs}</tbody>
+    </table></div>`;
+  } else if (activeReportTab === "directory") {
+    const trs = rows.map((r) => `<tr>
+      <td><strong>${esc(r.full_name)}</strong><span class="tbl-sub-txt mono">@${esc(r.username)} &bull; ${esc(r.role)}</span></td>
+      <td class="mono">${esc(r.mobile || "—")}<span class="tbl-sub-txt">${esc(r.firm_or_dept || "—")}</span></td>
+      <td class="mono" style="font-weight:700;">${esc(r.vehicle_no)}<span class="tbl-sub-txt">${esc(r.vehicle_type)} ${r.vehicle_model ? `• ${esc(r.vehicle_model)}` : ""}</span></td>
+      <td>${esc(r.category || r.designation || "—")}<span class="tbl-sub-txt">${esc(r.dl_no ? `DL: ${r.dl_no}` : r.is_primary)}</span></td>
+      <td><span class="u-role-tag ${r.pass_status === "ACTIVE" ? "rider" : "admin"}">${esc(r.pass_status)}</span></td>
+      <td><button type="button" class="btn-ghost-sm" onclick="openIndividualDossier('user:${r.user_id}')">View Dossier</button></td>
+    </tr>`).join("");
+
+    host.innerHTML = `<div class="dir-table-wrap"><table class="dir-table">
+      <thead><tr><th>Rider / Staff</th><th>Mobile &amp; Firm</th><th>Vehicle</th><th>Category / DL</th><th>Pass Status</th><th>History</th></tr></thead>
+      <tbody>${trs}</tbody>
+    </table></div>`;
+  } else if (activeReportTab === "approvals") {
+    const trs = rows.map((a) => {
+      const cls = a.status === "APPROVED" ? "rider" : a.status === "REJECTED" ? "admin" : "";
+      return `<tr>
+        <td class="mono" style="font-weight:700;">${esc(a.request_code)}<span class="tbl-sub-txt">${esc(formatIST(a.created_at))}</span></td>
+        <td><strong>${esc(a.full_name)}</strong><span class="tbl-sub-txt mono">${esc(a.mobile || "—")}</span></td>
+        <td class="mono">${esc(a.vehicle_no)}<span class="tbl-sub-txt">${esc(a.vehicle_type || "2W")}</span></td>
+        <td>${esc(a.linked_firm_name || a.department || "—")}<span class="tbl-sub-txt">${esc(a.approver_name || "Depot Command")}</span></td>
+        <td><span class="u-role-tag ${cls}">${esc(a.status)}</span></td>
+        <td style="font-size:0.74rem;">${esc(a.remarks || "—")}<span class="tbl-sub-txt">${a.reviewed_at ? esc(formatIST(a.reviewed_at)) : ""}</span></td>
+      </tr>`;
+    }).join("");
+
+    host.innerHTML = `<div class="dir-table-wrap"><table class="dir-table">
+      <thead><tr><th>Request</th><th>Applicant</th><th>Vehicle</th><th>Firm &amp; Approver</th><th>Status</th><th>Review</th></tr></thead>
       <tbody>${trs}</tbody>
     </table></div>`;
   } else {
@@ -2604,43 +2843,19 @@ function renderCurrentReport() {
   }
 }
 
-async function exportStyledExcel() {
-  if (!window.ExcelJS) {
-    showToast("Excel library still loading, please retry in a moment.", "error");
-    return;
-  }
-  const rows = getFilteredReportRows();
-  if (!rows.length) {
-    showToast("No records to export.", "error");
-    return;
-  }
-
-  const isGate = activeReportTab === "gate";
-  const reportTitle = isGate
-    ? "NCRVS — COACHING DEPOT KANPUR | VEHICLE GATE & SAFETY REPORT"
-    : "NCRVS — COACHING DEPOT KANPUR | SYSTEM & ADMIN AUDIT LOGS";
-
-  const wb = new window.ExcelJS.Workbook();
-  const ws = wb.addWorksheet(isGate ? "Gate & Vehicle Logs" : "Admin Audit Logs", {
-    views: [{ state: "frozen", ySplit: 5 }]
-  });
-
-  const headers = isGate
-    ? ["Log ID", "Vehicle No", "Type", "Owner Name", "Category", "Dept / Firm", "Movement", "Gate", "Guard", "Safety", "Entry Time (IST)", "Exit Time (IST)", "Remarks"]
-    : ["Log ID", "Date & Time (IST)", "Actor Username", "Action", "Target", "Details"];
-
+function appendStyledExcelSheet(wb, { sheetName, title, headers, rows }) {
+  const safeSheet = String(sheetName || "Report").replace(/[\\/*?:[\]]/g, "_").slice(0, 31);
+  const ws = wb.addWorksheet(safeSheet, { views: [{ state: "frozen", ySplit: 5 }] });
   const colCount = headers.length;
 
-  // Row 1: Branded Banner
   ws.mergeCells(1, 1, 1, colCount);
   const r1 = ws.getCell(1, 1);
-  r1.value = reportTitle;
+  r1.value = title;
   r1.font = { name: "Calibri", size: 14, bold: true, color: { argb: "FFFFFFFF" } };
   r1.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F172A" } };
   r1.alignment = { vertical: "middle", horizontal: "center" };
   ws.getRow(1).height = 30;
 
-  // Row 2: Subtitle & Total Records
   ws.mergeCells(2, 1, 2, colCount);
   const r2 = ws.getCell(2, 1);
   r2.value = `North Central Railway • Coaching Depot Kanpur | Total Records: ${rows.length}`;
@@ -2649,7 +2864,6 @@ async function exportStyledExcel() {
   r2.alignment = { vertical: "middle", horizontal: "center" };
   ws.getRow(2).height = 22;
 
-  // Row 3: Exported By & Date/Time (Controlled by Super Admin Export Settings)
   ws.mergeCells(3, 1, 3, colCount);
   const metaParts = [];
   if (reportExportSettings.export_include_user) {
@@ -2665,10 +2879,8 @@ async function exportStyledExcel() {
   r3.alignment = { vertical: "middle", horizontal: "center" };
   ws.getRow(3).height = 20;
 
-  // Row 4: Spacer
   ws.getRow(4).height = 8;
 
-  // Row 5: Styled Table Header
   const headerRow = ws.getRow(5);
   headerRow.height = 24;
   headers.forEach((h, idx) => {
@@ -2687,33 +2899,7 @@ async function exportStyledExcel() {
 
   ws.autoFilter = { from: { row: 5, column: 1 }, to: { row: 5, column: colCount } };
 
-  // Data Rows with Zebra Stripes & Status Highlights
-  rows.forEach((item, idx) => {
-    const vals = isGate
-      ? [
-          item.id,
-          item.vehicle_no,
-          item.vehicle_type || "2W",
-          item.owner_name || "",
-          item.category || "",
-          item.firm_name || item.department || "",
-          item.movement_type || "",
-          item.gate_name || "Main Gate",
-          item.guard_name || "",
-          item.safety_status || "PASS",
-          formatIST(item.entry_time),
-          item.exit_time ? formatIST(item.exit_time) : "Inside",
-          item.safety_notes || ""
-        ]
-      : [
-          item.id,
-          formatIST(item.created_at),
-          item.actor_username || "system",
-          item.action,
-          item.target || "",
-          item.details_json || "{}"
-        ];
-
+  rows.forEach((vals, idx) => {
     const row = ws.addRow(vals);
     row.height = 20;
     const zebraBg = idx % 2 === 0 ? "FFFFFFFF" : "FFF8FAFC";
@@ -2730,20 +2916,19 @@ async function exportStyledExcel() {
       };
 
       const vStr = String(cell.value || "");
-      if (/^(PASS|ENTRY|APPROVED|LOGIN|APPROVE_REQUEST)$/.test(vStr)) {
+      if (/^(PASS|ENTRY|APPROVED|ACTIVE|LOGIN|APPROVE_REQUEST)$/.test(vStr)) {
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDCFCE7" } };
         cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF166534" } };
-      } else if (/FLAGGED|FAIL|DELETE|REJECT/.test(vStr)) {
+      } else if (/FLAGGED|FAIL|DELETE|REJECT|DISABLED|SUSPENDED/.test(vStr)) {
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFE4E6" } };
         cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF9F1239" } };
-      } else if (/EXIT|PROMOTE/.test(vStr)) {
+      } else if (/EXIT|PROMOTE|PENDING/.test(vStr)) {
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF3C7" } };
         cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF92400E" } };
       }
     });
   });
 
-  // Auto-fit column widths
   ws.columns.forEach((col, i) => {
     let maxLen = headers[i].length + 4;
     col.eachCell({ includeEmpty: true }, (cell, rowNum) => {
@@ -2753,18 +2938,230 @@ async function exportStyledExcel() {
     });
     col.width = maxLen;
   });
+}
 
+function mapGateRowsForExcel(rows) {
+  return rows.map((item) => [
+    item.id,
+    item.vehicle_no,
+    item.vehicle_type || "2W",
+    item.owner_name || "",
+    item.category || "",
+    item.firm_name || item.department || "",
+    item.movement_type || "",
+    item.gate_name || "Main Gate",
+    item.guard_name || "",
+    item.safety_status || "PASS",
+    formatIST(item.entry_time),
+    item.exit_time ? formatIST(item.exit_time) : "Inside",
+    item.safety_notes || ""
+  ]);
+}
+
+function mapDirectoryRowsForExcel(rows) {
+  return rows.map((r) => [
+    r.user_id,
+    r.full_name,
+    `@${r.username}`,
+    r.role,
+    r.mobile,
+    r.designation,
+    r.firm_or_dept,
+    r.is_active,
+    r.vehicle_no,
+    r.vehicle_type,
+    r.vehicle_model,
+    r.category,
+    r.dl_no,
+    r.pass_status,
+    formatIST(r.created_at)
+  ]);
+}
+
+function mapApprovalsRowsForExcel(rows) {
+  return rows.map((a) => [
+    a.request_code,
+    a.full_name,
+    a.mobile || "",
+    a.vehicle_no,
+    a.vehicle_type || "2W",
+    a.linked_firm_name || a.department || "",
+    a.approver_name || "Depot Command",
+    a.status,
+    a.remarks || "",
+    formatIST(a.created_at),
+    a.reviewed_at ? formatIST(a.reviewed_at) : ""
+  ]);
+}
+
+function mapAuditRowsForExcel(rows) {
+  return rows.map((a) => [
+    a.id,
+    formatIST(a.created_at),
+    a.actor_username || "system",
+    a.action,
+    a.target || "",
+    a.details_json || "{}"
+  ]);
+}
+
+async function downloadExcelWorkbook(wb, reportSlug) {
   const buffer = await wb.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = buildExportFilename(isGate ? "GateLogs" : "AuditLogs");
+  a.download = buildExportFilename(reportSlug);
   document.body.appendChild(a);
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
   showToast("Styled Excel report downloaded!", "success");
+}
+
+async function exportStyledExcel() {
+  if (!window.ExcelJS) {
+    showToast("Excel library still loading, please retry in a moment.", "error");
+    return;
+  }
+
+  const wb = new window.ExcelJS.Workbook();
+
+  if (activeReportTab === "individual") {
+    const dossier = getIndividualDossierData();
+    if (!dossier.selVal || (!dossier.user && !dossier.targetVeh)) {
+      showToast("Please select a Rider or Vehicle first.", "error");
+      return;
+    }
+    const u = dossier.user;
+    const label = u ? `${u.full_name} (${dossier.targetVeh || u.username})` : dossier.targetVeh;
+    const profileRows = (dossier.vehicles.length ? dossier.vehicles : [null]).map((v) => [
+      u?.id || "",
+      u?.full_name || "",
+      u ? `@${u.username}` : "",
+      u?.role || "",
+      u?.mobile || "",
+      u?.designation || "",
+      u?.firm_name || u?.department || "",
+      Number(u?.is_active) === 1 ? "ACTIVE" : "DISABLED",
+      v ? v.vehicle_no : "—",
+      v ? (v.vehicle_type || "2W") : "—",
+      v ? (v.vehicle_model || "") : "",
+      v ? (v.category || "") : "",
+      v ? (v.dl_no || "") : "",
+      v ? (v.pass_status || "ACTIVE") : "NO VEHICLE",
+      formatIST(u?.created_at || "")
+    ]);
+
+    appendStyledExcelSheet(wb, {
+      sheetName: "Rider & Vehicles",
+      title: `NCRVS — INDIVIDUAL DOSSIER: ${label}`,
+      headers: ["User ID", "Full Name", "Username", "Role", "Mobile", "Designation", "Dept / Firm", "User Status", "Vehicle No", "Type", "Model", "Category", "DL No", "Pass Status", "Registered (IST)"],
+      rows: profileRows
+    });
+
+    appendStyledExcelSheet(wb, {
+      sheetName: "Entry-Exit History",
+      title: `NCRVS — GATE ENTRY / EXIT HISTORY: ${label}`,
+      headers: ["Log ID", "Vehicle No", "Type", "Owner Name", "Category", "Dept / Firm", "Movement", "Gate", "Guard", "Safety", "Entry Time (IST)", "Exit Time (IST)", "Remarks"],
+      rows: mapGateRowsForExcel(dossier.gateLogs)
+    });
+
+    await downloadExcelWorkbook(wb, `Dossier_${(dossier.targetVeh || u?.username || "Rider").replace(/[^a-zA-Z0-9_-]/g, "")}`);
+    return;
+  }
+
+  const rows = getFilteredReportRows(activeReportTab);
+  if (!rows.length) {
+    showToast("No records to export.", "error");
+    return;
+  }
+
+  if (activeReportTab === "gate") {
+    appendStyledExcelSheet(wb, {
+      sheetName: "Gate & Vehicle Logs",
+      title: "NCRVS — COACHING DEPOT KANPUR | VEHICLE GATE & SAFETY REPORT",
+      headers: ["Log ID", "Vehicle No", "Type", "Owner Name", "Category", "Dept / Firm", "Movement", "Gate", "Guard", "Safety", "Entry Time (IST)", "Exit Time (IST)", "Remarks"],
+      rows: mapGateRowsForExcel(rows)
+    });
+    await downloadExcelWorkbook(wb, "GateLogs");
+  } else if (activeReportTab === "directory") {
+    appendStyledExcelSheet(wb, {
+      sheetName: "Riders & Vehicles",
+      title: "NCRVS — COACHING DEPOT KANPUR | ALL RIDERS & VEHICLES DIRECTORY",
+      headers: ["User ID", "Full Name", "Username", "Role", "Mobile", "Designation", "Dept / Firm", "User Status", "Vehicle No", "Type", "Model", "Category", "DL No", "Pass Status", "Registered (IST)"],
+      rows: mapDirectoryRowsForExcel(rows)
+    });
+    await downloadExcelWorkbook(wb, "RidersVehicles");
+  } else if (activeReportTab === "approvals") {
+    appendStyledExcelSheet(wb, {
+      sheetName: "Approvals & Requests",
+      title: "NCRVS — COACHING DEPOT KANPUR | SELF-REGISTRATION APPROVALS",
+      headers: ["Request Code", "Applicant Name", "Mobile", "Vehicle No", "Type", "Dept / Firm", "Approver", "Status", "Remarks", "Submitted (IST)", "Reviewed (IST)"],
+      rows: mapApprovalsRowsForExcel(rows)
+    });
+    await downloadExcelWorkbook(wb, "Approvals");
+  } else {
+    appendStyledExcelSheet(wb, {
+      sheetName: "Admin Audit Logs",
+      title: "NCRVS — COACHING DEPOT KANPUR | SYSTEM & ADMIN AUDIT LOGS",
+      headers: ["Log ID", "Date & Time (IST)", "Actor Username", "Action", "Target", "Details"],
+      rows: mapAuditRowsForExcel(rows)
+    });
+    await downloadExcelWorkbook(wb, "AuditLogs");
+  }
+}
+
+async function exportAllReportsWorkbook() {
+  if (!window.ExcelJS) {
+    showToast("Excel library still loading, please retry in a moment.", "error");
+    return;
+  }
+  const wb = new window.ExcelJS.Workbook();
+  const dirRows = getFilteredReportRows("directory");
+  const gateRows = getFilteredReportRows("gate");
+  const appRows = getFilteredReportRows("approvals");
+  const audRows = getFilteredReportRows("audit");
+
+  if (dirRows.length) {
+    appendStyledExcelSheet(wb, {
+      sheetName: "Riders & Vehicles",
+      title: "NCRVS — ALL RIDERS & VEHICLES DIRECTORY",
+      headers: ["User ID", "Full Name", "Username", "Role", "Mobile", "Designation", "Dept / Firm", "User Status", "Vehicle No", "Type", "Model", "Category", "DL No", "Pass Status", "Registered (IST)"],
+      rows: mapDirectoryRowsForExcel(dirRows)
+    });
+  }
+  if (gateRows.length) {
+    appendStyledExcelSheet(wb, {
+      sheetName: "Gate Entry-Exit Logs",
+      title: "NCRVS — VEHICLE GATE & SAFETY LOGS",
+      headers: ["Log ID", "Vehicle No", "Type", "Owner Name", "Category", "Dept / Firm", "Movement", "Gate", "Guard", "Safety", "Entry Time (IST)", "Exit Time (IST)", "Remarks"],
+      rows: mapGateRowsForExcel(gateRows)
+    });
+  }
+  if (appRows.length) {
+    appendStyledExcelSheet(wb, {
+      sheetName: "Self-Reg Approvals",
+      title: "NCRVS — SELF-REGISTRATION APPROVALS",
+      headers: ["Request Code", "Applicant Name", "Mobile", "Vehicle No", "Type", "Dept / Firm", "Approver", "Status", "Remarks", "Submitted (IST)", "Reviewed (IST)"],
+      rows: mapApprovalsRowsForExcel(appRows)
+    });
+  }
+  if (audRows.length) {
+    appendStyledExcelSheet(wb, {
+      sheetName: "Admin Audit Logs",
+      title: "NCRVS — SYSTEM & ADMIN AUDIT LOGS",
+      headers: ["Log ID", "Date & Time (IST)", "Actor Username", "Action", "Target", "Details"],
+      rows: mapAuditRowsForExcel(audRows)
+    });
+  }
+
+  if (!wb.worksheets.length) {
+    showToast("No report records available to export.", "error");
+    return;
+  }
+
+  await downloadExcelWorkbook(wb, "MasterReport");
 }
 
 // ==================== GRANULAR PERMISSIONS SYSTEM ====================
@@ -2989,10 +3386,12 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   reviewApproval,
   handleForceChangePassword,
   switchReportTab,
+  openIndividualDossier,
   loadCurrentReport,
   renderCurrentReport,
   clearReportFilters,
   exportStyledExcel,
+  exportAllReportsWorkbook,
   updateExportPreview,
   handleSaveExportSettings,
   toggleTheme
