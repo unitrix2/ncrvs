@@ -84,6 +84,33 @@ async function verifyToken(token, secret) {
   return payload;
 }
 
+async function requireAuth(request, env, secret) {
+  const authHeader = request.headers.get("Authorization") || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  const payload = await verifyToken(token, secret);
+  if (!payload) return { error: jsonResponse({ ok: false, error: "Unauthorized" }, 401) };
+
+  const user = await env.DB.prepare(
+    "SELECT id, username, full_name, role, designation, department, permissions_json, is_active FROM users WHERE id = ?"
+  )
+    .bind(payload.sub)
+    .first();
+
+  if (!user || !user.is_active) {
+    return { error: jsonResponse({ ok: false, error: "Session invalid or account disabled" }, 401) };
+  }
+  return { user };
+}
+
+async function requireSuperAdmin(request, env, secret) {
+  const auth = await requireAuth(request, env, secret);
+  if (auth.error) return auth;
+  if (auth.user.role !== "SUPER_ADMIN") {
+    return { error: jsonResponse({ ok: false, error: "Super Admin access required." }, 403) };
+  }
+  return auth;
+}
+
 async function ensureSuperAdmin(env) {
   const existing = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind("admin").first();
   if (!existing) {
@@ -95,6 +122,15 @@ async function ensureSuperAdmin(env) {
       .bind("admin", hash, "Super Admin", "SUPER_ADMIN", "Depot Super Admin", "Coaching Depot Kanpur", JSON.stringify({ all: true }))
       .run();
   }
+}
+
+function slugKey(str) {
+  return String(str || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 40);
 }
 
 export default {
@@ -139,7 +175,6 @@ export default {
         if (!user) {
           return jsonResponse({ ok: false, error: "Invalid username or password." }, 401);
         }
-
         if (!user.is_active) {
           return jsonResponse({ ok: false, error: "Your account is currently disabled. Contact Super Admin." }, 403);
         }
@@ -150,19 +185,10 @@ export default {
         }
 
         let permissions = {};
-        try {
-          permissions = JSON.parse(user.permissions_json || "{}");
-        } catch {
-          permissions = {};
-        }
+        try { permissions = JSON.parse(user.permissions_json || "{}"); } catch { permissions = {}; }
 
         const token = await signToken(
-          {
-            sub: user.id,
-            username: user.username,
-            role: user.role,
-            exp: Date.now() + 7 * 24 * 60 * 60 * 1000
-          },
+          { sub: user.id, username: user.username, role: user.role, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 },
           secret
         );
 
@@ -188,30 +214,11 @@ export default {
       }
 
       if (path === "/api/auth/me" && request.method === "GET") {
-        const authHeader = request.headers.get("Authorization") || "";
-        const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-        const payload = await verifyToken(token, secret);
-        if (!payload) {
-          return jsonResponse({ ok: false, error: "Unauthorized" }, 401);
-        }
-
-        const user = await env.DB.prepare(
-          "SELECT id, username, full_name, role, designation, department, permissions_json, is_active FROM users WHERE id = ?"
-        )
-          .bind(payload.sub)
-          .first();
-
-        if (!user || !user.is_active) {
-          return jsonResponse({ ok: false, error: "Session invalid or account disabled" }, 401);
-        }
-
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const user = auth.user;
         let permissions = {};
-        try {
-          permissions = JSON.parse(user.permissions_json || "{}");
-        } catch {
-          permissions = {};
-        }
-
+        try { permissions = JSON.parse(user.permissions_json || "{}"); } catch { permissions = {}; }
         return jsonResponse({
           ok: true,
           user: {
@@ -252,10 +259,7 @@ export default {
 
         if (existingPending) {
           return jsonResponse(
-            {
-              ok: false,
-              error: `A pending request (${existingPending.request_code}) already exists for vehicle ${vehicleNo}.`
-            },
+            { ok: false, error: `A pending request (${existingPending.request_code}) already exists for vehicle ${vehicleNo}.` },
             409
           );
         }
@@ -282,9 +286,7 @@ export default {
 
       if (path === "/api/auth/self-register/status" && request.method === "GET") {
         const q = String(url.searchParams.get("q") || "").replace(/\s+/g, "").toUpperCase();
-        if (!q) {
-          return jsonResponse({ ok: false, error: "Enter Request ID or Vehicle Number." }, 400);
-        }
+        if (!q) return jsonResponse({ ok: false, error: "Enter Request ID or Vehicle Number." }, 400);
         const row = await env.DB.prepare(
           `SELECT request_code, full_name, vehicle_no, vehicle_type, status, remarks, created_at, reviewed_at
            FROM self_registration_requests
@@ -293,11 +295,321 @@ export default {
         )
           .bind(q, q)
           .first();
-
-        if (!row) {
-          return jsonResponse({ ok: false, error: "No registration request found for that ID or Vehicle Number." }, 404);
-        }
+        if (!row) return jsonResponse({ ok: false, error: "No registration request found for that ID or Vehicle Number." }, 404);
         return jsonResponse({ ok: true, request: row });
+      }
+
+      // ==================== ADMIN: ROLES (USER TYPES) ====================
+      if (path === "/api/admin/roles" && request.method === "GET") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+
+        const { results } = await env.DB.prepare(`
+          SELECT r.*,
+            (SELECT COUNT(*) FROM users u WHERE u.role = r.role_key) as user_count,
+            (SELECT COUNT(*) FROM form_fields f WHERE f.role_key = r.role_key) as field_count
+          FROM roles r
+          ORDER BY CASE r.role_key WHEN 'SUPER_ADMIN' THEN 0 WHEN 'GUARD' THEN 1 WHEN 'RIDER' THEN 2 WHEN 'SUPERVISOR' THEN 3 ELSE 4 END, r.id ASC
+        `).all();
+        return jsonResponse({ ok: true, roles: results || [] });
+      }
+
+      if (path === "/api/admin/roles" && request.method === "POST") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+
+        const body = await request.json().catch(() => ({}));
+        const roleName = String(body.role_name || "").trim();
+        const rawKey = String(body.role_key || roleName).trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+        const description = String(body.description || "").trim();
+
+        if (!roleName || !rawKey) {
+          return jsonResponse({ ok: false, error: "User Type Name is required." }, 400);
+        }
+
+        const dup = await env.DB.prepare("SELECT id FROM roles WHERE role_key = ?").bind(rawKey).first();
+        if (dup) {
+          return jsonResponse({ ok: false, error: `User Type '${rawKey}' already exists.` }, 409);
+        }
+
+        await env.DB.prepare(
+          "INSERT INTO roles (role_key, role_name, description, default_permissions_json) VALUES (?, ?, ?, ?)"
+        )
+          .bind(rawKey, roleName, description, JSON.stringify({}))
+          .run();
+
+        const starterFields = [
+          ["full_name", "Full Name", "text", "Enter full name", "[]", 1, 1],
+          ["mobile", "Mobile Number", "tel", "10-digit mobile number", "[]", 1, 2],
+          ["designation", "Designation", "text", "Enter designation", "[]", 0, 3],
+          ["aadhaar_no", "Aadhaar Number", "aadhaar", "12-digit Aadhaar number", "[]", 0, 4],
+          ["department", "Department / Section", "text", "e.g. C&W / Electrical", "[]", 0, 5],
+          ["username", "Login Username", "text", "Auto from mobile if blank", "[]", 0, 6],
+          ["password", "Login Password", "password", "Minimum 4 characters", "[]", 1, 7]
+        ];
+        for (const [fKey, fLabel, fType, fPh, fOpts, fReq, fSort] of starterFields) {
+          await env.DB.prepare(
+            "INSERT OR IGNORE INTO form_fields (role_key, field_key, label, field_type, placeholder, options_json, is_required, is_enabled, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)"
+          )
+            .bind(rawKey, fKey, fLabel, fType, fPh, fOpts, fReq, fSort)
+            .run();
+        }
+
+        return jsonResponse({ ok: true, role: { role_key: rawKey, role_name: roleName, description } }, 201);
+      }
+
+      const roleMatch = path.match(/^\/api\/admin\/roles\/([A-Za-z0-9_]+)$/);
+      if (roleMatch && request.method === "PUT") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const roleKey = roleMatch[1].toUpperCase();
+        const body = await request.json().catch(() => ({}));
+        const roleName = String(body.role_name || "").trim();
+        const description = String(body.description || "").trim();
+        if (!roleName) return jsonResponse({ ok: false, error: "Role name is required." }, 400);
+
+        await env.DB.prepare("UPDATE roles SET role_name = ?, description = ? WHERE role_key = ?")
+          .bind(roleName, description, roleKey)
+          .run();
+        return jsonResponse({ ok: true });
+      }
+
+      if (roleMatch && request.method === "DELETE") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const roleKey = roleMatch[1].toUpperCase();
+        if (roleKey === "SUPER_ADMIN") {
+          return jsonResponse({ ok: false, error: "Cannot delete SUPER_ADMIN role." }, 400);
+        }
+        const userCheck = await env.DB.prepare("SELECT COUNT(*) as cnt FROM users WHERE role = ?").bind(roleKey).first();
+        if ((userCheck?.cnt || 0) > 0) {
+          return jsonResponse({ ok: false, error: `Cannot delete '${roleKey}' because ${userCheck.cnt} user(s) exist under it.` }, 409);
+        }
+        await env.DB.prepare("DELETE FROM form_fields WHERE role_key = ?").bind(roleKey).run();
+        await env.DB.prepare("DELETE FROM roles WHERE role_key = ?").bind(roleKey).run();
+        return jsonResponse({ ok: true });
+      }
+
+      // ==================== ADMIN: FORM FIELDS BUILDER ====================
+      const fieldsMatch = path.match(/^\/api\/admin\/roles\/([A-Za-z0-9_]+)\/fields$/);
+      if (fieldsMatch && request.method === "GET") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const roleKey = fieldsMatch[1].toUpperCase();
+        const { results } = await env.DB.prepare(
+          "SELECT * FROM form_fields WHERE role_key = ? ORDER BY sort_order ASC, id ASC"
+        )
+          .bind(roleKey)
+          .all();
+        return jsonResponse({ ok: true, fields: results || [] });
+      }
+
+      if (fieldsMatch && request.method === "POST") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const roleKey = fieldsMatch[1].toUpperCase();
+        const body = await request.json().catch(() => ({}));
+        const label = String(body.label || "").trim();
+        const fieldType = String(body.field_type || "text").trim().toLowerCase();
+        const placeholder = String(body.placeholder || "").trim();
+        const isRequired = body.is_required ? 1 : 0;
+        const isEnabled = body.is_enabled === false ? 0 : 1;
+        const optionsArr = Array.isArray(body.options)
+          ? body.options
+          : String(body.options || "")
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean);
+
+        if (!label) return jsonResponse({ ok: false, error: "Field Label is required." }, 400);
+
+        let fieldKey = slugKey(body.field_key || label);
+        if (!fieldKey) fieldKey = `field_${Date.now()}`;
+
+        const dup = await env.DB.prepare("SELECT id FROM form_fields WHERE role_key = ? AND field_key = ?")
+          .bind(roleKey, fieldKey)
+          .first();
+        if (dup) {
+          fieldKey = `${fieldKey}_${Math.floor(Math.random() * 900 + 100)}`;
+        }
+
+        const maxSort = await env.DB.prepare("SELECT COALESCE(MAX(sort_order), 0) as m FROM form_fields WHERE role_key = ?")
+          .bind(roleKey)
+          .first();
+        const nextOrder = (maxSort?.m || 0) + 1;
+
+        const info = await env.DB.prepare(
+          `INSERT INTO form_fields (role_key, field_key, label, field_type, placeholder, options_json, is_required, is_enabled, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+          .bind(roleKey, fieldKey, label, fieldType, placeholder, JSON.stringify(optionsArr), isRequired, isEnabled, nextOrder)
+          .run();
+
+        return jsonResponse({ ok: true, id: info.meta?.last_row_id, field_key: fieldKey }, 201);
+      }
+
+      const reorderMatch = path.match(/^\/api\/admin\/roles\/([A-Za-z0-9_]+)\/fields\/reorder$/);
+      if (reorderMatch && request.method === "POST") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const roleKey = reorderMatch[1].toUpperCase();
+        const body = await request.json().catch(() => ({}));
+        const orderedIds = Array.isArray(body.ordered_ids) ? body.ordered_ids.map(Number) : [];
+        for (let i = 0; i < orderedIds.length; i++) {
+          await env.DB.prepare("UPDATE form_fields SET sort_order = ? WHERE id = ? AND role_key = ?")
+            .bind(i + 1, orderedIds[i], roleKey)
+            .run();
+        }
+        return jsonResponse({ ok: true });
+      }
+
+      const fieldIdMatch = path.match(/^\/api\/admin\/fields\/(\d+)$/);
+      if (fieldIdMatch && request.method === "PUT") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const fieldId = Number(fieldIdMatch[1]);
+        const existing = await env.DB.prepare("SELECT * FROM form_fields WHERE id = ?").bind(fieldId).first();
+        if (!existing) return jsonResponse({ ok: false, error: "Field not found." }, 404);
+
+        const body = await request.json().catch(() => ({}));
+        const label = body.label !== undefined ? String(body.label).trim() : existing.label;
+        const fieldType = body.field_type !== undefined ? String(body.field_type).trim().toLowerCase() : existing.field_type;
+        const placeholder = body.placeholder !== undefined ? String(body.placeholder).trim() : existing.placeholder;
+        const isRequired = body.is_required !== undefined ? (body.is_required ? 1 : 0) : existing.is_required;
+        const isEnabled = body.is_enabled !== undefined ? (body.is_enabled ? 1 : 0) : existing.is_enabled;
+        let optionsJson = existing.options_json;
+        if (body.options !== undefined) {
+          const arr = Array.isArray(body.options)
+            ? body.options
+            : String(body.options).split(",").map((s) => s.trim()).filter(Boolean);
+          optionsJson = JSON.stringify(arr);
+        }
+
+        await env.DB.prepare(
+          `UPDATE form_fields SET label = ?, field_type = ?, placeholder = ?, options_json = ?, is_required = ?, is_enabled = ?
+           WHERE id = ?`
+        )
+          .bind(label, fieldType, placeholder, optionsJson, isRequired, isEnabled, fieldId)
+          .run();
+
+        return jsonResponse({ ok: true });
+      }
+
+      if (fieldIdMatch && request.method === "DELETE") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const fieldId = Number(fieldIdMatch[1]);
+        await env.DB.prepare("DELETE FROM form_fields WHERE id = ?").bind(fieldId).run();
+        return jsonResponse({ ok: true });
+      }
+
+      // ==================== ADMIN: USERS REGISTRATION & DIRECTORY ====================
+      if (path === "/api/admin/users" && request.method === "GET") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+
+        const roleFilter = String(url.searchParams.get("role") || "").trim().toUpperCase();
+        let query = "SELECT id, username, full_name, role, designation, department, mobile, extra_data_json, is_active, created_at FROM users";
+        const params = [];
+        if (roleFilter) {
+          query += " WHERE role = ?";
+          params.push(roleFilter);
+        }
+        query += " ORDER BY id DESC";
+
+        const stmt = env.DB.prepare(query);
+        const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
+        return jsonResponse({ ok: true, users: results || [] });
+      }
+
+      if (path === "/api/admin/users" && request.method === "POST") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+
+        const body = await request.json().catch(() => ({}));
+        const role = String(body.role || "").trim().toUpperCase();
+        const data = body.data && typeof body.data === "object" ? body.data : body;
+
+        const fullName = String(data.full_name || "").trim();
+        const mobile = String(data.mobile || "").replace(/\D/g, "");
+        const designation = String(data.designation || "").trim();
+        const department = String(data.department || "").trim();
+        const vehicleNo = String(data.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
+        const password = String(data.password || "1234");
+
+        let username = String(data.username || "").trim().toLowerCase().replace(/\s+/g, "");
+        if (!username) {
+          if (vehicleNo) username = vehicleNo.toLowerCase();
+          else if (mobile) username = mobile;
+          else username = `${slugKey(fullName) || "user"}_${Math.floor(Math.random() * 900 + 100)}`;
+        }
+
+        if (!role || !fullName) {
+          return jsonResponse({ ok: false, error: "User Type and Full Name are required." }, 400);
+        }
+
+        const dupUser = await env.DB.prepare("SELECT id FROM users WHERE lower(username) = ?").bind(username).first();
+        if (dupUser) {
+          return jsonResponse({ ok: false, error: `Username '${username}' already exists.` }, 409);
+        }
+
+        const coreKeys = new Set(["full_name", "mobile", "designation", "department", "username", "password"]);
+        const extraData = {};
+        for (const [k, v] of Object.entries(data)) {
+          if (!coreKeys.has(k) && v !== undefined && v !== null && String(v).trim() !== "") {
+            extraData[k] = k === "vehicle_no" ? vehicleNo : String(v).trim();
+          }
+        }
+
+        const passwordHash = await hashPassword(password);
+        const roleRow = await env.DB.prepare("SELECT default_permissions_json FROM roles WHERE role_key = ?").bind(role).first();
+        const permsJson = roleRow?.default_permissions_json || "{}";
+
+        const info = await env.DB.prepare(
+          `INSERT INTO users (username, password_hash, full_name, role, designation, department, mobile, permissions_json, extra_data_json, is_active, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+        )
+          .bind(username, passwordHash, fullName, role, designation, department, mobile, permsJson, JSON.stringify(extraData), auth.user.id)
+          .run();
+
+        await env.DB.prepare(
+          "INSERT INTO audit_logs (actor_id, actor_username, action, target, details_json) VALUES (?, ?, ?, ?, ?)"
+        )
+          .bind(auth.user.id, auth.user.username, "CREATE_USER", username, JSON.stringify({ role, full_name: fullName }))
+          .run();
+
+        return jsonResponse({
+          ok: true,
+          user: { id: info.meta?.last_row_id, username, full_name: fullName, role }
+        }, 201);
+      }
+
+      const userIdMatch = path.match(/^\/api\/admin\/users\/(\d+)$/);
+      if (userIdMatch && request.method === "PATCH") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const userId = Number(userIdMatch[1]);
+        const body = await request.json().catch(() => ({}));
+        if (userId === auth.user.id && body.is_active === false) {
+          return jsonResponse({ ok: false, error: "You cannot disable your own Super Admin account." }, 400);
+        }
+        if (body.is_active !== undefined) {
+          await env.DB.prepare("UPDATE users SET is_active = ?, updated_at = datetime('now') WHERE id = ?")
+            .bind(body.is_active ? 1 : 0, userId)
+            .run();
+        }
+        return jsonResponse({ ok: true });
+      }
+
+      if (userIdMatch && request.method === "DELETE") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const userId = Number(userIdMatch[1]);
+        if (userId === auth.user.id) {
+          return jsonResponse({ ok: false, error: "You cannot delete your own Super Admin account." }, 400);
+        }
+        await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
+        return jsonResponse({ ok: true });
       }
 
       return jsonResponse({ ok: false, error: "Not Found" }, 404);

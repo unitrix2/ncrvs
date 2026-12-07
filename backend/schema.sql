@@ -1,5 +1,5 @@
 -- NCRVS (Coaching Depot Kanpur - Vehicle Safety & Gate Control System)
--- D1 Database Schema (Phase 1: Auth, RBAC Foundation & Self-Registration)
+-- D1 Database Schema (Phase 1 + Phase 2: Roles, Dynamic Form Fields & Users)
 
 CREATE TABLE IF NOT EXISTS roles (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8,6 +8,21 @@ CREATE TABLE IF NOT EXISTS roles (
   description TEXT DEFAULT '',
   default_permissions_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS form_fields (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  role_key TEXT NOT NULL,
+  field_key TEXT NOT NULL,
+  label TEXT NOT NULL,
+  field_type TEXT NOT NULL DEFAULT 'text',
+  placeholder TEXT DEFAULT '',
+  options_json TEXT DEFAULT '[]',
+  is_required INTEGER NOT NULL DEFAULT 0,
+  is_enabled INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(role_key, field_key)
 );
 
 CREATE TABLE IF NOT EXISTS users (
@@ -20,6 +35,7 @@ CREATE TABLE IF NOT EXISTS users (
   department TEXT DEFAULT '',
   mobile TEXT DEFAULT '',
   permissions_json TEXT NOT NULL DEFAULT '{}',
+  extra_data_json TEXT NOT NULL DEFAULT '{}',
   is_active INTEGER NOT NULL DEFAULT 1,
   created_by INTEGER,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -53,10 +69,3 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   details_json TEXT DEFAULT '{}',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
-
--- Seed default roles
-INSERT OR IGNORE INTO roles (role_key, role_name, description, default_permissions_json) VALUES
-  ('SUPER_ADMIN', 'Super Admin', 'Full system control including users, roles, permissions, and safety rules', '{"all":true}'),
-  ('SUPERVISOR', 'Supervisor (SSE / OS / Ch.OS)', 'Section in-charge with approval and monitoring permissions', '{"view_dashboard":true,"approve_requests":true,"view_logs":true,"manage_section_vehicles":true}'),
-  ('GUARD', 'Security Guard', 'Gate entry/exit scanning and safety inspection permissions', '{"gate_scan":true,"issue_visitor_pass":true,"safety_check":true}'),
-  ('STAFF', 'Staff / Employee', 'Registered depot staff with vehicle pass and self check-in access', '{"view_own_pass":true,"self_checkin":true}');
