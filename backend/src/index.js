@@ -519,7 +519,22 @@ export default {
 
         const stmt = env.DB.prepare(query);
         const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
-        return jsonResponse({ ok: true, users: results || [] });
+        const { results: allVehicles } = await env.DB.prepare(
+          "SELECT id, user_id, vehicle_no, vehicle_type, vehicle_model, category, dl_no, pass_status, is_primary, created_at FROM vehicles ORDER BY is_primary DESC, id ASC"
+        ).all();
+
+        const vehMap = {};
+        for (const v of allVehicles || []) {
+          if (!vehMap[v.user_id]) vehMap[v.user_id] = [];
+          vehMap[v.user_id].push(v);
+        }
+
+        const usersWithVehicles = (results || []).map((u) => ({
+          ...u,
+          vehicles: vehMap[u.id] || []
+        }));
+
+        return jsonResponse({ ok: true, users: usersWithVehicles });
       }
 
       if (path === "/api/admin/users" && request.method === "POST") {
@@ -553,6 +568,13 @@ export default {
           return jsonResponse({ ok: false, error: `Username '${username}' already exists.` }, 409);
         }
 
+        if (vehicleNo) {
+          const dupVeh = await env.DB.prepare("SELECT id FROM vehicles WHERE vehicle_no = ?").bind(vehicleNo).first();
+          if (dupVeh) {
+            return jsonResponse({ ok: false, error: `Vehicle '${vehicleNo}' is already registered. Use '+ Add Vehicle' on an existing user or check the directory.` }, 409);
+          }
+        }
+
         const coreKeys = new Set(["full_name", "mobile", "designation", "department", "username", "password"]);
         const extraData = {};
         for (const [k, v] of Object.entries(data)) {
@@ -572,16 +594,76 @@ export default {
           .bind(username, passwordHash, fullName, role, designation, department, mobile, permsJson, JSON.stringify(extraData), auth.user.id)
           .run();
 
+        const newUserId = info.meta?.last_row_id;
+        if (vehicleNo && newUserId) {
+          await env.DB.prepare(
+            `INSERT INTO vehicles (user_id, vehicle_no, vehicle_type, vehicle_model, category, dl_no, vehicle_photo, pass_status, is_primary)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', 1)`
+          )
+            .bind(
+              newUserId,
+              vehicleNo,
+              String(data.vehicle_type || "2W").trim(),
+              String(data.vehicle_model || "").trim(),
+              String(data.category || "").trim(),
+              String(data.dl_no || "").trim(),
+              String(data.vehicle_photo || "").trim()
+            )
+            .run();
+        }
+
         await env.DB.prepare(
           "INSERT INTO audit_logs (actor_id, actor_username, action, target, details_json) VALUES (?, ?, ?, ?, ?)"
         )
-          .bind(auth.user.id, auth.user.username, "CREATE_USER", username, JSON.stringify({ role, full_name: fullName }))
+          .bind(auth.user.id, auth.user.username, "CREATE_USER", username, JSON.stringify({ role, full_name: fullName, vehicle_no: vehicleNo }))
           .run();
 
         return jsonResponse({
           ok: true,
-          user: { id: info.meta?.last_row_id, username, full_name: fullName, role }
+          user: { id: newUserId, username, full_name: fullName, role }
         }, 201);
+      }
+
+      const userVehMatch = path.match(/^\/api\/admin\/users\/(\d+)\/vehicles$/);
+      if (userVehMatch && request.method === "POST") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const userId = Number(userVehMatch[1]);
+        const body = await request.json().catch(() => ({}));
+        const vehicleNo = String(body.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
+        const vehicleType = String(body.vehicle_type || "2W").trim();
+        const vehicleModel = String(body.vehicle_model || "").trim();
+        const category = String(body.category || "").trim();
+        const dlNo = String(body.dl_no || "").trim();
+        const vehiclePhoto = String(body.vehicle_photo || "").trim();
+
+        if (!vehicleNo) return jsonResponse({ ok: false, error: "Vehicle Number is required." }, 400);
+
+        const dupVeh = await env.DB.prepare("SELECT id FROM vehicles WHERE vehicle_no = ?").bind(vehicleNo).first();
+        if (dupVeh) return jsonResponse({ ok: false, error: `Vehicle '${vehicleNo}' is already registered.` }, 409);
+
+        const info = await env.DB.prepare(
+          `INSERT INTO vehicles (user_id, vehicle_no, vehicle_type, vehicle_model, category, dl_no, vehicle_photo, pass_status, is_primary)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', 0)`
+        )
+          .bind(userId, vehicleNo, vehicleType, vehicleModel, category, dlNo, vehiclePhoto)
+          .run();
+
+        await env.DB.prepare(
+          "INSERT INTO audit_logs (actor_id, actor_username, action, target, details_json) VALUES (?, ?, ?, ?, ?)"
+        )
+          .bind(auth.user.id, auth.user.username, "ADD_VEHICLE", vehicleNo, JSON.stringify({ user_id: userId, vehicle_type: vehicleType }))
+          .run();
+
+        return jsonResponse({ ok: true, id: info.meta?.last_row_id, vehicle_no: vehicleNo }, 201);
+      }
+
+      const vehIdMatch = path.match(/^\/api\/admin\/vehicles\/(\d+)$/);
+      if (vehIdMatch && request.method === "DELETE") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        await env.DB.prepare("DELETE FROM vehicles WHERE id = ?").bind(Number(vehIdMatch[1])).run();
+        return jsonResponse({ ok: true });
       }
 
       const userIdMatch = path.match(/^\/api\/admin\/users\/(\d+)$/);
@@ -589,13 +671,30 @@ export default {
         const auth = await requireSuperAdmin(request, env, secret);
         if (auth.error) return auth.error;
         const userId = Number(userIdMatch[1]);
+        const existing = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first();
+        if (!existing) return jsonResponse({ ok: false, error: "User not found." }, 404);
+
         const body = await request.json().catch(() => ({}));
         if (userId === auth.user.id && body.is_active === false) {
           return jsonResponse({ ok: false, error: "You cannot disable your own Super Admin account." }, 400);
         }
-        if (body.is_active !== undefined) {
-          await env.DB.prepare("UPDATE users SET is_active = ?, updated_at = datetime('now') WHERE id = ?")
-            .bind(body.is_active ? 1 : 0, userId)
+
+        const nextActive = body.is_active !== undefined ? (body.is_active ? 1 : 0) : existing.is_active;
+        const nextRole = body.role !== undefined ? String(body.role).trim().toUpperCase() : existing.role;
+        const nextDesig = body.designation !== undefined ? String(body.designation).trim() : existing.designation;
+        const nextDept = body.department !== undefined ? String(body.department).trim() : existing.department;
+
+        await env.DB.prepare(
+          "UPDATE users SET is_active = ?, role = ?, designation = ?, department = ?, updated_at = datetime('now') WHERE id = ?"
+        )
+          .bind(nextActive, nextRole, nextDesig, nextDept, userId)
+          .run();
+
+        if (body.role !== undefined && nextRole !== existing.role) {
+          await env.DB.prepare(
+            "INSERT INTO audit_logs (actor_id, actor_username, action, target, details_json) VALUES (?, ?, ?, ?, ?)"
+          )
+            .bind(auth.user.id, auth.user.username, "PROMOTE_USER", existing.username, JSON.stringify({ from: existing.role, to: nextRole, designation: nextDesig }))
             .run();
         }
         return jsonResponse({ ok: true });
@@ -608,6 +707,7 @@ export default {
         if (userId === auth.user.id) {
           return jsonResponse({ ok: false, error: "You cannot delete your own Super Admin account." }, 400);
         }
+        await env.DB.prepare("DELETE FROM vehicles WHERE user_id = ?").bind(userId).run();
         await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
         return jsonResponse({ ok: true });
       }

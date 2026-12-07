@@ -363,19 +363,45 @@ function renderDynamicRegForm() {
   enhanceAllSelects(grid);
 }
 
+// ==================== VERHOEFF AADHAAR VERIFICATION (FROM NCC-BIKE-SECURITY) ====================
+const VERHOEFF_D = [
+  [0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],
+  [5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]
+];
+const VERHOEFF_P = [
+  [0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],
+  [9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]
+];
+
+function verifyAadhaarClient(raw) {
+  const d = String(raw || "").replace(/\D/g, "").slice(0, 12);
+  if (!d) return { status: "EMPTY", valid: false, digits: "" };
+  if (d.length < 12) return { status: "INCOMPLETE", valid: false, digits: d };
+  if (d[0] === "0" || d[0] === "1" || /^(\d)\1{11}$/.test(d)) {
+    return { status: "INVALID", valid: false, digits: d };
+  }
+  let c = 0;
+  for (let i = 0; i < 12; i++) {
+    c = VERHOEFF_D[c][VERHOEFF_P[i % 8][Number(d[11 - i])]];
+  }
+  return c === 0
+    ? { status: "VALID", valid: true, digits: d }
+    : { status: "INVALID", valid: false, digits: d };
+}
+
 function handleAadhaarLive(input) {
   input.value = input.value.replace(/\D/g, "").slice(0, 12);
   const iconEl = $(`${input.id}_icon`);
-  const len = input.value.length;
+  const res = verifyAadhaarClient(input.value);
 
   input.classList.remove("aadhaar-valid", "aadhaar-invalid");
   if (!iconEl) return;
 
-  if (len === 0) {
+  if (res.status === "EMPTY") {
     iconEl.classList.add("hidden");
     iconEl.classList.remove("valid", "invalid");
     iconEl.innerHTML = "";
-  } else if (len === 12) {
+  } else if (res.valid) {
     input.classList.add("aadhaar-valid");
     iconEl.classList.remove("hidden", "invalid");
     iconEl.classList.add("valid");
@@ -405,8 +431,8 @@ async function handleCreateUser(e) {
       el.focus();
       return;
     }
-    if (f.field_type === "aadhaar" && val && val.length !== 12) {
-      errEl.textContent = `${f.label} must be exactly 12 digits.`;
+    if (f.field_type === "aadhaar" && val && !verifyAadhaarClient(val).valid) {
+      errEl.textContent = `${f.label} is invalid (failed 12-digit Verhoeff check).`;
       errEl.classList.remove("hidden");
       el.focus();
       return;
@@ -436,10 +462,12 @@ function renderUsersList() {
   if (!host) return;
   const q = ($("users-search")?.value || "").trim().toLowerCase();
   const filtered = state.users.filter((u) => {
+    const vehText = (u.vehicles || []).map((v) => v.vehicle_no).join(" ").toLowerCase();
     const matchesSearch = !q ||
       u.full_name.toLowerCase().includes(q) ||
       u.username.toLowerCase().includes(q) ||
       (u.mobile || "").includes(q) ||
+      vehText.includes(q) ||
       (u.extra_data_json || "").toLowerCase().includes(q);
     return matchesSearch;
   });
@@ -452,28 +480,124 @@ function renderUsersList() {
 
   host.innerHTML = filtered
     .map((u) => {
-      let extra = {};
-      try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
-      const veh = extra.vehicle_no ? ` &bull; ${extra.vehicle_no}` : "";
       const mob = u.mobile ? ` &bull; ${u.mobile}` : "";
       const statusText = Number(u.is_active) === 1 ? "Active" : "Disabled";
       const isMainAdmin = u.username === "admin";
+      const vehicles = u.vehicles || [];
+      const vehChipsHtml = vehicles
+        .map((v) => `<span class="veh-chip">${esc(v.vehicle_no)} <small>${esc(v.vehicle_type)}</small><button type="button" class="veh-chip-del" title="Remove vehicle" onclick="deleteExtraVehicle(${v.id}, '${esc(v.vehicle_no)}')">&times;</button></span>`)
+        .join("");
+
       return `<div class="user-row">
-        <div class="user-row-left">
-          <div class="u-avatar">${esc(u.full_name.charAt(0).toUpperCase())}</div>
-          <div class="u-info">
-            <strong>${esc(u.full_name)} <span class="mono" style="color:var(--text-muted);font-weight:500;">@${esc(u.username)}</span></strong>
-            <span>${esc(u.designation || u.department || "Depot User")}${esc(mob)}${esc(veh)}</span>
+        <div class="user-row-top">
+          <div class="user-row-left">
+            <div class="u-avatar">${esc(u.full_name.charAt(0).toUpperCase())}</div>
+            <div class="u-info">
+              <strong>${esc(u.full_name)} <span class="mono" style="color:var(--text-muted);font-weight:500;">@${esc(u.username)}</span></strong>
+              <span>${esc(u.designation || u.department || "Depot User")}${esc(mob)}</span>
+            </div>
+          </div>
+          <div class="user-row-actions">
+            <span class="badge-role">${esc(u.role)}</span>
+            ${isMainAdmin ? "" : `<button type="button" class="btn-promote" onclick="openPromoteModal(${u.id})">Promote</button>
+            <button type="button" class="toggle-chip ${Number(u.is_active) === 1 ? "vis-on" : ""}" onclick="toggleUserActive(${u.id}, ${Number(u.is_active) === 1 ? "false" : "true"})">${statusText}</button>
+            <button type="button" class="btn-icon danger" title="Delete User" onclick="deleteUser(${u.id}, '${esc(u.full_name)}')">&times;</button>`}
           </div>
         </div>
-        <div class="user-row-actions">
-          <span class="badge-role">${esc(u.role)}</span>
-          ${isMainAdmin ? "" : `<button type="button" class="toggle-chip ${Number(u.is_active) === 1 ? "vis-on" : ""}" onclick="toggleUserActive(${u.id}, ${Number(u.is_active) === 1 ? "false" : "true"})">${statusText}</button>
-          <button type="button" class="btn-icon danger" title="Delete User" onclick="deleteUser(${u.id}, '${esc(u.full_name)}')">&times;</button>`}
-        </div>
+        ${isMainAdmin ? "" : `<div class="user-vehicles-bar">
+          ${vehChipsHtml}
+          <button type="button" class="btn-add-veh" onclick="openVehicleModal(${u.id}, '${esc(u.full_name)}')">+ Add Vehicle</button>
+        </div>`}
       </div>`;
     })
     .join("");
+}
+
+function openPromoteModal(userId) {
+  const user = state.users.find((u) => u.id === userId);
+  if (!user) return;
+  $("promote-user-id").value = user.id;
+  $("promote-user-lbl").textContent = `${user.full_name} (@${user.username}) — Current: ${user.role}`;
+  const sel = $("promote-role-select");
+  sel.innerHTML = state.roles
+    .filter((r) => r.role_key !== "SUPER_ADMIN")
+    .map((r) => `<option value="${esc(r.role_key)}">${esc(r.role_name)} (${esc(r.role_key)})</option>`)
+    .join("");
+  sel.value = user.role;
+  syncCustomSelect(sel);
+  $("promote-designation").value = user.designation || "";
+  $("promote-department").value = user.department || "";
+  $("promote-modal").classList.remove("hidden");
+}
+
+function closePromoteModal() {
+  $("promote-modal").classList.add("hidden");
+}
+
+async function handlePromoteUser(e) {
+  e.preventDefault();
+  const userId = $("promote-user-id").value;
+  const role = $("promote-role-select").value;
+  const designation = $("promote-designation").value.trim();
+  const department = $("promote-department").value.trim();
+  try {
+    await apiFetch(`/api/admin/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role, designation, department })
+    });
+    closePromoteModal();
+    showToast(`User promoted / updated to ${role}!`, "success");
+    await loadAdminWorkspace();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function openVehicleModal(userId, fullName) {
+  $("veh-modal-user-id").value = userId;
+  $("veh-modal-user-lbl").textContent = `Attach additional vehicle to ${fullName}`;
+  $("extra-veh-no").value = "";
+  $("extra-veh-model").value = "";
+  $("extra-veh-dl").value = "";
+  syncCustomSelect($("extra-veh-type"));
+  $("vehicle-modal").classList.remove("hidden");
+}
+
+function closeVehicleModal() {
+  $("vehicle-modal").classList.add("hidden");
+}
+
+async function handleAddExtraVehicle(e) {
+  e.preventDefault();
+  const userId = $("veh-modal-user-id").value;
+  const payload = {
+    vehicle_no: $("extra-veh-no").value.trim(),
+    vehicle_type: $("extra-veh-type").value,
+    vehicle_model: $("extra-veh-model").value.trim(),
+    dl_no: $("extra-veh-dl").value.trim()
+  };
+  try {
+    await apiFetch(`/api/admin/users/${userId}/vehicles`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    closeVehicleModal();
+    showToast(`Added vehicle ${payload.vehicle_no}!`, "success");
+    await loadAdminWorkspace();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function deleteExtraVehicle(vehId, vehNo) {
+  if (!confirm(`Remove vehicle "${vehNo}"?`)) return;
+  try {
+    await apiFetch(`/api/admin/vehicles/${vehId}`, { method: "DELETE" });
+    showToast(`Removed vehicle ${vehNo}.`, "success");
+    await loadAdminWorkspace();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
 }
 
 async function toggleUserActive(id, nextState) {
@@ -1158,7 +1282,14 @@ Object.assign(window, {
   switchCameraFacing,
   captureCameraPhoto,
   handlePhotoFileSelect,
-  clearPhotoField
+  clearPhotoField,
+  openPromoteModal,
+  closePromoteModal,
+  handlePromoteUser,
+  openVehicleModal,
+  closeVehicleModal,
+  handleAddExtraVehicle,
+  deleteExtraVehicle
 });
 
 document.addEventListener("DOMContentLoaded", init);

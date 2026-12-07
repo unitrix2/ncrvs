@@ -774,6 +774,98 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: PROMOTE / ASSIGN USER ROLE ==================== -->
+  <div id="promote-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closePromoteModal()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h3>Promote / Update Role</h3>
+          <span class="muted-sm" id="promote-user-lbl">User</span>
+        </div>
+        <button type="button" class="btn-close" onclick="closePromoteModal()">&times;</button>
+      </div>
+      <form onsubmit="handlePromoteUser(event)">
+        <input type="hidden" id="promote-user-id" value="" />
+        <div class="field">
+          <label for="promote-role-select">Assign User Type / Role *</label>
+          <div class="input-wrap no-icon">
+            <select id="promote-role-select" required></select>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="promote-designation">Designation (e.g. SSE / OS / Ch.OS)</label>
+            <div class="input-wrap no-icon">
+              <input id="promote-designation" type="text" placeholder="e.g. SSE / Section In-Charge" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="promote-department">Section / Department</label>
+            <div class="input-wrap no-icon">
+              <input id="promote-department" type="text" placeholder="e.g. C&amp;W / Electrical" />
+            </div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost-sm" onclick="closePromoteModal()">Cancel</button>
+          <button type="submit" class="btn-primary sm-btn">Save Role &amp; Promote</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: ADD EXTRA VEHICLE TO USER ==================== -->
+  <div id="vehicle-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeVehicleModal()">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h3>Add Another Vehicle</h3>
+          <span class="muted-sm" id="veh-modal-user-lbl">Attach bike/car to this user</span>
+        </div>
+        <button type="button" class="btn-close" onclick="closeVehicleModal()">&times;</button>
+      </div>
+      <form onsubmit="handleAddExtraVehicle(event)">
+        <input type="hidden" id="veh-modal-user-id" value="" />
+        <div class="grid-2">
+          <div class="field">
+            <label for="extra-veh-no">Vehicle Number (No Space) *</label>
+            <div class="input-wrap no-icon">
+              <input id="extra-veh-no" class="mono uppercase" type="text" placeholder="UP78CD5678" oninput="this.value=this.value.replace(/\s+/g,'').toUpperCase()" required />
+            </div>
+          </div>
+          <div class="field">
+            <label for="extra-veh-type">Vehicle Type *</label>
+            <div class="input-wrap no-icon">
+              <select id="extra-veh-type">
+                <option value="2W">2-Wheeler (Bike / Scooter)</option>
+                <option value="4W">4-Wheeler (Car / Jeep)</option>
+                <option value="COMMERCIAL">Commercial / Utility</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="extra-veh-model">Model / Make (Optional)</label>
+            <div class="input-wrap no-icon">
+              <input id="extra-veh-model" type="text" placeholder="e.g. Swift / Splendor" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="extra-veh-dl">Driving License No.</label>
+            <div class="input-wrap no-icon">
+              <input id="extra-veh-dl" type="text" placeholder="Optional DL No." />
+            </div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost-sm" onclick="closeVehicleModal()">Cancel</button>
+          <button type="submit" class="btn-primary emerald sm-btn">Add Vehicle</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script src="js/app.js"></script>
 </body>
 </html>

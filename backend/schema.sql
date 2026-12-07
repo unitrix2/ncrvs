@@ -69,3 +69,17 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   details_json TEXT DEFAULT '{}',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS vehicles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  vehicle_no TEXT UNIQUE NOT NULL,
+  vehicle_type TEXT NOT NULL DEFAULT '2W',
+  vehicle_model TEXT DEFAULT '',
+  category TEXT DEFAULT '',
+  dl_no TEXT DEFAULT '',
+  vehicle_photo TEXT DEFAULT '',
+  pass_status TEXT NOT NULL DEFAULT 'ACTIVE',
+  is_primary INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
