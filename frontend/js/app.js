@@ -564,6 +564,15 @@ async function handleCreateUser(e) {
 }
 
 let usersFilterRole = "";
+let usersViewMode = localStorage.getItem("ncrvs_users_view") || "card";
+
+function setUsersViewMode(mode) {
+  usersViewMode = mode === "table" ? "table" : "card";
+  localStorage.setItem("ncrvs_users_view", usersViewMode);
+  if ($("dir-view-card")) $("dir-view-card").classList.toggle("active", usersViewMode === "card");
+  if ($("dir-view-table")) $("dir-view-table").classList.toggle("active", usersViewMode === "table");
+  renderUsersList();
+}
 
 function setUsersRoleFilter(roleKey) {
   usersFilterRole = roleKey;
@@ -618,10 +627,81 @@ function renderUsersList() {
   });
 
   $("users-count-lbl").textContent = filtered.length;
+  if ($("dir-view-card")) $("dir-view-card").classList.toggle("active", usersViewMode === "card");
+  if ($("dir-view-table")) $("dir-view-table").classList.toggle("active", usersViewMode === "table");
+
   if (!filtered.length) {
+    host.className = "";
     host.innerHTML = `<div class="glass-panel muted-sm">No matching users found.</div>`;
     return;
   }
+
+  if (usersViewMode === "table") {
+    host.className = "";
+    const rowsHtml = filtered
+      .map((u) => {
+        const roleObj = state.roles.find((r) => r.role_key === u.role);
+        const roleLabel = roleObj ? roleObj.role_name : u.role;
+        const roleClass = u.role === "SUPER_ADMIN" ? "admin" : u.role === "GUARD" ? "guard" : u.role === "RIDER" ? "rider" : "";
+        const isActive = Number(u.is_active) === 1;
+        const isMainAdmin = u.username === "admin";
+        const vehicles = u.vehicles || [];
+        const vehChipsHtml = vehicles
+          .map((v) => `<span class="veh-chip">${esc(v.vehicle_no)} <small>${esc(v.vehicle_type)}</small><button type="button" class="veh-chip-del" title="Remove vehicle" onclick="deleteExtraVehicle(${v.id}, '${esc(v.vehicle_no)}')">&times;</button></span>`)
+          .join("");
+
+        return `<tr>
+          <td>
+            <div class="tbl-user">
+              <div class="tbl-avatar">
+                ${esc(u.full_name.charAt(0).toUpperCase())}
+                <span class="u-status-dot ${isActive ? "" : "off"}"></span>
+              </div>
+              <div>
+                <strong>${esc(u.full_name)}</strong>
+                <span class="mono">@${esc(u.username)}</span>
+              </div>
+            </div>
+          </td>
+          <td><span class="u-role-tag ${roleClass}">${esc(roleLabel)}</span></td>
+          <td>${esc(u.designation || u.department || "Depot User")}</td>
+          <td class="mono">${esc(u.mobile || "—")}</td>
+          <td><button type="button" class="pass-pill" onclick="toggleShowPass(this, '${esc(u.admin_plain_pass || "1234")}')">&#128273; &bull;&bull;&bull;&bull;</button></td>
+          <td>
+            ${isMainAdmin ? `<span class="muted-sm">—</span>` : `<div class="tbl-vehicles">${vehChipsHtml}<button type="button" class="btn-add-veh" onclick="openVehicleModal(${u.id}, '${esc(u.full_name)}')">+ Add</button></div>`}
+          </td>
+          <td>
+            <div class="tbl-actions">
+              <button type="button" class="btn-icon" title="Edit User" onclick="openEditUserModal(${u.id})">&#9998;</button>
+              ${isMainAdmin ? "" : `<button type="button" class="btn-promote" onclick="openPromoteModal(${u.id})">Promote</button>
+              <button type="button" class="btn-promote" style="border-color:rgba(16,185,129,0.35);background:rgba(16,185,129,0.12);color:#6ee7b7;" onclick="openUserPermsModal(${u.id})">Perms</button>
+              <button type="button" class="btn-icon danger" title="Delete User" onclick="deleteUser(${u.id}, '${esc(u.full_name)}')">&times;</button>`}
+            </div>
+          </td>
+        </tr>`;
+      })
+      .join("");
+
+    host.innerHTML = `<div class="dir-table-wrap">
+      <table class="dir-table">
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Role</th>
+            <th>Designation / Dept</th>
+            <th>Mobile</th>
+            <th>Password</th>
+            <th>Vehicles</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>`;
+    return;
+  }
+
+  host.className = "dir-cards-grid";
 
   host.innerHTML = filtered
     .map((u) => {
@@ -1784,6 +1864,7 @@ async function handleSaveUserPerms(e) {
   closeUserPermsModal,
   handleSaveUserPerms,
   setUsersRoleFilter,
+  setUsersViewMode,
   addConditionRuleRow
 });
 
