@@ -4096,6 +4096,116 @@ html, body {
   border: 1px solid var(--border);
 }
 
+.stk-acc-stack {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .stk-acc-stack {
+    grid-template-columns: 1fr;
+  }
+}
+
+.stk-accordion-card {
+  border-radius: 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  transition: border-color 0.2s ease;
+}
+
+.stk-accordion-card:hover {
+  border-color: var(--border-strong);
+}
+
+.stk-acc-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stk-acc-left {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.stk-acc-left strong {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.stk-acc-left small {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.stk-acc-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.stk-acc-ico svg { width: 16px; height: 16px; }
+.stk-acc-ico.amber { background: rgba(245, 158, 11, 0.14); color: var(--amber); }
+.stk-acc-ico.emerald { background: rgba(16, 185, 129, 0.14); color: var(--emerald); }
+
+.stk-acc-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.stk-acc-badge {
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-soft);
+}
+
+.stk-acc-chev {
+  width: 15px;
+  height: 15px;
+  color: var(--text-muted);
+  transition: transform 0.2s ease;
+}
+
+.stk-acc-trigger.open .stk-acc-chev {
+  transform: rotate(180deg);
+}
+
+.stk-acc-body {
+  padding: 0.75rem 0.85rem 0.85rem;
+  border-top: 1px solid var(--border);
+}
+
+[data-theme="light"] .stk-acc-ico.amber { color: #b45309; }
+[data-theme="light"] .stk-acc-ico.emerald { color: #047857; }
+[data-theme="light"] .stk-acc-badge { background: rgba(15, 23, 42, 0.07); color: #334155; }
+
 .stk-sub-title {
   font-size: 0.75rem;
   font-weight: 800;

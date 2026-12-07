@@ -4146,9 +4146,25 @@ function getStickerUnitDimsMm() {
   return { w: rawW, h: rawH, halfW: rawW, halfH: rawH, isPair: false, pairDir: "NONE" };
 }
 
+function toggleStkAccordion(bodyId, triggerBtn) {
+  const body = $(bodyId);
+  if (!body) return;
+  const isHidden = body.classList.toggle("hidden");
+  triggerBtn?.classList.toggle("open", !isHidden);
+}
+
+function updateStickerFieldCountBadges() {
+  const pfIds = ["pf-header", "pf-bike-id", "pf-veh", "pf-rider", "pf-dept", "pf-cat", "pf-mobile", "pf-photo"];
+  const qfIds = ["qf-veh", "qf-rider", "qf-cat", "qf-dept", "qf-mobile"];
+  const pfCnt = pfIds.filter((id) => $(id)?.checked).length + (($("pf-aadhaar")?.value || "HIDDEN") !== "HIDDEN" ? 1 : 0);
+  const qfCnt = qfIds.filter((id) => $(id)?.checked).length + (($("qf-aadhaar")?.value || "HIDDEN") !== "HIDDEN" ? 1 : 0);
+  if ($("pf-count-badge")) $("pf-count-badge").textContent = `${pfCnt} active`;
+  if ($("qf-count-badge")) $("qf-count-badge").textContent = `${qfCnt} active`;
+}
+
 function renderStickerHalfSvg(item, W, H, halfRole = "") {
   const marginMm = Math.max(0, Math.min(25, Number($("stk-margin")?.value || 4)));
-  const PAD = Math.min(marginMm * 10, Math.min(W, H) * 0.12);
+  const PAD = Math.min(marginMm * 10, Math.min(W, H) * 0.35);
   const innerW = Math.max(60, W - PAD * 2);
   const cx = W / 2;
   const st = stickerElementStyles;
@@ -4337,6 +4353,7 @@ function buildStickerStandaloneSvg(item, qrOnly = false) {
 
 let stickerPreviewTimer = null;
 function updateStickerPreview() {
+  updateStickerFieldCountBadges();
   clearTimeout(stickerPreviewTimer);
   stickerPreviewTimer = setTimeout(renderStickerPreviewImmediate, 35);
 }
@@ -4897,6 +4914,7 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   onStickerDimInput,
   onSlipModeChange,
   toggleStyleCustomizer,
+  toggleStkAccordion,
   applyStickerStylePreset,
   selectStyleTarget,
   patchActiveStyle,

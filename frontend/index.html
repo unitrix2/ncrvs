@@ -927,66 +927,94 @@
               </div>
             </div>
 
-            <!-- Row 2: 2-Column Printed Fields vs QR Embedded Fields -->
-            <div class="grid-2" style="gap:0.9rem;margin-bottom:0.85rem;">
-              <div class="stk-sub-panel">
-                <div class="stk-sub-title">Visible Printed Text Fields on Slip</div>
-                <div class="exp-fields-grid" style="margin-bottom:0.65rem;">
-                  <label class="exp-field-chk"><input id="pf-header" type="checkbox" checked onchange="updateStickerPreview()" /><span>Header</span></label>
-                  <label class="exp-field-chk"><input id="pf-bike-id" type="checkbox" checked onchange="updateStickerPreview()" /><span>Vehicle ID</span></label>
-                  <label class="exp-field-chk"><input id="pf-veh" type="checkbox" checked onchange="updateStickerPreview()" /><span>Vehicle No</span></label>
-                  <label class="exp-field-chk"><input id="pf-rider" type="checkbox" checked onchange="updateStickerPreview()" /><span>Rider Name</span></label>
-                  <label class="exp-field-chk"><input id="pf-dept" type="checkbox" checked onchange="updateStickerPreview()" /><span>Dept / Firm</span></label>
-                  <label class="exp-field-chk"><input id="pf-cat" type="checkbox" onchange="updateStickerPreview()" /><span>Category</span></label>
-                  <label class="exp-field-chk"><input id="pf-mobile" type="checkbox" onchange="updateStickerPreview()" /><span>Mobile</span></label>
-                  <label class="exp-field-chk"><input id="pf-photo" type="checkbox" onchange="updateStickerPreview()" /><span>Rider Photo</span></label>
-                </div>
-                <div class="grid-3" style="gap:0.5rem;">
-                  <div class="field" style="margin:0;">
-                    <label for="stk-header-text">Header Text</label>
-                    <div class="input-wrap no-icon"><input id="stk-header-text" type="text" value="NCRVS • KANPUR DEPOT" oninput="updateStickerPreview()" /></div>
+            <!-- Row 2: Collapsible Printed Fields & QR Embedded Fields Accordions -->
+            <div class="stk-acc-stack" style="margin-bottom:0.85rem;">
+              <div class="stk-accordion-card">
+                <button type="button" class="stk-acc-trigger" onclick="toggleStkAccordion('stk-acc-printed', this)">
+                  <span class="stk-acc-left">
+                    <span class="stk-acc-ico amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg></span>
+                    <span>
+                      <strong>Printed Fields &amp; Format</strong>
+                      <small>Choose text, Aadhaar &amp; Vehicle No style on slip</small>
+                    </span>
+                  </span>
+                  <span class="stk-acc-right">
+                    <span class="stk-acc-badge" id="pf-count-badge">5 active</span>
+                    <svg class="stk-acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+                  </span>
+                </button>
+                <div id="stk-acc-printed" class="stk-acc-body hidden">
+                  <div class="exp-fields-grid" style="margin-bottom:0.65rem;">
+                    <label class="exp-field-chk"><input id="pf-header" type="checkbox" checked onchange="updateStickerPreview()" /><span>Header</span></label>
+                    <label class="exp-field-chk"><input id="pf-bike-id" type="checkbox" checked onchange="updateStickerPreview()" /><span>Vehicle ID</span></label>
+                    <label class="exp-field-chk"><input id="pf-veh" type="checkbox" checked onchange="updateStickerPreview()" /><span>Vehicle No</span></label>
+                    <label class="exp-field-chk"><input id="pf-rider" type="checkbox" checked onchange="updateStickerPreview()" /><span>Rider Name</span></label>
+                    <label class="exp-field-chk"><input id="pf-dept" type="checkbox" checked onchange="updateStickerPreview()" /><span>Dept / Firm</span></label>
+                    <label class="exp-field-chk"><input id="pf-cat" type="checkbox" onchange="updateStickerPreview()" /><span>Category</span></label>
+                    <label class="exp-field-chk"><input id="pf-mobile" type="checkbox" onchange="updateStickerPreview()" /><span>Mobile</span></label>
+                    <label class="exp-field-chk"><input id="pf-photo" type="checkbox" onchange="updateStickerPreview()" /><span>Rider Photo</span></label>
                   </div>
-                  <div class="field" style="margin:0;">
-                    <label for="pf-aadhaar">Aadhaar on Slip</label>
-                    <div class="input-wrap no-icon">
-                      <select id="pf-aadhaar" onchange="updateStickerPreview()">
-                        <option value="HIDDEN">Hidden (OFF)</option>
-                        <option value="MASKED" selected>Masked (XXXX-XXXX-1234)</option>
-                        <option value="FULL">Full 12-Digit</option>
-                      </select>
+                  <div class="grid-3" style="gap:0.5rem;">
+                    <div class="field" style="margin:0;">
+                      <label for="stk-header-text">Header Text</label>
+                      <div class="input-wrap no-icon"><input id="stk-header-text" type="text" value="NCRVS • KANPUR DEPOT" oninput="updateStickerPreview()" /></div>
                     </div>
-                  </div>
-                  <div class="field" style="margin:0;">
-                    <label for="stk-veh-fmt">Vehicle No Format</label>
-                    <div class="input-wrap no-icon">
-                      <select id="stk-veh-fmt" onchange="updateStickerPreview()">
-                        <option value="COMPACT">Compact (UP78EY7114)</option>
-                        <option value="RTO_3">3-Part (UP78 EY 7114)</option>
-                        <option value="RTO_4">4-Part (UP 78 EY 7114)</option>
-                        <option value="DASH">Dash (UP78-EY-7114)</option>
-                      </select>
+                    <div class="field" style="margin:0;">
+                      <label for="pf-aadhaar">Aadhaar on Slip</label>
+                      <div class="input-wrap no-icon">
+                        <select id="pf-aadhaar" onchange="updateStickerPreview()">
+                          <option value="HIDDEN">Hidden (OFF)</option>
+                          <option value="MASKED" selected>Masked (XXXX-XXXX-1234)</option>
+                          <option value="FULL">Full 12-Digit</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="field" style="margin:0;">
+                      <label for="stk-veh-fmt">Vehicle No Format</label>
+                      <div class="input-wrap no-icon">
+                        <select id="stk-veh-fmt" onchange="updateStickerPreview()">
+                          <option value="COMPACT">Compact (UP78EY7114)</option>
+                          <option value="RTO_3">3-Part (UP78 EY 7114)</option>
+                          <option value="RTO_4">4-Part (UP 78 EY 7114)</option>
+                          <option value="DASH">Dash (UP78-EY-7114)</option>
+                        </select>
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div class="stk-sub-panel">
-                <div class="stk-sub-title">QR Code Embedded Fields (Rich Offline Text Mode)</div>
-                <div class="exp-fields-grid" style="margin-bottom:0.65rem;">
-                  <label class="exp-field-chk"><input id="qf-veh" type="checkbox" checked onchange="updateStickerPreview()" /><span>Vehicle No</span></label>
-                  <label class="exp-field-chk"><input id="qf-rider" type="checkbox" checked onchange="updateStickerPreview()" /><span>Rider Name</span></label>
-                  <label class="exp-field-chk"><input id="qf-cat" type="checkbox" checked onchange="updateStickerPreview()" /><span>Category</span></label>
-                  <label class="exp-field-chk"><input id="qf-dept" type="checkbox" checked onchange="updateStickerPreview()" /><span>Dept / Firm</span></label>
-                  <label class="exp-field-chk"><input id="qf-mobile" type="checkbox" onchange="updateStickerPreview()" /><span>Mobile</span></label>
-                </div>
-                <div class="field" style="margin:0;max-width:260px;">
-                  <label for="qf-aadhaar">Aadhaar Inside QR</label>
-                  <div class="input-wrap no-icon">
-                    <select id="qf-aadhaar" onchange="updateStickerPreview()">
-                      <option value="HIDDEN" selected>Hidden (OFF)</option>
-                      <option value="MASKED">Masked (XXXX-XXXX-1234)</option>
-                      <option value="FULL">Full 12-Digit</option>
-                    </select>
+              <div class="stk-accordion-card">
+                <button type="button" class="stk-acc-trigger" onclick="toggleStkAccordion('stk-acc-qrfields', this)">
+                  <span class="stk-acc-left">
+                    <span class="stk-acc-ico emerald"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></span>
+                    <span>
+                      <strong>QR Embedded Data Fields</strong>
+                      <small>Configure fields encoded inside QR (Rich Offline Text)</small>
+                    </span>
+                  </span>
+                  <span class="stk-acc-right">
+                    <span class="stk-acc-badge" id="qf-count-badge">4 active</span>
+                    <svg class="stk-acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+                  </span>
+                </button>
+                <div id="stk-acc-qrfields" class="stk-acc-body hidden">
+                  <div class="exp-fields-grid" style="margin-bottom:0.65rem;">
+                    <label class="exp-field-chk"><input id="qf-veh" type="checkbox" checked onchange="updateStickerPreview()" /><span>Vehicle No</span></label>
+                    <label class="exp-field-chk"><input id="qf-rider" type="checkbox" checked onchange="updateStickerPreview()" /><span>Rider Name</span></label>
+                    <label class="exp-field-chk"><input id="qf-cat" type="checkbox" checked onchange="updateStickerPreview()" /><span>Category</span></label>
+                    <label class="exp-field-chk"><input id="qf-dept" type="checkbox" checked onchange="updateStickerPreview()" /><span>Dept / Firm</span></label>
+                    <label class="exp-field-chk"><input id="qf-mobile" type="checkbox" onchange="updateStickerPreview()" /><span>Mobile</span></label>
+                  </div>
+                  <div class="field" style="margin:0;max-width:260px;">
+                    <label for="qf-aadhaar">Aadhaar Inside QR</label>
+                    <div class="input-wrap no-icon">
+                      <select id="qf-aadhaar" onchange="updateStickerPreview()">
+                        <option value="HIDDEN" selected>Hidden (OFF)</option>
+                        <option value="MASKED">Masked (XXXX-XXXX-1234)</option>
+                        <option value="FULL">Full 12-Digit</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
               </div>
