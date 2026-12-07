@@ -28,6 +28,11 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <!-- ==================== PUBLIC DIGITAL VEHICLE PASS (QR SCAN VIEW) ==================== -->
+  <section id="public-pass-view" class="pub-pass-shell hidden">
+    <div id="public-pass-card-host" class="pub-pass-card-host"></div>
+  </section>
+
   <!-- ==================== AUTH VIEW (LOGIN / SELF-REGISTRATION) ==================== -->
   <main id="auth-view" class="auth-shell">
     <button type="button" class="theme-toggle-btn auth-theme-btn" onclick="toggleTheme()" title="Switch Dark / Light Theme" aria-label="Toggle Theme">
@@ -1015,6 +1020,51 @@
                         <option value="FULL">Full 12-Digit</option>
                       </select>
                     </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="stk-accordion-card stk-acc-span2">
+                <button type="button" class="stk-acc-trigger" onclick="toggleStkAccordion('stk-acc-digitalpass', this)">
+                  <span class="stk-acc-left">
+                    <span class="stk-acc-ico sky"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
+                    <span>
+                      <strong>Digital Pass Public View (On Normal QR Scan)</strong>
+                      <small>Admin chooses which details &amp; photos appear when anyone scans a Digital QR Pass</small>
+                    </span>
+                  </span>
+                  <span class="stk-acc-right">
+                    <span class="stk-acc-badge" id="dp-count-badge">9 active</span>
+                    <svg class="stk-acc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+                  </span>
+                </button>
+                <div id="stk-acc-digitalpass" class="stk-acc-body hidden">
+                  <div class="exp-fields-grid" style="margin-bottom:0.65rem;">
+                    <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="rider_photo" checked onchange="updateDigitalPassCountBadge()" /><span>Rider Photo</span></label>
+                    <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="vehicle_photo" checked onchange="updateDigitalPassCountBadge()" /><span>Vehicle Photo</span></label>
+                    <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="full_name" checked onchange="updateDigitalPassCountBadge()" /><span>Rider Name</span></label>
+                    <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="vehicle_no" checked onchange="updateDigitalPassCountBadge()" /><span>Vehicle No</span></label>
+                    <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="vehicle_type" checked onchange="updateDigitalPassCountBadge()" /><span>Type &amp; Model</span></label>
+                    <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="category" checked onchange="updateDigitalPassCountBadge()" /><span>Category</span></label>
+                    <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="dept" checked onchange="updateDigitalPassCountBadge()" /><span>Dept / Firm</span></label>
+                    <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="designation" onchange="updateDigitalPassCountBadge()" /><span>Designation</span></label>
+                    <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="mobile" onchange="updateDigitalPassCountBadge()" /><span>Mobile No</span></label>
+                    <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="dl_no" onchange="updateDigitalPassCountBadge()" /><span>DL No</span></label>
+                    <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="pass_status" checked onchange="updateDigitalPassCountBadge()" /><span>Pass Status</span></label>
+                    <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="inside_status" checked onchange="updateDigitalPassCountBadge()" /><span>Inside / Outside</span></label>
+                  </div>
+                  <div class="flex-between" style="flex-wrap:wrap;gap:0.65rem;">
+                    <div class="field" style="margin:0;min-width:240px;">
+                      <label for="dp-aadhaar">Aadhaar on Public QR Scan</label>
+                      <div class="input-wrap no-icon">
+                        <select id="dp-aadhaar" onchange="updateDigitalPassCountBadge()">
+                          <option value="HIDDEN" selected>Hidden (OFF)</option>
+                          <option value="MASKED">Masked (XXXX-XXXX-1234)</option>
+                          <option value="FULL">Full 12-Digit</option>
+                        </select>
+                      </div>
+                    </div>
+                    <button type="button" class="btn-secondary emerald" onclick="saveStickerPolicy()">Save Digital Pass &amp; Sticker Settings</button>
                   </div>
                 </div>
               </div>

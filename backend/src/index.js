@@ -215,6 +215,71 @@ export default {
         });
       }
 
+      if (path === "/api/public/pass" && request.method === "GET") {
+        const vehQuery = String(url.searchParams.get("v") || "").replace(/\s+/g, "").toUpperCase();
+        if (!vehQuery) return jsonResponse({ ok: false, error: "Vehicle number is required." }, 400);
+
+        const vehicle = await env.DB.prepare(
+          "SELECT * FROM vehicles WHERE upper(vehicle_no) = ? LIMIT 1"
+        ).bind(vehQuery).first();
+        if (!vehicle) return jsonResponse({ ok: false, error: `No NCRVS pass found for ${vehQuery}.` }, 404);
+
+        const owner = await env.DB.prepare(
+          `SELECT u.id, u.full_name, u.role, u.designation, u.department, u.firm_id, f.firm_name, u.mobile, u.extra_data_json, u.is_active
+           FROM users u LEFT JOIN firms f ON u.firm_id = f.id WHERE u.id = ?`
+        ).bind(vehicle.user_id).first();
+
+        let extra = {};
+        try { extra = JSON.parse(owner?.extra_data_json || "{}"); } catch { extra = {}; }
+
+        const { results: setRows } = await env.DB.prepare(
+          "SELECT key, value FROM app_settings WHERE key IN ('digital_pass_fields_json', 'digital_pass_aadhaar')"
+        ).all();
+        const cfg = {};
+        for (const r of setRows || []) cfg[r.key] = r.value;
+
+        let allowed = ["rider_photo", "vehicle_photo", "full_name", "vehicle_no", "vehicle_type", "category", "dept", "pass_status", "inside_status"];
+        try {
+          if (cfg.digital_pass_fields_json) {
+            const parsed = JSON.parse(cfg.digital_pass_fields_json);
+            if (Array.isArray(parsed)) allowed = parsed;
+          }
+        } catch {}
+        const allowSet = new Set(allowed);
+        const aadMode = cfg.digital_pass_aadhaar || "HIDDEN";
+
+        const openEntry = await env.DB.prepare(
+          "SELECT id, gate_name, entry_time FROM gate_logs WHERE upper(vehicle_no) = ? AND movement_type = 'ENTRY' AND exit_time IS NULL ORDER BY id DESC LIMIT 1"
+        ).bind(vehQuery).first();
+
+        const rawAad = String(extra.aadhaar_no || "").replace(/\D/g, "");
+        let aadhaarVal = "";
+        if (rawAad && aadMode === "FULL") aadhaarVal = rawAad;
+        else if (rawAad && aadMode === "MASKED") aadhaarVal = rawAad.length >= 4 ? `XXXX-XXXX-${rawAad.slice(-4)}` : "XXXX-XXXX";
+
+        const passData = {
+          vehicle_no: vehicle.vehicle_no,
+          pass_status: allowSet.has("pass_status") ? (vehicle.pass_status || "ACTIVE") : undefined,
+          vehicle_type: allowSet.has("vehicle_type") ? (vehicle.vehicle_type || "2W") : undefined,
+          vehicle_model: allowSet.has("vehicle_type") ? (vehicle.vehicle_model || "") : undefined,
+          category: allowSet.has("category") ? (vehicle.category || extra.category || "") : undefined,
+          dl_no: allowSet.has("dl_no") ? (vehicle.dl_no || extra.dl_no || "") : undefined,
+          vehicle_photo: allowSet.has("vehicle_photo") ? (vehicle.vehicle_photo || extra.vehicle_photo || "") : undefined,
+          full_name: allowSet.has("full_name") ? (owner?.full_name || "") : undefined,
+          role: allowSet.has("full_name") ? (owner?.role || "") : undefined,
+          designation: allowSet.has("designation") ? (owner?.designation || "") : undefined,
+          dept: allowSet.has("dept") ? (owner?.firm_name || owner?.department || "") : undefined,
+          mobile: allowSet.has("mobile") ? (owner?.mobile || "") : undefined,
+          rider_photo: allowSet.has("rider_photo") ? (extra.rider_photo || "") : undefined,
+          aadhaar_no: aadhaarVal || undefined,
+          inside_status: allowSet.has("inside_status") ? (openEntry ? "INSIDE DEPOT" : "OUTSIDE") : undefined,
+          entry_time: (allowSet.has("inside_status") && openEntry) ? openEntry.entry_time : undefined,
+          user_active: owner ? Number(owner.is_active) === 1 : true
+        };
+
+        return jsonResponse({ ok: true, pass: passData });
+      }
+
       // ==================== REPORTS & LOGS (GATE MOVEMENT + SYSTEM AUDIT) ====================
       if (path === "/api/reports/export-settings" && request.method === "GET") {
         const auth = await requireAuth(request, env, secret);
@@ -242,15 +307,23 @@ export default {
         const auth = await requireAuth(request, env, secret);
         if (auth.error) return auth.error;
         const { results } = await env.DB.prepare(
-          "SELECT key, value FROM app_settings WHERE key IN ('sticker_policy_json', 'sticker_category_colors_json')"
+          "SELECT key, value FROM app_settings WHERE key IN ('sticker_policy_json', 'sticker_category_colors_json', 'digital_pass_fields_json', 'digital_pass_aadhaar')"
         ).all();
         const s = {};
         for (const r of results || []) s[r.key] = r.value;
         let policy = null;
         let catColors = null;
+        let digitalPassFields = null;
         try { if (s.sticker_policy_json) policy = JSON.parse(s.sticker_policy_json); } catch {}
         try { if (s.sticker_category_colors_json) catColors = JSON.parse(s.sticker_category_colors_json); } catch {}
-        return jsonResponse({ ok: true, policy, category_colors: catColors });
+        try { if (s.digital_pass_fields_json) digitalPassFields = JSON.parse(s.digital_pass_fields_json); } catch {}
+        return jsonResponse({
+          ok: true,
+          policy,
+          category_colors: catColors,
+          digital_pass_fields: digitalPassFields,
+          digital_pass_aadhaar: s.digital_pass_aadhaar || "HIDDEN"
+        });
       }
 
       if (path === "/api/reports/gate-logs" && request.method === "GET") {

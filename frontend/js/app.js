@@ -2401,12 +2401,93 @@ function captureCameraPhoto() {
   showToast("Photo captured!", "success");
 }
 
+async function loadPublicDigitalPass(vehNo) {
+  $("auth-view")?.classList.add("hidden");
+  $("app-view")?.classList.add("hidden");
+  $("public-pass-view")?.classList.remove("hidden");
+  const host = $("public-pass-card-host");
+  if (!host) return;
+  host.innerHTML = `<div class="glass-panel" style="padding:2rem;text-align:center;">Loading Digital Pass...</div>`;
+
+  try {
+    const res = await apiFetch(`/api/public/pass?v=${encodeURIComponent(vehNo)}`);
+    const p = res.pass || {};
+    const statusCls = p.pass_status === "ACTIVE" ? "rider" : "admin";
+    const insideCls = p.inside_status === "INSIDE DEPOT" ? "rider" : "";
+
+    const rows = [];
+    if (p.vehicle_type) rows.push(["Type / Model", `${p.vehicle_type}${p.vehicle_model ? ` • ${p.vehicle_model}` : ""}`]);
+    if (p.category) rows.push(["Category", p.category]);
+    if (p.dept) rows.push(["Dept / Firm", p.dept]);
+    if (p.designation) rows.push(["Designation", p.designation]);
+    if (p.mobile) rows.push(["Mobile", p.mobile]);
+    if (p.dl_no) rows.push(["DL No", p.dl_no]);
+    if (p.aadhaar_no) rows.push(["Aadhaar", p.aadhaar_no]);
+    if (p.entry_time) rows.push(["Last Entry (IST)", formatIST(p.entry_time)]);
+
+    host.innerHTML = `
+      <div class="glass-panel pub-pass-card">
+        <div class="pub-pass-head">
+          <div>
+            <div class="pub-pass-org">NCRVS &bull; KANPUR DEPOT</div>
+            <div class="muted-sm">VERIFIED DIGITAL VEHICLE GATE PASS</div>
+          </div>
+          ${p.pass_status ? `<span class="u-role-tag ${statusCls}">${esc(p.pass_status)}</span>` : ""}
+        </div>
+
+        <div class="pub-pass-media">
+          ${p.rider_photo ? `<div class="pub-photo-box" onclick="openPhotoLightbox('${esc(p.rider_photo)}', '${esc(p.full_name || "Rider")} - Rider Photo')">
+            <img src="${esc(p.rider_photo)}" alt="Rider" /><span>Rider Photo</span>
+          </div>` : ""}
+          ${p.vehicle_photo ? `<div class="pub-photo-box" onclick="openPhotoLightbox('${esc(p.vehicle_photo)}', '${esc(p.vehicle_no)} - Vehicle Photo')">
+            <img src="${esc(p.vehicle_photo)}" alt="Vehicle" /><span>Vehicle Photo</span>
+          </div>` : ""}
+        </div>
+
+        <div class="pub-pass-hero">
+          <div class="pub-veh-pill mono">${esc(p.vehicle_no || vehNo)}</div>
+          ${p.full_name ? `<h3>${esc(p.full_name)}</h3>` : ""}
+          ${p.inside_status ? `<span class="u-role-tag ${insideCls}">${esc(p.inside_status)}</span>` : ""}
+        </div>
+
+        ${rows.length ? `<div class="pub-pass-grid">${rows.map(([k, v]) => `
+          <div class="pub-pass-row"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>
+        `).join("")}</div>` : ""}
+
+        <div style="margin-top:1.1rem;text-align:center;">
+          <button type="button" class="btn-ghost-sm" onclick="closePublicPassView()">Open NCRVS Portal</button>
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    host.innerHTML = `<div class="glass-panel pub-pass-card" style="text-align:center;">
+      <div class="alert-error" style="margin-bottom:1rem;">${esc(err.message)}</div>
+      <button type="button" class="btn-ghost-sm" onclick="closePublicPassView()">Open NCRVS Portal</button>
+    </div>`;
+  }
+}
+
+function closePublicPassView() {
+  $("public-pass-view")?.classList.add("hidden");
+  const u = new URL(window.location.href);
+  u.searchParams.delete("pass");
+  window.history.replaceState({}, "", u.toString());
+  init();
+}
+
 async function init() {
   if (localStorage.getItem("ncrvs_sidebar_collapsed") === "1" && $("app-layout")) {
     $("app-layout").classList.add("collapsed");
   }
   enhanceAllSelects(document);
   checkApiHealth();
+
+  const passParam = new URLSearchParams(window.location.search).get("pass");
+  if (passParam) {
+    await loadPublicDigitalPass(passParam);
+    return;
+  }
+
   loadSelfRegConfig();
 
   const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
@@ -3907,6 +3988,11 @@ function updateCatColor(cat, hex) {
   else updateStickerPreview();
 }
 
+function updateDigitalPassCountBadge() {
+  const cnt = document.querySelectorAll(".dp-field-cb:checked").length + (($("dp-aadhaar")?.value || "HIDDEN") !== "HIDDEN" ? 1 : 0);
+  if ($("dp-count-badge")) $("dp-count-badge").textContent = `${cnt} active`;
+}
+
 async function loadStickerPolicyOnce() {
   if (stickerPolicyLoaded) return;
   stickerPolicyLoaded = true;
@@ -3915,6 +4001,14 @@ async function loadStickerPolicyOnce() {
     if (res.category_colors && typeof res.category_colors === "object") {
       stickerCatColors = { ...stickerCatColors, ...res.category_colors };
     }
+    if (Array.isArray(res.digital_pass_fields)) {
+      const dpSet = new Set(res.digital_pass_fields);
+      document.querySelectorAll(".dp-field-cb").forEach((cb) => { cb.checked = dpSet.has(cb.value); });
+    }
+    if (res.digital_pass_aadhaar && $("dp-aadhaar")) {
+      $("dp-aadhaar").value = res.digital_pass_aadhaar;
+    }
+    updateDigitalPassCountBadge();
     const p = res.policy;
     if (p && typeof p === "object") {
       if (p.colorMode) setStickerColorMode(p.colorMode);
@@ -3941,20 +4035,24 @@ async function saveStickerPolicy() {
     height: Number($("stk-height")?.value || 75),
     margin: Number($("stk-margin")?.value || 4),
     cols: $("stk-cols")?.value || "SINGLE",
-    qrMode: $("stk-qr-mode")?.value || "RICH_TEXT",
+    qrMode: $("stk-qr-mode")?.value || "COMPACT_ID",
     vehFmt: $("stk-veh-fmt")?.value || "COMPACT",
     headerText: $("stk-header-text")?.value || "NCRVS • KANPUR DEPOT",
     elementStyles: stickerElementStyles
   };
+  const dpFields = Array.from(document.querySelectorAll(".dp-field-cb:checked")).map((cb) => cb.value);
+  const dpAadhaar = $("dp-aadhaar")?.value || "HIDDEN";
   try {
     await apiFetch("/api/admin/settings", {
       method: "PUT",
       body: JSON.stringify({
         sticker_policy_json: JSON.stringify(payloadPolicy),
-        sticker_category_colors_json: JSON.stringify(stickerCatColors)
+        sticker_category_colors_json: JSON.stringify(stickerCatColors),
+        digital_pass_fields_json: JSON.stringify(dpFields),
+        digital_pass_aadhaar: dpAadhaar
       })
     });
-    showToast("Sticker Policy & Category Colors saved!", "success");
+    showToast("Sticker & Digital Pass settings saved!", "success");
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -5032,6 +5130,8 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   onSlipModeChange,
   toggleStyleCustomizer,
   toggleStkAccordion,
+  updateDigitalPassCountBadge,
+  closePublicPassView,
   applyStickerStylePreset,
   selectStyleTarget,
   patchActiveStyle,
