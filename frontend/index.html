@@ -11,6 +11,9 @@
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -349,6 +352,14 @@
             </span>
             <span class="sb-label">Gate Control</span>
             <span class="sb-pill emerald" id="sb-inside-pill">0</span>
+          </button>
+
+          <button type="button" class="sb-item" data-tab="stickers" data-tooltip="Sticker Print Studio" onclick="switchDashTab('stickers')">
+            <span class="sb-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            </span>
+            <span class="sb-label">Sticker Print</span>
+            <span class="sb-pill" id="sb-stickers-pill">0</span>
           </button>
 
           <button type="button" class="sb-item" data-tab="builder" data-tooltip="Control Panel" onclick="switchDashTab('builder')">
@@ -803,6 +814,142 @@
               </div>
             </div>
             <div id="gate-recent-host"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2F: QR STICKER PRINT STUDIO -->
+      <div id="tab-stickers" class="dash-tab-pane hidden">
+        <div class="section-header">
+          <div>
+            <h2>QR Sticker Print Studio</h2>
+            <p>Design exact-mm vehicle QR stickers, customize fields &amp; layout, and print (Thermal 1/Page or A4 Grid) or export PDF / ZIP.</p>
+          </div>
+          <div class="sticker-top-actions">
+            <button type="button" class="btn-ghost-sm" onclick="loadStickersStudio()">Refresh Vehicles</button>
+            <button type="button" class="btn-secondary amber" onclick="printStickers('single')">Print 1/Page</button>
+            <button type="button" class="btn-secondary amber" onclick="printStickers('a4')">Print A4 Grid</button>
+            <button type="button" class="btn-secondary emerald" onclick="exportStickersBundle()">Export PDF / ZIP</button>
+          </div>
+        </div>
+
+        <div class="sticker-studio-grid">
+          <!-- Left: Designer Settings + Vehicle Picker -->
+          <div class="sticker-controls-col">
+            <div class="glass-panel" style="padding:1rem 1.15rem;margin-bottom:1rem;">
+              <div class="panel-head" style="margin-bottom:0.75rem;">
+                <div>
+                  <h3>Sticker Size &amp; Layout</h3>
+                  <p class="muted-sm">Exact millimeter dimensions for thermal &amp; A4 printing</p>
+                </div>
+              </div>
+
+              <div class="field" style="margin-bottom:0.7rem;">
+                <label for="stk-preset">Sticker Preset</label>
+                <div class="input-wrap no-icon">
+                  <select id="stk-preset" onchange="applyStickerPreset(this.value)">
+                    <option value="50x75">50 &times; 75 mm (Bike Windshield / Mudguard)</option>
+                    <option value="75x100">75 &times; 100 mm (Standard Depot Pass)</option>
+                    <option value="50x50">50 &times; 50 mm (Compact Square)</option>
+                    <option value="85x54">85 &times; 54 mm (Horizontal ID Card)</option>
+                    <option value="custom">Custom Dimensions</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid-2" style="gap:0.6rem;margin-bottom:0.7rem;">
+                <div class="field" style="margin:0;">
+                  <label for="stk-w">Width (mm)</label>
+                  <div class="input-wrap no-icon"><input id="stk-w" type="number" min="25" max="200" value="50" oninput="renderStickerPreviews()" /></div>
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="stk-h">Height (mm)</label>
+                  <div class="input-wrap no-icon"><input id="stk-h" type="number" min="25" max="250" value="75" oninput="renderStickerPreviews()" /></div>
+                </div>
+              </div>
+
+              <div class="grid-2" style="gap:0.6rem;margin-bottom:0.7rem;">
+                <div class="field" style="margin:0;">
+                  <label for="stk-qr-size">QR Size: <span id="stk-qr-val" class="mono">110px</span></label>
+                  <input id="stk-qr-size" type="range" min="60" max="190" value="110" oninput="renderStickerPreviews()" />
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="stk-radius">Corner Radius: <span id="stk-rad-val" class="mono">10px</span></label>
+                  <input id="stk-radius" type="range" min="0" max="28" value="10" oninput="renderStickerPreviews()" />
+                </div>
+              </div>
+
+              <div class="grid-2" style="gap:0.6rem;margin-bottom:0.7rem;">
+                <div class="field" style="margin:0;">
+                  <label for="stk-border">Border Width: <span id="stk-bw-val" class="mono">2px</span></label>
+                  <input id="stk-border" type="range" min="0" max="6" value="2" oninput="renderStickerPreviews()" />
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="stk-ec">QR Error Recovery</label>
+                  <div class="input-wrap no-icon">
+                    <select id="stk-ec" onchange="renderStickerPreviews()">
+                      <option value="H" selected>High (H &bull; 30%)</option>
+                      <option value="Q">Quartile (Q &bull; 25%)</option>
+                      <option value="M">Medium (M &bull; 15%)</option>
+                      <option value="L">Low (L &bull; 7%)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid-2" style="gap:0.6rem;margin-bottom:0.75rem;">
+                <div class="field" style="margin:0;">
+                  <label for="stk-title">Top Header Text</label>
+                  <div class="input-wrap no-icon"><input id="stk-title" type="text" value="NCRVS • KANPUR DEPOT" oninput="renderStickerPreviews()" /></div>
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="stk-export-fmt">Export Format</label>
+                  <div class="input-wrap no-icon">
+                    <select id="stk-export-fmt">
+                      <option value="pdf-a4">PDF (A4 Grid Sheet)</option>
+                      <option value="pdf-single">PDF (1 Sticker / Page)</option>
+                      <option value="zip-png">ZIP (Individual PNGs)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="exp-fields-grid">
+                <label class="exp-field-chk"><input type="checkbox" id="stk-show-name" checked onchange="renderStickerPreviews()" /><span>Rider Name</span></label>
+                <label class="exp-field-chk"><input type="checkbox" id="stk-show-dept" checked onchange="renderStickerPreviews()" /><span>Dept / Firm</span></label>
+                <label class="exp-field-chk"><input type="checkbox" id="stk-show-mobile" onchange="renderStickerPreviews()" /><span>Mobile No</span></label>
+                <label class="exp-field-chk"><input type="checkbox" id="stk-show-type" checked onchange="renderStickerPreviews()" /><span>Vehicle Type</span></label>
+                <label class="exp-field-chk"><input type="checkbox" id="stk-show-photo" onchange="renderStickerPreviews()" /><span>Rider Photo</span></label>
+                <label class="exp-field-chk"><input type="checkbox" id="stk-show-code" checked onchange="renderStickerPreviews()" /><span>QR Code ID</span></label>
+              </div>
+            </div>
+
+            <!-- Vehicle Selection List -->
+            <div class="glass-panel" style="padding:1rem 1.15rem;">
+              <div class="flex-between" style="margin-bottom:0.65rem;">
+                <h3 style="margin:0;font-size:0.95rem;">Select Vehicles (<span id="stk-sel-count">0</span>)</h3>
+                <div style="display:flex;gap:0.4rem;">
+                  <button type="button" class="btn-ghost-sm" onclick="toggleAllStickerVehicles(true)">Select All</button>
+                  <button type="button" class="btn-ghost-sm" onclick="toggleAllStickerVehicles(false)">Clear</button>
+                </div>
+              </div>
+              <div class="search-box" style="margin-bottom:0.65rem;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input id="stk-search" type="text" placeholder="Filter by vehicle no, rider, firm..." oninput="renderStickerVehiclePicker()" />
+              </div>
+              <div id="stk-vehicle-list" class="stk-vehicle-list"></div>
+            </div>
+          </div>
+
+          <!-- Right: Live Sticker Sheet Preview -->
+          <div class="glass-panel sticker-preview-col">
+            <div class="flex-between" style="margin-bottom:0.85rem;">
+              <div>
+                <h3 style="margin:0;">Live Sticker Preview</h3>
+                <span class="muted-sm" id="stk-preview-meta">Select vehicles on the left to preview stickers</span>
+              </div>
+            </div>
+            <div id="stk-preview-stage" class="stk-preview-stage"></div>
           </div>
         </div>
       </div>
@@ -1554,6 +1701,9 @@
       </form>
     </div>
   </div>
+
+  <!-- ==================== HIDDEN PRINT AREA FOR EXACT-MM STICKERS ==================== -->
+  <div id="print-area" aria-hidden="true"></div>
 
   <script src="js/app.js"></script>
 </body>

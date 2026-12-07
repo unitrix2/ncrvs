@@ -181,6 +181,7 @@ function showDashboard(user) {
   setTabVis("users", canUsers);
   setTabVis("reports", canReports);
   setTabVis("gate", canGateControl);
+  setTabVis("stickers", canGateControl || canUsers);
   setTabVis("builder", canBuilder);
 
   const auditBtn = document.querySelector('.cp-tab[data-rep="audit"]');
@@ -265,12 +266,13 @@ function switchDashTab(tabName) {
     users: "Users & Directory",
     reports: "Reports & Logs",
     gate: "Gate Control & QR Scanner",
+    stickers: "QR Sticker Print Studio",
     builder: "Control Panel"
   };
   if ($("page-title")) $("page-title").textContent = titles[tabName] || "NCRVS";
   toggleMobileSidebar(false);
 
-  ["overview", "registration", "approvals", "users", "reports", "gate", "builder"].forEach((t) => {
+  ["overview", "registration", "approvals", "users", "reports", "gate", "stickers", "builder"].forEach((t) => {
     const el = $(`tab-${t}`);
     if (el) el.classList.toggle("hidden", t !== tabName);
   });
@@ -287,6 +289,8 @@ function switchDashTab(tabName) {
     switchReportTab(activeReportTab);
   } else if (tabName === "gate") {
     loadGateDashboard();
+  } else if (tabName === "stickers") {
+    loadStickersStudio();
   } else if (tabName === "builder") {
     renderBuilderRolesGrid();
     renderBuilderRoles();
@@ -3698,6 +3702,303 @@ async function quickGateExit(vehicleNo) {
   }
 }
 
+// ==================== QR STICKER PRINT STUDIO ====================
+let stickerVehiclesCache = [];
+let selectedStickerVehNos = new Set();
+
+async function loadStickersStudio() {
+  try {
+    const res = await apiFetch("/api/reports/directory");
+    const users = res.users || [];
+    const list = [];
+    for (const u of users) {
+      let extra = {};
+      try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
+      for (const v of u.vehicles || []) {
+        list.push({
+          vehicle_no: v.vehicle_no,
+          vehicle_type: v.vehicle_type || "2W",
+          pass_status: v.pass_status || "ACTIVE",
+          user_id: u.id,
+          full_name: u.full_name || "Rider",
+          mobile: u.mobile || "",
+          dept: u.firm_name || u.department || u.designation || "Kanpur Depot",
+          rider_photo: extra.rider_photo || "",
+          qr_payload: `NCRVS:VEH:${v.vehicle_no}:U${u.id}`
+        });
+      }
+    }
+    stickerVehiclesCache = list;
+    if (!selectedStickerVehNos.size && list.length) {
+      list.slice(0, 4).forEach((item) => selectedStickerVehNos.add(item.vehicle_no));
+    }
+    if ($("sb-stickers-pill")) $("sb-stickers-pill").textContent = list.length;
+    renderStickerVehiclePicker();
+    renderStickerPreviews();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function applyStickerPreset(val) {
+  const presets = {
+    "50x75": [50, 75, 110],
+    "75x100": [75, 100, 140],
+    "50x50": [50, 50, 95],
+    "85x54": [85, 54, 105]
+  };
+  if (presets[val]) {
+    if ($("stk-w")) $("stk-w").value = presets[val][0];
+    if ($("stk-h")) $("stk-h").value = presets[val][1];
+    if ($("stk-qr-size")) $("stk-qr-size").value = presets[val][2];
+    renderStickerPreviews();
+  }
+}
+
+function renderStickerVehiclePicker() {
+  const host = $("stk-vehicle-list");
+  if (!host) return;
+  const q = ($("stk-search")?.value || "").trim().toLowerCase();
+  const filtered = stickerVehiclesCache.filter((item) => !q ||
+    item.vehicle_no.toLowerCase().includes(q) ||
+    item.full_name.toLowerCase().includes(q) ||
+    item.dept.toLowerCase().includes(q)
+  );
+  if ($("stk-sel-count")) $("stk-sel-count").textContent = selectedStickerVehNos.size;
+  if (!filtered.length) {
+    host.innerHTML = `<div class="muted-sm">No registered vehicles found.</div>`;
+    return;
+  }
+  host.innerHTML = filtered.map((item) => {
+    const chk = selectedStickerVehNos.has(item.vehicle_no) ? "checked" : "";
+    return `<label class="stk-veh-item">
+      <input type="checkbox" ${chk} onchange="toggleStickerVehicle('${esc(item.vehicle_no)}', this.checked)" />
+      <div class="stk-veh-meta">
+        <strong class="mono">${esc(item.vehicle_no)}</strong> <span>(${esc(item.vehicle_type)})</span>
+        <div class="muted-sm">${esc(item.full_name)} &bull; ${esc(item.dept)}</div>
+      </div>
+    </label>`;
+  }).join("");
+}
+
+function toggleStickerVehicle(vehNo, checked) {
+  if (checked) selectedStickerVehNos.add(vehNo);
+  else selectedStickerVehNos.delete(vehNo);
+  if ($("stk-sel-count")) $("stk-sel-count").textContent = selectedStickerVehNos.size;
+  renderStickerPreviews();
+}
+
+function toggleAllStickerVehicles(selectAll) {
+  selectedStickerVehNos.clear();
+  if (selectAll) {
+    stickerVehiclesCache.forEach((item) => selectedStickerVehNos.add(item.vehicle_no));
+  }
+  renderStickerVehiclePicker();
+  renderStickerPreviews();
+}
+
+function getStickerConfig() {
+  const wMm = Math.max(25, Math.min(200, Number($("stk-w")?.value || 50)));
+  const hMm = Math.max(25, Math.min(250, Number($("stk-h")?.value || 75)));
+  const qrPx = Number($("stk-qr-size")?.value || 110);
+  const radius = Number($("stk-radius")?.value || 10);
+  const border = Number($("stk-border")?.value || 2);
+  const ec = $("stk-ec")?.value || "H";
+  const title = $("stk-title")?.value.trim() || "NCRVS • KANPUR DEPOT";
+  if ($("stk-qr-val")) $("stk-qr-val").textContent = `${qrPx}px`;
+  if ($("stk-rad-val")) $("stk-rad-val").textContent = `${radius}px`;
+  if ($("stk-bw-val")) $("stk-bw-val").textContent = `${border}px`;
+
+  return {
+    wMm, hMm, qrPx, radius, border, ec, title,
+    showName: !!$("stk-show-name")?.checked,
+    showDept: !!$("stk-show-dept")?.checked,
+    showMobile: !!$("stk-show-mobile")?.checked,
+    showType: !!$("stk-show-type")?.checked,
+    showPhoto: !!$("stk-show-photo")?.checked,
+    showCode: !!$("stk-show-code")?.checked
+  };
+}
+
+function renderStickerPreviews() {
+  const stage = $("stk-preview-stage");
+  const meta = $("stk-preview-meta");
+  if (!stage) return;
+  const cfg = getStickerConfig();
+  const items = stickerVehiclesCache.filter((i) => selectedStickerVehNos.has(i.vehicle_no));
+  if (meta) meta.textContent = `${items.length} sticker(s) selected • ${cfg.wMm} × ${cfg.hMm} mm`;
+
+  if (!items.length) {
+    stage.innerHTML = `<div class="muted-sm" style="padding:2rem;text-align:center;">Select one or more vehicles on the left to preview printable QR stickers.</div>`;
+    return;
+  }
+
+  const isHorizontal = cfg.wMm > cfg.hMm;
+  const pxScale = 3.78;
+  const wPx = Math.round(cfg.wMm * pxScale);
+  const hPx = Math.round(cfg.hMm * pxScale);
+
+  stage.innerHTML = items.map((item, idx) => `
+    <div class="sticker-card-preview ${isHorizontal ? "horiz" : ""}" id="stk-card-${idx}"
+      data-veh="${esc(item.vehicle_no)}"
+      style="width:${wPx}px;height:${hPx}px;border:${cfg.border}px solid #0f172a;border-radius:${cfg.radius}px;">
+      <div class="stk-card-head">
+        <span>${esc(cfg.title)}</span>
+      </div>
+      <div class="stk-card-body">
+        <div class="stk-qr-wrap" id="stk-qr-slot-${idx}"></div>
+        <div class="stk-card-details">
+          ${cfg.showPhoto && item.rider_photo ? `<img class="stk-mini-photo" src="${esc(item.rider_photo)}" alt="Rider" />` : ""}
+          <div class="stk-veh-no mono">${esc(item.vehicle_no)}${cfg.showType ? ` <span>(${esc(item.vehicle_type)})</span>` : ""}</div>
+          ${cfg.showName ? `<div class="stk-rider-name">${esc(item.full_name)}</div>` : ""}
+          ${cfg.showDept ? `<div class="stk-dept">${esc(item.dept)}</div>` : ""}
+          ${cfg.showMobile && item.mobile ? `<div class="stk-mob mono">${esc(item.mobile)}</div>` : ""}
+          ${cfg.showCode ? `<div class="stk-code mono">${esc(item.qr_payload)}</div>` : ""}
+        </div>
+      </div>
+    </div>
+  `).join("");
+
+  if (window.QRCode) {
+    const level = window.QRCode.CorrectLevel[cfg.ec] || window.QRCode.CorrectLevel.H;
+    items.forEach((item, idx) => {
+      const slot = $(`stk-qr-slot-${idx}`);
+      if (!slot) return;
+      new window.QRCode(slot, {
+        text: item.qr_payload,
+        width: cfg.qrPx,
+        height: cfg.qrPx,
+        colorDark: "#000000",
+        colorLight: "#ffffff",
+        correctLevel: level
+      });
+    });
+  }
+}
+
+async function captureStickerCanvases() {
+  if (!window.html2canvas) {
+    showToast("Capture library still loading.", "error");
+    return [];
+  }
+  const cards = Array.from(document.querySelectorAll("#stk-preview-stage .sticker-card-preview"));
+  const results = [];
+  for (const card of cards) {
+    const canvas = await window.html2canvas(card, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true });
+    results.push({ veh: card.dataset.veh || "sticker", canvas, dataUrl: canvas.toDataURL("image/png") });
+  }
+  return results;
+}
+
+async function printStickers(mode = "a4") {
+  const cards = Array.from(document.querySelectorAll("#stk-preview-stage .sticker-card-preview"));
+  if (!cards.length) {
+    showToast("Please select at least one vehicle sticker.", "error");
+    return;
+  }
+  const cfg = getStickerConfig();
+  const captured = await captureStickerCanvases();
+  if (!captured.length) return;
+
+  const printArea = $("print-area");
+  if (!printArea) return;
+  printArea.className = mode === "a4" ? "a4-grid" : "";
+  printArea.innerHTML = captured.map((c) => `
+    <div class="print-label" style="width:${cfg.wMm}mm;height:${cfg.hMm}mm;">
+      <img src="${c.dataUrl}" style="width:${cfg.wMm}mm;height:${cfg.hMm}mm;object-fit:contain;" />
+    </div>
+  `).join("");
+
+  let styleEl = $("stk-dynamic-page-style");
+  if (!styleEl) {
+    styleEl = document.createElement("style");
+    styleEl.id = "stk-dynamic-page-style";
+    document.head.appendChild(styleEl);
+  }
+  styleEl.textContent = mode === "single"
+    ? `@page { size: ${cfg.wMm}mm ${cfg.hMm}mm; margin: 0; }`
+    : `@page { size: A4 portrait; margin: 8mm; }`;
+
+  setTimeout(() => window.print(), 180);
+}
+
+async function exportStickersBundle() {
+  const fmt = $("stk-export-fmt")?.value || "pdf-a4";
+  const cfg = getStickerConfig();
+  const captured = await captureStickerCanvases();
+  if (!captured.length) {
+    showToast("Please select at least one vehicle sticker.", "error");
+    return;
+  }
+
+  if (fmt === "zip-png") {
+    if (!window.JSZip) {
+      showToast("ZIP library still loading.", "error");
+      return;
+    }
+    const zip = new window.JSZip();
+    captured.forEach((c, idx) => {
+      const b64 = c.dataUrl.split(",")[1];
+      zip.file(`${String(idx + 1).padStart(2, "0")}_${c.veh}_QR.png`, b64, { base64: true });
+    });
+    const blob = await zip.generateAsync({ type: "blob" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `NCRVS_QR_Stickers_${getISTParts(new Date()).date}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast("ZIP of QR Sticker PNGs downloaded!", "success");
+    return;
+  }
+
+  if (!window.jspdf?.jsPDF) {
+    showToast("PDF library still loading.", "error");
+    return;
+  }
+  const { jsPDF } = window.jspdf;
+
+  if (fmt === "pdf-single") {
+    const orient = cfg.wMm > cfg.hMm ? "l" : "p";
+    const doc = new jsPDF({ orientation: orient, unit: "mm", format: [cfg.wMm, cfg.hMm] });
+    captured.forEach((c, idx) => {
+      if (idx > 0) doc.addPage([cfg.wMm, cfg.hMm], orient);
+      doc.addImage(c.dataUrl, "PNG", 0, 0, cfg.wMm, cfg.hMm);
+    });
+    doc.save(`NCRVS_Thermal_Stickers_${getISTParts(new Date()).date}.pdf`);
+    showToast("Thermal 1/page PDF downloaded!", "success");
+    return;
+  }
+
+  // pdf-a4 grid sheet
+  const doc = new jsPDF({ orientation: "p", unit: "mm", format: "a4" });
+  const pageW = 210;
+  const pageH = 297;
+  const margin = 8;
+  const gap = 4;
+  let x = margin;
+  let y = margin;
+
+  captured.forEach((c) => {
+    if (x + cfg.wMm > pageW - margin + 0.1) {
+      x = margin;
+      y += cfg.hMm + gap;
+    }
+    if (y + cfg.hMm > pageH - margin + 0.1) {
+      doc.addPage("a4", "p");
+      x = margin;
+      y = margin;
+    }
+    doc.addImage(c.dataUrl, "PNG", x, y, cfg.wMm, cfg.hMm);
+    x += cfg.wMm + gap;
+  });
+
+  doc.save(`NCRVS_A4_Stickers_${getISTParts(new Date()).date}.pdf`);
+  showToast("A4 Grid Sticker PDF downloaded!", "success");
+}
+
 let activePermRole = "SUPERVISOR";
 
 function renderPermRoles() {
@@ -3920,6 +4221,14 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   handleManualGateLookup,
   submitGateScan,
   quickGateExit,
+  loadStickersStudio,
+  applyStickerPreset,
+  renderStickerVehiclePicker,
+  toggleStickerVehicle,
+  toggleAllStickerVehicles,
+  renderStickerPreviews,
+  printStickers,
+  exportStickersBundle,
   updateExportPreview,
   handleSaveExportSettings,
   toggleTheme

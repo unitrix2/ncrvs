@@ -3988,3 +3988,206 @@ html, body {
   border-color: rgba(120, 83, 25, 0.16);
   color: #1e293b;
 }
+
+/* ==================== QR STICKER PRINT STUDIO & @media print ==================== */
+.sticker-top-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.sticker-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 390px) minmax(0, 1fr);
+  gap: 1.1rem;
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .sticker-studio-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.stk-vehicle-list {
+  max-height: 270px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.stk-veh-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.stk-veh-item input { accent-color: var(--emerald); flex-shrink: 0; }
+.stk-veh-meta { min-width: 0; }
+.stk-veh-meta strong { color: var(--text); font-size: 0.85rem; }
+.stk-veh-meta span { font-size: 0.74rem; color: var(--text-muted); }
+
+.stk-preview-stage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 1rem;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.06);
+  border: 1px dashed var(--border-strong);
+  min-height: 360px;
+  max-height: 75vh;
+  overflow-y: auto;
+}
+
+/* Always crisp white high-contrast for physical sticker printing */
+.sticker-card-preview {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px 10px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+  overflow: hidden;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.stk-card-head {
+  text-align: center;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #0f172a !important;
+  border-bottom: 1.5px solid #0f172a;
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
+
+.stk-card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  text-align: center;
+  min-height: 0;
+}
+
+.sticker-card-preview.horiz .stk-card-body {
+  flex-direction: row;
+  text-align: left;
+  gap: 10px;
+}
+
+.stk-qr-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.stk-qr-wrap img,
+.stk-qr-wrap canvas {
+  display: block;
+}
+
+.stk-card-details {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sticker-card-preview.horiz .stk-card-details {
+  align-items: flex-start;
+}
+
+.stk-mini-photo {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid #0f172a;
+}
+
+.stk-veh-no {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0f172a !important;
+  line-height: 1.15;
+}
+
+.stk-veh-no span {
+  font-size: 10px;
+  font-weight: 700;
+  color: #475569 !important;
+}
+
+.stk-rider-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #1e293b !important;
+  line-height: 1.15;
+}
+
+.stk-dept,
+.stk-mob {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #475569 !important;
+  line-height: 1.15;
+}
+
+.stk-code {
+  font-size: 8px;
+  font-weight: 700;
+  color: #334155 !important;
+  margin-top: 2px;
+}
+
+/* Print Engine */
+#print-area { display: none; }
+
+@media print {
+  body > *:not(#print-area) { display: none !important; }
+  #print-area { display: block !important; margin: 0 !important; padding: 0 !important; }
+  body { background: #ffffff !important; margin: 0 !important; padding: 0 !important; }
+  .print-label {
+    page-break-after: always;
+    break-after: page;
+    break-inside: avoid;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+  .print-label:last-child { page-break-after: auto; break-after: auto; }
+  .print-label img { display: block; margin: 0; }
+  #print-area.a4-grid {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 4mm !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  #print-area.a4-grid .print-label {
+    width: auto !important;
+    height: auto !important;
+    page-break-after: auto !important;
+    break-after: auto !important;
+    break-inside: avoid !important;
+  }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
