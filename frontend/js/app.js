@@ -2081,7 +2081,10 @@ function buildPhotoControlHtml(id, f, reqAttr = "") {
   return `<div class="photo-field-card" id="${safeId}_card">
     <input id="${safeId}" data-field-key="${esc(f.field_key)}" type="hidden" ${reqAttr} />
     <input id="${safeId}_file" type="file" accept="image/*" class="hidden" onchange="handlePhotoFileSelect(this, '${safeId}')" />
-    <div class="photo-thumb" id="${safeId}_thumb" data-hint="${safeHint}" title="Click to preview">${placeholderSvg}</div>
+    <div class="photo-thumb-wrap">
+      <div class="photo-thumb" id="${safeId}_thumb" data-hint="${safeHint}" title="Click to preview">${placeholderSvg}</div>
+      <button type="button" class="photo-thumb-clear hidden" id="${safeId}_clear" onclick="clearPhotoField('${safeId}')" title="Remove photo" aria-label="Remove photo">&times;</button>
+    </div>
     <div class="photo-actions">
       <button type="button" class="btn-photo cam" onclick="openCameraModal('${safeId}', '${safeLabel}')" title="Take live photo">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -2090,9 +2093,6 @@ function buildPhotoControlHtml(id, f, reqAttr = "") {
       <button type="button" class="btn-photo browse" onclick="document.getElementById('${safeId}_file').click()" title="Browse from device">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         <span>Browse</span>
-      </button>
-      <button type="button" class="btn-photo clear hidden" id="${safeId}_clear" onclick="clearPhotoField('${safeId}')" title="Remove photo" aria-label="Remove photo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
   </div>`;

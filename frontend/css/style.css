@@ -3486,34 +3486,66 @@ html, body {
 }
 
 /* ==================== COMPACT SELF-REG PHOTO CARDS, FLASH OVERLAY & LIGHTBOX ==================== */
+.photo-thumb-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.photo-thumb-clear {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--bg-card);
+  background: #e11d48;
+  color: #fff;
+  font-size: 0.78rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 2;
+  padding: 0;
+}
+
 .photo-field-card.has-photo .photo-thumb {
   cursor: pointer;
 }
 
 .sr-dyn-grid .photo-field-card {
-  gap: 0.6rem;
-  padding: 0.52rem 0.6rem;
+  gap: 0.5rem;
+  padding: 0.38rem 0.45rem;
   border-radius: 12px;
+  border-style: solid;
+  border-color: var(--border-strong);
+  min-height: 50px;
 }
 
 .sr-dyn-grid .photo-thumb {
-  width: 50px;
-  height: 50px;
-  border-radius: 10px;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
 }
 
 .sr-dyn-grid .photo-thumb svg {
-  width: 21px;
-  height: 21px;
+  width: 18px;
+  height: 18px;
 }
 
 .sr-dyn-grid .photo-actions {
-  gap: 0.35rem;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.32rem;
   min-width: 0;
 }
 
 .sr-dyn-grid .btn-photo {
-  padding: 0.38rem 0.56rem;
+  flex: 1;
+  justify-content: center;
+  padding: 0.42rem 0.35rem;
   font-size: 0.72rem;
   border-radius: 8px;
   white-space: nowrap;
@@ -3522,6 +3554,7 @@ html, body {
 .sr-dyn-grid .btn-photo svg {
   width: 13px;
   height: 13px;
+  flex-shrink: 0;
 }
 
 .btn-photo.clear {
