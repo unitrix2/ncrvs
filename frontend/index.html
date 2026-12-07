@@ -589,6 +589,10 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
               Form Fields
             </button>
+            <button type="button" class="cp-tab" data-cp="permissions" onclick="switchControlPanelTab('permissions')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              Permissions
+            </button>
           </div>
         </div>
 
@@ -632,6 +636,30 @@
                 </button>
               </div>
               <div id="builder-fields-list" class="builder-fields-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Control Panel Sub-Tab 3: Role Permissions -->
+        <div id="cp-pane-permissions" class="cp-pane hidden">
+          <div class="builder-layout">
+            <div class="glass-panel">
+              <div class="panel-head">
+                <h3>Select User Type</h3>
+                <span class="muted-sm">Set default permissions per role</span>
+              </div>
+              <div id="perm-roles-list" class="builder-roles-list"></div>
+            </div>
+
+            <div class="glass-panel">
+              <div class="panel-head">
+                <div>
+                  <h3 id="perm-role-title">Role Permissions</h3>
+                  <p class="muted-sm">Control what this User Type (e.g. Promoted Admin / Guard) can access.</p>
+                </div>
+                <button type="button" class="btn-primary sm-btn" onclick="saveRolePermissions()">Save Role Permissions</button>
+              </div>
+              <div id="perm-role-grid" class="perm-grid"></div>
             </div>
           </div>
         </div>
@@ -926,6 +954,27 @@
             <button type="button" class="btn-ghost-sm" onclick="closeEditUserModal()">Cancel</button>
             <button type="submit" class="btn-primary sm-btn">Save Changes</button>
           </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: USER PERMISSIONS OVERRIDE ==================== -->
+  <div id="user-perms-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeUserPermsModal()">
+    <div class="modal-card" style="max-width:640px;">
+      <div class="modal-head">
+        <div>
+          <h3>Assign User Permissions</h3>
+          <span class="muted-sm" id="uperm-user-lbl">Customize permissions for this user</span>
+        </div>
+        <button type="button" class="btn-close" onclick="closeUserPermsModal()">&times;</button>
+      </div>
+      <form onsubmit="handleSaveUserPerms(event)">
+        <input type="hidden" id="uperm-user-id" value="" />
+        <div id="uperm-grid" class="perm-grid" style="max-height:55vh;overflow-y:auto;padding-right:4px;"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost-sm" onclick="closeUserPermsModal()">Cancel</button>
+          <button type="submit" class="btn-primary sm-btn">Save User Permissions</button>
         </div>
       </form>
     </div>

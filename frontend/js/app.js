@@ -169,6 +169,8 @@ function switchDashTab(tabName) {
     renderBuilderRolesGrid();
     renderBuilderRoles();
     renderBuilderFields();
+    renderPermRoles();
+    renderRolePermsGrid();
   }
 }
 
@@ -176,10 +178,14 @@ function switchControlPanelTab(cpTab) {
   document.querySelectorAll(".cp-tab").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.cp === cpTab);
   });
-  ["roles", "fields"].forEach((t) => {
+  ["roles", "fields", "permissions"].forEach((t) => {
     const el = $(`cp-pane-${t}`);
     if (el) el.classList.toggle("hidden", t !== cpTab);
   });
+  if (cpTab === "permissions") {
+    renderPermRoles();
+    renderRolePermsGrid();
+  }
 }
 
 function openBuilderForCurrentRole() {
@@ -223,6 +229,8 @@ async function loadAdminWorkspace() {
     renderBuilderRolesGrid();
     renderBuilderRoles();
     renderBuilderFields();
+    renderPermRoles();
+    renderRolePermsGrid();
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -418,7 +426,8 @@ function getFieldValue(el) {
   if (!el) return "";
   const val = el.value.trim();
   if (el.tagName === "SELECT" && /^(other|others)$/i.test(val)) {
-    const otherInp = el.closest(".cselect")?.parentElement?.querySelector(".cselect-other-input");
+    const scope = el.closest(".field") || el.closest(".cselect")?.parentElement;
+    const otherInp = scope?.querySelector(".cselect-other-input");
     if (otherInp && otherInp.value.trim()) return otherInp.value.trim();
   }
   return val;
@@ -491,7 +500,9 @@ function renderUsersList() {
 
   host.innerHTML = filtered
     .map((u) => {
-      const mob = u.mobile ? ` &bull; ${u.mobile}` : "";
+      const roleObj = state.roles.find((r) => r.role_key === u.role);
+      const roleLabel = roleObj ? roleObj.role_name : u.role;
+      const infoLine = `${esc(u.designation || u.department || "Depot User")}${u.mobile ? ` &bull; ${esc(u.mobile)}` : ""}`;
       const statusText = Number(u.is_active) === 1 ? "Active" : "Disabled";
       const isMainAdmin = u.username === "admin";
       const vehicles = u.vehicles || [];
@@ -505,14 +516,15 @@ function renderUsersList() {
             <div class="u-avatar">${esc(u.full_name.charAt(0).toUpperCase())}</div>
             <div class="u-info">
               <strong>${esc(u.full_name)} <span class="mono" style="color:var(--text-muted);font-weight:500;">@${esc(u.username)}</span></strong>
-              <span>${esc(u.designation || u.department || "Depot User")}${esc(mob)}</span>
+              <span>${infoLine}</span>
             </div>
           </div>
           <div class="user-row-actions">
-            <span class="badge-role">${esc(u.role)}</span>
+            <span class="badge-role">${esc(roleLabel)}</span>
             <button type="button" class="pass-pill" title="Click to show/hide password" onclick="toggleShowPass(this, '${esc(u.admin_plain_pass || "1234")}')">&#128273; &bull;&bull;&bull;&bull;</button>
             <button type="button" class="btn-icon" title="Edit User & Password" onclick="openEditUserModal(${u.id})">&#9998;</button>
             ${isMainAdmin ? "" : `<button type="button" class="btn-promote" onclick="openPromoteModal(${u.id})">Promote</button>
+            <button type="button" class="btn-promote" style="border-color:rgba(16,185,129,0.35);background:rgba(16,185,129,0.12);color:#6ee7b7;" onclick="openUserPermsModal(${u.id})">Perms</button>
             <button type="button" class="toggle-chip ${Number(u.is_active) === 1 ? "vis-on" : ""}" onclick="toggleUserActive(${u.id}, ${Number(u.is_active) === 1 ? "false" : "true"})">${statusText}</button>
             <button type="button" class="btn-icon danger" title="Delete User" onclick="deleteUser(${u.id}, '${esc(u.full_name)}')">&times;</button>`}
           </div>
@@ -1150,17 +1162,17 @@ function syncCustomSelect(sel) {
     menu.appendChild(btn);
   });
 
-  // Auto "Other" custom text input box when "Other" / "Others" is selected
-  const parent = box.parentElement;
-  if (parent) {
-    let otherWrap = parent.querySelector(".cselect-other-wrap");
+  // Auto "Other" custom text input box placed cleanly below .input-wrap inside .field
+  const fieldContainer = box.closest(".field") || box.parentElement;
+  if (fieldContainer) {
+    let otherWrap = fieldContainer.querySelector(".cselect-other-wrap");
     const isOther = selectedOpt && /^(other|others)$/i.test(selectedOpt.value.trim() || selectedOpt.textContent.trim());
     if (isOther) {
       if (!otherWrap) {
         otherWrap = document.createElement("div");
         otherWrap.className = "cselect-other-wrap";
         otherWrap.innerHTML = `<input type="text" class="cselect-other-input" placeholder="Please specify other..." />`;
-        parent.appendChild(otherWrap);
+        fieldContainer.appendChild(otherWrap);
       }
       otherWrap.classList.remove("hidden");
     } else if (otherWrap) {
@@ -1349,7 +1361,139 @@ async function init() {
   showAuth();
 }
 
-Object.assign(window, {
+// ==================== GRANULAR PERMISSIONS SYSTEM ====================
+const PERMISSION_CATALOG = [
+  { key: "view_overview", label: "View Overview", desc: "Access dashboard summary & live stats" },
+  { key: "register_users", label: "Register Users & Vehicles", desc: "Create new users and attach vehicles" },
+  { key: "edit_users", label: "Edit / Disable / Delete Users", desc: "Modify user details, passwords & status" },
+  { key: "approve_requests", label: "Approve Self-Registrations", desc: "Review & approve pending vehicle requests" },
+  { key: "manage_roles_fields", label: "Control Panel (Roles & Fields)", desc: "Create user types & customize form fields" },
+  { key: "manage_permissions", label: "Assign Permissions", desc: "Promote users & grant/revoke rights" },
+  { key: "gate_scan", label: "Gate Entry / Exit Scan", desc: "Scan QR passes & log vehicle movement" },
+  { key: "safety_check", label: "Safety Checklist Inspection", desc: "Perform pre-entry vehicle safety checks" },
+  { key: "issue_visitor_pass", label: "Issue Visitor Pass", desc: "Create 1-day temporary visitor passes" },
+  { key: "force_exit", label: "Force Mark Exit", desc: "Override & close stuck inside-depot entries" },
+  { key: "print_stickers", label: "Print QR Stickers & Posters", desc: "Generate & print thermal QR labels" },
+  { key: "view_logs_reports", label: "Audit Logs & Reports", desc: "View movement history & export reports" }
+];
+
+let activePermRole = "SUPERVISOR";
+
+function renderPermRoles() {
+  const host = $("perm-roles-list");
+  if (!host) return;
+  const roles = state.roles.filter((r) => r.role_key !== "SUPER_ADMIN");
+  if (roles.length && !roles.some((r) => r.role_key === activePermRole)) {
+    activePermRole = roles[0].role_key;
+  }
+  host.innerHTML = roles
+    .map((r) => {
+      const active = r.role_key === activePermRole ? "active" : "";
+      return `<div class="b-role-card ${active}" onclick="selectPermRole('${esc(r.role_key)}')">
+        <div>
+          <strong>${esc(r.role_name)}</strong>
+          <span>${esc(r.role_key)}</span>
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
+function selectPermRole(roleKey) {
+  activePermRole = roleKey;
+  renderPermRoles();
+  renderRolePermsGrid();
+}
+
+function renderRolePermsGrid() {
+  const grid = $("perm-role-grid");
+  if (!grid) return;
+  const roleObj = state.roles.find((r) => r.role_key === activePermRole);
+  if ($("perm-role-title")) {
+    $("perm-role-title").textContent = roleObj ? `${roleObj.role_name} — Default Permissions` : "Role Permissions";
+  }
+  let perms = {};
+  if (roleObj) {
+    try { perms = JSON.parse(roleObj.default_permissions_json || "{}"); } catch { perms = {}; }
+  }
+  grid.innerHTML = PERMISSION_CATALOG.map((p) => {
+    const checked = perms[p.key] ? "checked" : "";
+    return `<label class="perm-item">
+      <div>
+        <strong>${esc(p.label)}</strong>
+        <span>${esc(p.desc)}</span>
+      </div>
+      <input type="checkbox" class="perm-switch" data-perm-key="${esc(p.key)}" ${checked} />
+    </label>`;
+  }).join("");
+}
+
+async function saveRolePermissions() {
+  const perms = {};
+  document.querySelectorAll("#perm-role-grid input[data-perm-key]").forEach((cb) => {
+    perms[cb.dataset.permKey] = cb.checked;
+  });
+  try {
+    await apiFetch(`/api/admin/roles/${encodeURIComponent(activePermRole)}`, {
+      method: "PUT",
+      body: JSON.stringify({ default_permissions: perms })
+    });
+    showToast("Role default permissions saved!", "success");
+    await loadAdminWorkspace();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function openUserPermsModal(userId) {
+  const u = state.users.find((x) => x.id === userId);
+  if (!u) return;
+  const roleObj = state.roles.find((r) => r.role_key === u.role);
+  $("uperm-user-id").value = u.id;
+  $("uperm-user-lbl").textContent = `${u.full_name} (@${u.username}) — ${roleObj ? roleObj.role_name : u.role}`;
+
+  let perms = {};
+  try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+
+  $("uperm-grid").innerHTML = PERMISSION_CATALOG.map((p) => {
+    const checked = perms[p.key] || perms.all ? "checked" : "";
+    return `<label class="perm-item">
+      <div>
+        <strong>${esc(p.label)}</strong>
+        <span>${esc(p.desc)}</span>
+      </div>
+      <input type="checkbox" class="perm-switch" data-uperm-key="${esc(p.key)}" ${checked} />
+    </label>`;
+  }).join("");
+
+  $("user-perms-modal").classList.remove("hidden");
+}
+
+function closeUserPermsModal() {
+  $("user-perms-modal").classList.add("hidden");
+}
+
+async function handleSaveUserPerms(e) {
+  e.preventDefault();
+  const userId = $("uperm-user-id").value;
+  const perms = {};
+  document.querySelectorAll("#uperm-grid input[data-uperm-key]").forEach((cb) => {
+    perms[cb.dataset.upermKey] = cb.checked;
+  });
+  try {
+    await apiFetch(`/api/admin/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ permissions: perms })
+    });
+    closeUserPermsModal();
+    showToast("User permissions updated!", "success");
+    await loadAdminWorkspace();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+  Object.assign(window, {
   setAuthMode,
   togglePassword,
   toggleStatusDrawer,
@@ -1400,7 +1544,12 @@ Object.assign(window, {
   openEditUserModal,
   closeEditUserModal,
   deleteUserFromModal,
-  handleSaveEditUser
+  handleSaveEditUser,
+  selectPermRole,
+  saveRolePermissions,
+  openUserPermsModal,
+  closeUserPermsModal,
+  handleSaveUserPerms
 });
 
 document.addEventListener("DOMContentLoaded", init);

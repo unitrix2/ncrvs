@@ -364,12 +364,16 @@ export default {
         if (auth.error) return auth.error;
         const roleKey = roleMatch[1].toUpperCase();
         const body = await request.json().catch(() => ({}));
-        const roleName = String(body.role_name || "").trim();
-        const description = String(body.description || "").trim();
+        const existingRole = await env.DB.prepare("SELECT * FROM roles WHERE role_key = ?").bind(roleKey).first();
+        if (!existingRole) return jsonResponse({ ok: false, error: "Role not found." }, 404);
+
+        const roleName = body.role_name !== undefined ? String(body.role_name).trim() : existingRole.role_name;
+        const description = body.description !== undefined ? String(body.description).trim() : existingRole.description;
+        const permsJson = body.default_permissions !== undefined ? JSON.stringify(body.default_permissions) : existingRole.default_permissions_json;
         if (!roleName) return jsonResponse({ ok: false, error: "Role name is required." }, 400);
 
-        await env.DB.prepare("UPDATE roles SET role_name = ?, description = ? WHERE role_key = ?")
-          .bind(roleName, description, roleKey)
+        await env.DB.prepare("UPDATE roles SET role_name = ?, description = ?, default_permissions_json = ? WHERE role_key = ?")
+          .bind(roleName, description, permsJson, roleKey)
           .run();
         return jsonResponse({ ok: true });
       }
@@ -509,7 +513,7 @@ export default {
         if (auth.error) return auth.error;
 
         const roleFilter = String(url.searchParams.get("role") || "").trim().toUpperCase();
-        let query = "SELECT id, username, admin_plain_pass, full_name, role, designation, department, mobile, extra_data_json, is_active, created_at FROM users";
+        let query = "SELECT id, username, admin_plain_pass, full_name, role, designation, department, mobile, permissions_json, extra_data_json, is_active, created_at FROM users";
         const params = [];
         if (roleFilter) {
           query += " WHERE role = ?";
@@ -703,10 +707,18 @@ export default {
           nextPassHash = await hashPassword(nextPlainPass);
         }
 
+        let nextPermsJson = existing.permissions_json || "{}";
+        if (body.permissions !== undefined && typeof body.permissions === "object") {
+          nextPermsJson = JSON.stringify(body.permissions);
+        } else if (body.role !== undefined && nextRole !== existing.role) {
+          const roleRow = await env.DB.prepare("SELECT default_permissions_json FROM roles WHERE role_key = ?").bind(nextRole).first();
+          if (roleRow?.default_permissions_json) nextPermsJson = roleRow.default_permissions_json;
+        }
+
         await env.DB.prepare(
-          "UPDATE users SET is_active = ?, role = ?, username = ?, full_name = ?, mobile = ?, designation = ?, department = ?, password_hash = ?, admin_plain_pass = ?, updated_at = datetime('now') WHERE id = ?"
+          "UPDATE users SET is_active = ?, role = ?, username = ?, full_name = ?, mobile = ?, designation = ?, department = ?, password_hash = ?, admin_plain_pass = ?, permissions_json = ?, updated_at = datetime('now') WHERE id = ?"
         )
-          .bind(nextActive, nextRole, nextUsername, nextFullName, nextMobile, nextDesig, nextDept, nextPassHash, nextPlainPass, userId)
+          .bind(nextActive, nextRole, nextUsername, nextFullName, nextMobile, nextDesig, nextDept, nextPassHash, nextPlainPass, nextPermsJson, userId)
           .run();
 
         if (body.role !== undefined && nextRole !== existing.role) {
