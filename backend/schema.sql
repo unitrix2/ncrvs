@@ -101,3 +101,26 @@ CREATE TABLE IF NOT EXISTS firms (
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS gate_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  vehicle_no TEXT NOT NULL,
+  vehicle_type TEXT DEFAULT '2W',
+  user_id INTEGER,
+  owner_name TEXT DEFAULT '',
+  category TEXT DEFAULT '',
+  department TEXT DEFAULT '',
+  firm_id INTEGER,
+  firm_name TEXT DEFAULT '',
+  movement_type TEXT NOT NULL DEFAULT 'ENTRY',
+  gate_name TEXT DEFAULT 'Main Gate',
+  guard_id INTEGER,
+  guard_name TEXT DEFAULT '',
+  safety_status TEXT DEFAULT 'PASS',
+  safety_notes TEXT DEFAULT '',
+  entry_time TEXT NOT NULL DEFAULT (datetime('now')),
+  exit_time TEXT,
+  duration_minutes INTEGER,
+  is_overstay INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

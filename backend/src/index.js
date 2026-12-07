@@ -133,6 +133,18 @@ function slugKey(str) {
     .slice(0, 40);
 }
 
+async function logAudit(env, actorId, actorUsername, action, target = "", details = {}) {
+  try {
+    await env.DB.prepare(
+      "INSERT INTO audit_logs (actor_id, actor_username, action, target, details_json) VALUES (?, ?, ?, ?, ?)"
+    )
+      .bind(actorId || null, String(actorUsername || ""), String(action), String(target || ""), JSON.stringify(details || {}))
+      .run();
+  } catch {
+    // Non-blocking audit log
+  }
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -201,6 +213,126 @@ export default {
           approvers,
           supervisors: approvers
         });
+      }
+
+      // ==================== REPORTS & LOGS (GATE MOVEMENT + SYSTEM AUDIT) ====================
+      if (path === "/api/reports/export-settings" && request.method === "GET") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const { results } = await env.DB.prepare(
+          "SELECT key, value FROM app_settings WHERE key LIKE 'export_%'"
+        ).all();
+        const s = {};
+        for (const r of results || []) s[r.key] = r.value;
+        return jsonResponse({
+          ok: true,
+          settings: {
+            export_include_user: s.export_include_user !== "0",
+            export_include_datetime: s.export_include_datetime !== "0",
+            export_filename_template: s.export_filename_template || "NCRVS_{report}_{date}_{time}"
+          }
+        });
+      }
+
+      if (path === "/api/reports/gate-logs" && request.method === "GET") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        let perms = {};
+        try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+        const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
+        const canViewGate = isSuper || !!perms.view_gate_logs || !!perms.view_logs_reports || u.role === "SUPERVISOR" || u.role === "GUARD";
+        if (!canViewGate) {
+          return jsonResponse({ ok: false, error: "Gate logs permission required." }, 403);
+        }
+
+        const fromDate = String(url.searchParams.get("from") || "").trim();
+        const toDate = String(url.searchParams.get("to") || "").trim();
+        const q = String(url.searchParams.get("q") || "").trim().toLowerCase();
+        const mv = String(url.searchParams.get("movement_type") || "").trim().toUpperCase();
+
+        let sql = "SELECT * FROM gate_logs";
+        const where = [];
+        const params = [];
+
+        if (!isSuper && u.role !== "GUARD") {
+          const fullUser = await env.DB.prepare("SELECT firm_id, department FROM users WHERE id = ?").bind(u.id).first();
+          if (fullUser?.firm_id) {
+            where.push("firm_id = ?");
+            params.push(fullUser.firm_id);
+          } else if (fullUser?.department) {
+            where.push("lower(department) = lower(?)");
+            params.push(fullUser.department);
+          }
+        }
+        if (fromDate) {
+          where.push("date(entry_time) >= date(?)");
+          params.push(fromDate);
+        }
+        if (toDate) {
+          where.push("date(entry_time) <= date(?)");
+          params.push(toDate);
+        }
+        if (mv && mv !== "ALL") {
+          where.push("movement_type = ?");
+          params.push(mv);
+        }
+        if (q) {
+          where.push("(lower(vehicle_no) LIKE ? OR lower(owner_name) LIKE ? OR lower(guard_name) LIKE ? OR lower(firm_name) LIKE ? OR lower(department) LIKE ?)");
+          const like = `%${q}%`;
+          params.push(like, like, like, like, like);
+        }
+
+        if (where.length) sql += " WHERE " + where.join(" AND ");
+        sql += " ORDER BY id DESC LIMIT 500";
+
+        const stmt = env.DB.prepare(sql);
+        const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
+        return jsonResponse({ ok: true, logs: results || [] });
+      }
+
+      if (path === "/api/reports/audit-logs" && request.method === "GET") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        let perms = {};
+        try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+        const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
+        if (!isSuper && !perms.view_audit_logs) {
+          return jsonResponse({ ok: false, error: "System Audit Logs permission required." }, 403);
+        }
+
+        const fromDate = String(url.searchParams.get("from") || "").trim();
+        const toDate = String(url.searchParams.get("to") || "").trim();
+        const q = String(url.searchParams.get("q") || "").trim().toLowerCase();
+        const actionFilter = String(url.searchParams.get("action") || "").trim().toUpperCase();
+
+        let sql = "SELECT * FROM audit_logs";
+        const where = [];
+        const params = [];
+        if (fromDate) {
+          where.push("date(created_at) >= date(?)");
+          params.push(fromDate);
+        }
+        if (toDate) {
+          where.push("date(created_at) <= date(?)");
+          params.push(toDate);
+        }
+        if (actionFilter && actionFilter !== "ALL") {
+          where.push("action = ?");
+          params.push(actionFilter);
+        }
+        if (q) {
+          where.push("(lower(actor_username) LIKE ? OR lower(action) LIKE ? OR lower(target) LIKE ? OR lower(details_json) LIKE ?)");
+          const like = `%${q}%`;
+          params.push(like, like, like, like);
+        }
+        if (where.length) sql += " WHERE " + where.join(" AND ");
+        sql += " ORDER BY id DESC LIMIT 500";
+
+        const stmt = env.DB.prepare(sql);
+        const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
+        return jsonResponse({ ok: true, logs: results || [] });
       }
 
       // ==================== ADMIN: FIRMS / CONTRACTORS ====================
@@ -309,6 +441,7 @@ export default {
 
         const inputHash = await hashPassword(password);
         if (inputHash !== user.password_hash) {
+          await logAudit(env, user.id, user.username, "LOGIN_FAILED", "AUTH", { reason: "Invalid password" });
           return jsonResponse({ ok: false, error: "Invalid username or password." }, 401);
         }
 
@@ -377,6 +510,7 @@ export default {
         )
           .bind(newHash, newPass, auth.user.id)
           .run();
+        await logAudit(env, auth.user.id, auth.user.username, "CHANGE_PASSWORD", auth.user.username, { self: true });
         return jsonResponse({ ok: true });
       }
 

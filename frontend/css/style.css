@@ -3006,3 +3006,56 @@ html, body {
     grid-template-columns: minmax(0, 1fr) !important;
   }
 }
+
+
+/* ==================== REPORTS & LOGS TOOLBAR ==================== */
+.rep-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.rep-filters, .rep-exports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.rep-filters input[type="date"] {
+  height: 40px;
+  padding: 0 0.75rem;
+  border-radius: 11px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  outline: none;
+  color-scheme: dark;
+}
+
+.rep-filters input[type="date"]:focus {
+  border-color: var(--amber);
+}
+
+@media print {
+  .sidebar, .topbar, .rep-toolbar, .cp-subtabs, .toast {
+    display: none !important;
+  }
+  body, .app-shell, .main-stage, .dash-container {
+    background: #fff !important;
+    color: #000 !important;
+    padding: 0 !important;
+  }
+  .dir-table-wrap, .kpi-card {
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+  }
+  .dir-table th, .dir-table td, .kpi-val {
+    color: #000 !important;
+  }
+}
