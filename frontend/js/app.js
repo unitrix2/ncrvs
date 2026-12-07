@@ -903,6 +903,17 @@ function toggleShowPass(btn, plain) {
   }
 }
 
+function isContractorUser(u) {
+  if (!u) return false;
+  if (u.firm_id) return true;
+  try {
+    const extra = JSON.parse(u.extra_data_json || "{}");
+    return String(extra.category || "").toLowerCase() === "contractor";
+  } catch {
+    return false;
+  }
+}
+
 function openEditUserModal(userId) {
   const u = state.users.find((x) => x.id === userId);
   if (!u) return;
@@ -917,6 +928,9 @@ function openEditUserModal(userId) {
   $("edit-user-pass").value = u.admin_plain_pass || "";
   const efSel = $("edit-user-firm");
   if (efSel) {
+    const showFirm = isContractorUser(u);
+    const firmWrap = efSel.closest(".field");
+    if (firmWrap) firmWrap.classList.toggle("hidden", !showFirm);
     efSel.innerHTML = `<option value="">None (Railway Staff / Depot Level)</option>` +
       state.firms.map((fm) => `<option value="${fm.id}">${esc(fm.firm_name)}</option>`).join("");
     efSel.value = u.firm_id ? String(u.firm_id) : "";
@@ -979,6 +993,9 @@ function openPromoteModal(userId) {
   $("promote-department").value = user.department || "";
   const pfSel = $("promote-firm-select");
   if (pfSel) {
+    const showFirm = isContractorUser(user);
+    const firmWrap = pfSel.closest(".field");
+    if (firmWrap) firmWrap.classList.toggle("hidden", !showFirm);
     pfSel.innerHTML = `<option value="">None (Railway Staff / Depot Level)</option>` +
       state.firms.map((fm) => `<option value="${fm.id}">${esc(fm.firm_name)}</option>`).join("");
     pfSel.value = user.firm_id ? String(user.firm_id) : "";
