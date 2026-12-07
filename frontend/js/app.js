@@ -4141,12 +4141,12 @@ function getStickerUnitDimsMm() {
   const rawW = Math.max(15, Math.min(300, Number($("stk-width")?.value || 50)));
   const rawH = Math.max(15, Math.min(300, Number($("stk-height")?.value || 75)));
   const mode = $("stk-cols")?.value || "SINGLE";
-  if (mode === "PAIR_SIDE") return { w: rawW, h: rawH, halfW: rawW / 2, halfH: rawH, isPair: true, pairDir: "SIDE" };
-  if (mode === "PAIR_STACK") return { w: rawW, h: rawH, halfW: rawW, halfH: rawH / 2, isPair: true, pairDir: "STACK" };
+  if (mode === "PAIR_SIDE") return { w: rawW * 2, h: rawH, halfW: rawW, halfH: rawH, isPair: true, pairDir: "SIDE" };
+  if (mode === "PAIR_STACK") return { w: rawW, h: rawH * 2, halfW: rawW, halfH: rawH, isPair: true, pairDir: "STACK" };
   return { w: rawW, h: rawH, halfW: rawW, halfH: rawH, isPair: false, pairDir: "NONE" };
 }
 
-function renderStickerHalfSvg(item, W, H, isRiderHalf = false) {
+function renderStickerHalfSvg(item, W, H, halfRole = "") {
   const marginMm = Math.max(0, Math.min(25, Number($("stk-margin")?.value || 4)));
   const PAD = Math.min(marginMm * 10, Math.min(W, H) * 0.12);
   const innerW = Math.max(60, W - PAD * 2);
@@ -4156,12 +4156,13 @@ function renderStickerHalfSvg(item, W, H, isRiderHalf = false) {
   const catColor = getCategoryColor(item.category);
   const headerText = $("stk-header-text")?.value.trim() || "NCRVS • KANPUR DEPOT";
   const riderCopyMode = $("stk-rider-copy-mode")?.value || "SAME";
+  const isRiderHalf = halfRole === "RIDER";
   const compactRider = isRiderHalf && riderCopyMode === "COMPACT_ICARD";
   const fmtVeh = formatStickerVehNo(item.vehicle_no, $("stk-veh-fmt")?.value || "COMPACT");
   const aadPrint = formatStickerAadhaar(item.aadhaar_no, $("pf-aadhaar")?.value || "HIDDEN");
 
-  const copyLabel = isRiderHalf ? "RIDER / I-CARD COPY" : "";
-  const tagSpace = copyLabel ? 24 : 0;
+  const copyLabel = halfRole === "VEHICLE" ? "VEHICLE STICKER" : (halfRole === "RIDER" ? "RIDER / I-CARD COPY" : "");
+  const tagSpace = copyLabel ? 26 : 0;
 
   const fitTextSize = (lines, desiredPt, isBold, isUpper, padPx = 14) => {
     let f = Math.max(10, desiredPt * 3.4);
@@ -4175,8 +4176,7 @@ function renderStickerHalfSvg(item, W, H, isRiderHalf = false) {
 
   if ($("pf-header")?.checked) {
     const s = st.header;
-    const rawH = isRiderHalf ? "RIDER I-CARD PASS" : headerText;
-    const hLines = rawH.includes("•") && W < 360 ? rawH.split("•").map((x) => x.trim()).filter(Boolean) : [rawH];
+    const hLines = headerText.includes("•") && W <= 550 ? headerText.split("•").map((x) => x.trim()).filter(Boolean) : [headerText];
     const finalHLines = hLines.map((l) => (s.uppercase ? l.toUpperCase() : l));
     const fSize = fitTextSize(finalHLines, s.size_pt || 7.5, s.bold, s.uppercase, 10);
     blocks.push({ id: "header", cfg: s, fSize, lineH: fSize * 1.24, lines: finalHLines });
@@ -4303,11 +4303,11 @@ function buildStickerInnerSvg(item, qrOnly = false) {
   const halfH = Math.round(dims.halfH * 10);
 
   if (!dims.isPair) {
-    return { wMm: dims.w, hMm: dims.h, vbW: halfW, vbH: halfH, inner: renderStickerHalfSvg(item, halfW, halfH, false) };
+    return { wMm: dims.w, hMm: dims.h, vbW: halfW, vbH: halfH, inner: renderStickerHalfSvg(item, halfW, halfH, "") };
   }
 
-  const leftHalf = renderStickerHalfSvg(item, halfW, halfH, false);
-  const rightHalf = renderStickerHalfSvg(item, halfW, halfH, true);
+  const leftHalf = renderStickerHalfSvg(item, halfW, halfH, "VEHICLE");
+  const rightHalf = renderStickerHalfSvg(item, halfW, halfH, "RIDER");
   const showTear = !!$("stk-tear-line")?.checked;
   const parts = [leftHalf];
 
@@ -4315,12 +4315,16 @@ function buildStickerInnerSvg(item, qrOnly = false) {
     parts.push(`<g transform="translate(${halfW},0)">${rightHalf}</g>`);
     if (showTear) {
       parts.push(`<line x1="${halfW}" y1="12" x2="${halfW}" y2="${halfH - 12}" stroke="#475569" stroke-width="2.4" stroke-dasharray="10,8"/>`);
+      parts.push(`<rect x="${halfW - 18}" y="${halfH / 2 - 11}" width="36" height="22" rx="5" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>`);
+      parts.push(`<text x="${halfW}" y="${halfH / 2 + 4}" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#334155">CUT</text>`);
     }
     return { wMm: dims.w, hMm: dims.h, vbW: halfW * 2, vbH: halfH, inner: parts.join("") };
   } else {
     parts.push(`<g transform="translate(0,${halfH})">${rightHalf}</g>`);
     if (showTear) {
       parts.push(`<line x1="12" y1="${halfH}" x2="${halfW - 12}" y2="${halfH}" stroke="#475569" stroke-width="2.4" stroke-dasharray="10,8"/>`);
+      parts.push(`<rect x="${halfW / 2 - 22}" y="${halfH - 11}" width="44" height="22" rx="5" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>`);
+      parts.push(`<text x="${halfW / 2}" y="${halfH + 4}" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#334155">CUT</text>`);
     }
     return { wMm: dims.w, hMm: dims.h, vbW: halfW, vbH: halfH * 2, inner: parts.join("") };
   }
