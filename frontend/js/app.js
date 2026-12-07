@@ -181,13 +181,55 @@ function switchControlPanelTab(cpTab) {
   document.querySelectorAll(".cp-tab").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.cp === cpTab);
   });
-  ["roles", "fields", "permissions"].forEach((t) => {
+  ["roles", "fields", "permissions", "selfreg"].forEach((t) => {
     const el = $(`cp-pane-${t}`);
     if (el) el.classList.toggle("hidden", t !== cpTab);
   });
   if (cpTab === "permissions") {
     renderPermRoles();
     renderRolePermsGrid();
+  } else if (cpTab === "selfreg") {
+    loadSelfRegAdminSettings();
+  }
+}
+
+function openSelfRegFieldBuilder() {
+  state.activeBuilderRole = "SELF_REG";
+  switchControlPanelTab("fields");
+  renderBuilderRoles();
+  loadFieldsForRole("SELF_REG");
+}
+
+async function loadSelfRegAdminSettings() {
+  try {
+    const res = await apiFetch("/api/admin/settings");
+    const s = res.settings || {};
+    if ($("cp-sr-enabled")) $("cp-sr-enabled").checked = s.self_reg_enabled !== "0";
+    if ($("cp-sr-supervisor")) $("cp-sr-supervisor").checked = s.self_reg_show_supervisor !== "0";
+    if ($("cp-sr-title")) $("cp-sr-title").value = s.self_reg_title || "Register Vehicle";
+    if ($("cp-sr-subtitle")) $("cp-sr-subtitle").value = s.self_reg_subtitle || "";
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function handleSaveSelfRegSettings(e) {
+  e.preventDefault();
+  const payload = {
+    self_reg_enabled: $("cp-sr-enabled").checked ? "1" : "0",
+    self_reg_show_supervisor: $("cp-sr-supervisor").checked ? "1" : "0",
+    self_reg_title: $("cp-sr-title").value.trim() || "Register Vehicle",
+    self_reg_subtitle: $("cp-sr-subtitle").value.trim()
+  };
+  try {
+    await apiFetch("/api/admin/settings", {
+      method: "PUT",
+      body: JSON.stringify(payload)
+    });
+    showToast("Self-Registration settings saved!", "success");
+    await loadSelfRegConfig();
+  } catch (err) {
+    showToast(err.message, "error");
   }
 }
 
@@ -223,7 +265,10 @@ async function loadAdminWorkspace() {
 
     await Promise.all([
       loadFieldsForRole(state.activeRegRole),
-      state.activeBuilderRole !== state.activeRegRole ? loadFieldsForRole(state.activeBuilderRole) : Promise.resolve()
+      loadFieldsForRole("SELF_REG"),
+      state.activeBuilderRole !== state.activeRegRole && state.activeBuilderRole !== "SELF_REG"
+        ? loadFieldsForRole(state.activeBuilderRole)
+        : Promise.resolve()
     ]);
 
     renderRolePills();
@@ -974,18 +1019,22 @@ function renderBuilderRoles() {
   const host = $("builder-roles-list");
   if (!host) return;
   const roles = state.roles.filter((r) => r.role_key !== "SUPER_ADMIN");
-  host.innerHTML = roles
+  const allItems = [
+    ...roles,
+    { role_key: "SELF_REG", role_name: "Self-Registration (Public)", field_count: (state.fieldsByRole.SELF_REG || []).length, user_count: "Public", is_virtual: true }
+  ];
+  host.innerHTML = allItems
     .map((r) => {
       const active = r.role_key === state.activeBuilderRole ? "active" : "";
       return `<div class="b-role-card ${active}" onclick="selectBuilderRole('${esc(r.role_key)}')">
         <div>
           <strong>${esc(r.role_name)}</strong>
-          <span>${esc(r.role_key)} &bull; ${r.field_count || 0} fields &bull; ${r.user_count || 0} users</span>
+          <span>${esc(r.role_key)} &bull; ${r.field_count || 0} fields${r.is_virtual ? "" : ` &bull; ${r.user_count || 0} users`}</span>
         </div>
-        <div class="b-field-actions" onclick="event.stopPropagation()">
+        ${r.is_virtual ? "" : `<div class="b-field-actions" onclick="event.stopPropagation()">
           <button type="button" class="btn-icon" title="Edit User Type" onclick="openRoleModal('${esc(r.role_key)}')">&#9998;</button>
           <button type="button" class="btn-icon danger" title="Delete User Type" onclick="deleteRole('${esc(r.role_key)}', '${esc(r.role_name)}')">&times;</button>
-        </div>
+        </div>`}
       </div>`;
     })
     .join("");
@@ -1302,6 +1351,187 @@ async function handleSignIn(e) {
   }
 }
 
+let selfRegFieldsCache = [];
+
+async function loadSelfRegConfig() {
+  try {
+    const res = await apiFetch("/api/public/self-reg-config");
+    const s = res.settings || {};
+    selfRegFieldsCache = res.fields || [];
+
+    if ($("sr-title")) $("sr-title").textContent = s.self_reg_title || "Register Vehicle";
+    if ($("sr-subtitle")) $("sr-subtitle").textContent = s.self_reg_subtitle || "";
+
+    const enabled = s.self_reg_enabled !== false;
+    if ($("sr-disabled-banner")) $("sr-disabled-banner").classList.toggle("hidden", enabled);
+    if ($("signup-form")) $("signup-form").classList.toggle("hidden", !enabled);
+    if ($("sr-supervisor-wrap")) $("sr-supervisor-wrap").classList.toggle("hidden", !s.self_reg_show_supervisor);
+
+    const supSel = $("reg-supervisor");
+    if (supSel) {
+      supSel.innerHTML = `<option value="">Main Admin (Depot In-Charge)</option>`;
+      (res.supervisors || []).forEach((sup) => {
+        const opt = document.createElement("option");
+        opt.value = sup.id;
+        opt.textContent = sup.designation ? `${sup.full_name} (${sup.designation})` : sup.full_name;
+        supSel.appendChild(opt);
+      });
+    }
+
+    renderSelfRegFormFields();
+    enhanceAllSelects(document);
+  } catch {
+    // fallback
+  }
+}
+
+function renderSelfRegFormFields() {
+  const grid = $("sr-fields-grid");
+  if (!grid) return;
+  if (!selfRegFieldsCache.length) {
+    grid.innerHTML = `<div class="muted-sm full-span">No fields configured.</div>`;
+    return;
+  }
+
+  grid.innerHTML = selfRegFieldsCache
+    .map((f, idx) => {
+      const reqStar = Number(f.is_required) === 1 ? " *" : "";
+      const reqAttr = Number(f.is_required) === 1 ? "required" : "";
+      const id = `sr_dyn_${f.field_key}`;
+      const isOddLast = (selfRegFieldsCache.length % 2 === 1) && (idx === selfRegFieldsCache.length - 1);
+      const spanClass = (f.field_type === "textarea" || f.field_type === "photo" || isOddLast) ? "full-span" : "";
+      let opts = [];
+      try { opts = JSON.parse(f.options_json || "[]"); } catch { opts = []; }
+
+      let controlHtml = "";
+      if (f.field_type === "select") {
+        controlHtml = `<div class="input-wrap no-icon">
+          <select id="${esc(id)}" data-field-key="${esc(f.field_key)}" ${reqAttr}>
+            <option value="">Select ${esc(f.label)}</option>
+            ${opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}
+          </select>
+        </div>`;
+      } else if (f.field_type === "aadhaar") {
+        controlHtml = `<div class="input-wrap no-icon">
+          <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="text" maxlength="12" inputmode="numeric"
+            placeholder="${esc(f.placeholder || "12-digit Aadhaar")}"
+            oninput="handleAadhaarLive(this)" ${reqAttr} />
+          <span class="aadhaar-status-icon hidden" id="${esc(id)}_icon"></span>
+        </div>`;
+      } else if (f.field_type === "photo") {
+        controlHtml = `<div class="photo-field-card" id="${esc(id)}_card">
+          <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="hidden" ${reqAttr} />
+          <input id="${esc(id)}_file" type="file" accept="image/*" class="hidden" onchange="handlePhotoFileSelect(this, '${esc(id)}')" />
+          <div class="photo-thumb" id="${esc(id)}_thumb">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </div>
+          <div class="photo-actions">
+            <button type="button" class="btn-photo cam" onclick="openCameraModal('${esc(id)}', '${esc(f.label)}')">Camera</button>
+            <button type="button" class="btn-photo browse" onclick="document.getElementById('${esc(id)}_file').click()">Browse</button>
+            <button type="button" class="btn-photo clear hidden" id="${esc(id)}_clear" onclick="clearPhotoField('${esc(id)}')">Clear</button>
+          </div>
+        </div>`;
+      } else if (f.field_type === "vehicle_no") {
+        controlHtml = `<div class="input-wrap no-icon">
+          <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" class="mono uppercase" type="text"
+            placeholder="${esc(f.placeholder || "UP78AB1234")}"
+            oninput="this.value=this.value.replace(/\\s+/g,'').toUpperCase()" ${reqAttr} />
+        </div>`;
+      } else if (f.field_type === "tel") {
+        controlHtml = `<div class="input-wrap no-icon">
+          <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="tel" maxlength="10" inputmode="numeric"
+            placeholder="${esc(f.placeholder || "10-digit mobile")}"
+            oninput="this.value=this.value.replace(/\\D/g,'').slice(0,10)" ${reqAttr} />
+        </div>`;
+      } else if (f.field_type === "password") {
+        controlHtml = `<div class="input-wrap no-icon">
+          <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="password"
+            placeholder="${esc(f.placeholder || "Minimum 4 characters")}" ${reqAttr} />
+          <button type="button" class="eye-btn" onclick="togglePassword('${esc(id)}', this)" aria-label="Show password">
+            <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+          </button>
+        </div>`;
+      } else {
+        const inputType = ["number", "date"].includes(f.field_type) ? f.field_type : "text";
+        controlHtml = `<div class="input-wrap no-icon">
+          <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="${inputType}"
+            placeholder="${esc(f.placeholder)}" ${reqAttr} />
+        </div>`;
+      }
+
+      return `<div class="field ${spanClass}" id="sr_wrap_${esc(f.field_key)}">
+        <label for="${esc(id)}">${esc(f.label)}${reqStar}</label>
+        <div class="dyn-control-host">${controlHtml}</div>
+      </div>`;
+    })
+    .join("");
+
+  enhanceAllSelects(grid);
+  grid.querySelectorAll("input, select, textarea").forEach((inp) => {
+    inp.addEventListener("change", applySelfRegConditionalRules);
+    if (inp.tagName !== "SELECT") inp.addEventListener("input", applySelfRegConditionalRules);
+  });
+  applySelfRegConditionalRules();
+}
+
+function applySelfRegConditionalRules() {
+  for (const f of selfRegFieldsCache) {
+    let rules = {};
+    try { rules = JSON.parse(f.rules_json || "{}"); } catch { rules = {}; }
+    if (!rules.depends_on || !Array.isArray(rules.cases) || !rules.cases.length) continue;
+
+    const wrap = $(`sr_wrap_${f.field_key}`);
+    const parentEl = $(`sr_dyn_${rules.depends_on}`);
+    if (!wrap || !parentEl) continue;
+
+    const parentVal = getFieldValue(parentEl).toLowerCase();
+    const matched = rules.cases.find((c) => String(c.when || "").trim().toLowerCase() === parentVal);
+
+    if (matched && matched.action === "hide") {
+      wrap.classList.add("hidden");
+      const cur = $(`sr_dyn_${f.field_key}`);
+      if (cur) cur.value = "";
+      continue;
+    }
+
+    wrap.classList.remove("hidden");
+    const host = wrap.querySelector(".dyn-control-host");
+    if (!host) continue;
+
+    const targetSig = matched
+      ? `${matched.input_mode}|${(matched.options || []).join(",")}|${matched.placeholder || ""}`
+      : `DEFAULT|${f.field_type}`;
+
+    if (wrap.dataset.condSig === targetSig) continue;
+    wrap.dataset.condSig = targetSig;
+
+    const fakeField = { ...f, field_key: `sr_dyn_${f.field_key}`.replace("sr_dyn_", "") };
+    const id = `sr_dyn_${f.field_key}`;
+    const mode = matched ? matched.input_mode : f.field_type;
+    const opts = matched ? (matched.options || []) : (() => { try { return JSON.parse(f.options_json || "[]"); } catch { return []; } })();
+    const ph = matched ? (matched.placeholder || "") : (f.placeholder || "");
+
+    if (mode === "select") {
+      host.innerHTML = `<div class="input-wrap no-icon">
+        <select id="${esc(id)}" data-field-key="${esc(f.field_key)}">
+          <option value="">Select ${esc(f.label)}</option>
+          ${opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}
+        </select>
+      </div>`;
+    } else {
+      const inputType = ["number", "date"].includes(mode) ? mode : "text";
+      host.innerHTML = `<div class="input-wrap no-icon">
+        <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="${inputType}" placeholder="${esc(ph)}" />
+      </div>`;
+    }
+
+    const oldOther = wrap.querySelector(".cselect-other-wrap");
+    if (oldOther) oldOther.remove();
+    enhanceAllSelects(host);
+  }
+}
+
 async function handleSignUp(e) {
   e.preventDefault();
   const errEl = $("signup-error");
@@ -1309,25 +1539,40 @@ async function handleSignUp(e) {
   errEl.classList.add("hidden");
   okEl.classList.add("hidden");
 
-  const payload = {
-    full_name: $("reg-name").value.trim(),
-    mobile: $("reg-mobile").value.trim(),
-    vehicle_no: $("reg-vehicle").value.trim(),
-    vehicle_type: $("reg-type").value,
-    department: $("reg-dept").value.trim(),
-    supervisor_id: $("reg-supervisor").value || null,
-    password: $("reg-password").value
-  };
+  const dataPayload = {};
+  for (const f of selfRegFieldsCache) {
+    const wrap = $(`sr_wrap_${f.field_key}`);
+    if (wrap && wrap.classList.contains("hidden")) continue;
+    const el = $(`sr_dyn_${f.field_key}`);
+    if (!el) continue;
+    const val = getFieldValue(el);
+    if (Number(f.is_required) === 1 && !val) {
+      errEl.textContent = `${f.label} is required.`;
+      errEl.classList.remove("hidden");
+      el.focus();
+      return;
+    }
+    if (f.field_type === "aadhaar" && val && !verifyAadhaarClient(val).valid) {
+      errEl.textContent = `${f.label} is invalid (failed 12-digit Verhoeff check).`;
+      errEl.classList.remove("hidden");
+      el.focus();
+      return;
+    }
+    dataPayload[f.field_key] = val;
+  }
 
   setLoading("signup-btn", true);
   try {
     const data = await apiFetch("/api/auth/self-register", {
       method: "POST",
-      body: JSON.stringify(payload)
+      body: JSON.stringify({
+        data: dataPayload,
+        supervisor_id: $("reg-supervisor")?.value || null
+      })
     });
     okEl.innerHTML = `<strong>${data.request_code}</strong> &mdash; ${data.message}`;
     okEl.classList.remove("hidden");
-    $("signup-form").reset();
+    renderSelfRegFormFields();
     showToast(`Request ${data.request_code} submitted!`, "success");
   } catch (err) {
     errEl.textContent = err.message;
@@ -1669,7 +1914,7 @@ async function init() {
   }
   enhanceAllSelects(document);
   checkApiHealth();
-  loadSupervisors();
+  loadSelfRegConfig();
 
   const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
   if (token) {
@@ -1876,7 +2121,9 @@ async function handleSaveUserPerms(e) {
   handleSaveUserPerms,
   setUsersRoleFilter,
   setUsersViewMode,
-  addConditionRuleRow
+  addConditionRuleRow,
+  openSelfRegFieldBuilder,
+  handleSaveSelfRegSettings
 });
 
 document.addEventListener("DOMContentLoaded", init);

@@ -156,6 +156,55 @@ export default {
         return jsonResponse({ ok: true, supervisors: results || [] });
       }
 
+      if (path === "/api/public/self-reg-config" && request.method === "GET") {
+        const { results: setRows } = await env.DB.prepare("SELECT key, value FROM app_settings").all();
+        const settings = {};
+        for (const r of setRows || []) settings[r.key] = r.value;
+
+        const { results: fields } = await env.DB.prepare(
+          "SELECT * FROM form_fields WHERE role_key = 'SELF_REG' AND is_enabled = 1 ORDER BY sort_order ASC, id ASC"
+        ).all();
+
+        const { results: supervisors } = await env.DB.prepare(
+          "SELECT id, full_name, designation, department FROM users WHERE role = 'SUPERVISOR' AND is_active = 1 ORDER BY full_name ASC"
+        ).all();
+
+        return jsonResponse({
+          ok: true,
+          settings: {
+            self_reg_enabled: settings.self_reg_enabled !== "0",
+            self_reg_title: settings.self_reg_title || "Register Vehicle",
+            self_reg_subtitle: settings.self_reg_subtitle || "Submit your vehicle & staff details for Super Admin / Supervisor approval.",
+            self_reg_show_supervisor: settings.self_reg_show_supervisor !== "0"
+          },
+          fields: fields || [],
+          supervisors: supervisors || []
+        });
+      }
+
+      if (path === "/api/admin/settings" && request.method === "GET") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const { results } = await env.DB.prepare("SELECT key, value FROM app_settings").all();
+        const settings = {};
+        for (const r of results || []) settings[r.key] = r.value;
+        return jsonResponse({ ok: true, settings });
+      }
+
+      if (path === "/api/admin/settings" && request.method === "PUT") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const body = await request.json().catch(() => ({}));
+        for (const [k, v] of Object.entries(body)) {
+          await env.DB.prepare(
+            "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')"
+          )
+            .bind(String(k), String(v))
+            .run();
+        }
+        return jsonResponse({ ok: true });
+      }
+
       if (path === "/api/auth/login" && request.method === "POST") {
         await ensureSuperAdmin(env);
         const body = await request.json().catch(() => ({}));
@@ -234,19 +283,25 @@ export default {
       }
 
       if (path === "/api/auth/self-register" && request.method === "POST") {
-        const body = await request.json().catch(() => ({}));
-        const fullName = String(body.full_name || "").trim();
-        const vehicleNo = String(body.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
-        const vehicleType = String(body.vehicle_type || "2W").trim().toUpperCase();
-        const mobile = String(body.mobile || "").replace(/\D/g, "");
-        const department = String(body.department || "").trim();
-        const designation = String(body.designation || "").trim();
-        const supervisorId = body.supervisor_id ? Number(body.supervisor_id) : null;
-        const password = String(body.password || "");
+        const enabledRow = await env.DB.prepare("SELECT value FROM app_settings WHERE key = 'self_reg_enabled'").first();
+        if (enabledRow && enabledRow.value === "0") {
+          return jsonResponse({ ok: false, error: "Self-Registration is currently disabled by Super Admin." }, 403);
+        }
 
-        if (!fullName || !vehicleNo || mobile.length < 10 || password.length < 4) {
+        const body = await request.json().catch(() => ({}));
+        const data = body.data && typeof body.data === "object" ? body.data : body;
+        const fullName = String(data.full_name || "").trim();
+        const vehicleNo = String(data.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
+        const vehicleType = String(data.vehicle_type || "2W").trim();
+        const mobile = String(data.mobile || "").replace(/\D/g, "");
+        const department = String(data.department || "").trim();
+        const designation = String(data.designation || "").trim();
+        const supervisorId = body.supervisor_id ? Number(body.supervisor_id) : null;
+        const password = String(data.password || "").trim() || "1234";
+
+        if (!fullName || !vehicleNo) {
           return jsonResponse(
-            { ok: false, error: "Please fill Name, Vehicle Number, 10-digit Mobile, and Password (min 4 chars)." },
+            { ok: false, error: "Please fill required Name and Vehicle Number." },
             400
           );
         }
@@ -264,6 +319,14 @@ export default {
           );
         }
 
+        const coreKeys = new Set(["full_name", "mobile", "vehicle_no", "vehicle_type", "department", "designation", "password"]);
+        const extraData = {};
+        for (const [k, v] of Object.entries(data)) {
+          if (!coreKeys.has(k) && v !== undefined && v !== null && String(v).trim() !== "") {
+            extraData[k] = String(v).trim();
+          }
+        }
+
         const countRow = await env.DB.prepare("SELECT COUNT(*) as cnt FROM self_registration_requests").first();
         const nextNum = (countRow?.cnt || 0) + 1;
         const requestCode = `REQ-${String(nextNum).padStart(4, "0")}`;
@@ -271,10 +334,10 @@ export default {
 
         await env.DB.prepare(
           `INSERT INTO self_registration_requests
-           (request_code, full_name, vehicle_no, vehicle_type, mobile, department, designation, supervisor_id, password_hash, status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')`
+           (request_code, full_name, vehicle_no, vehicle_type, mobile, department, designation, supervisor_id, password_hash, extra_data_json, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')`
         )
-          .bind(requestCode, fullName, vehicleNo, vehicleType, mobile, department, designation, supervisorId, passwordHash)
+          .bind(requestCode, fullName, vehicleNo, vehicleType, mobile, department, designation, supervisorId, passwordHash, JSON.stringify(extraData))
           .run();
 
         return jsonResponse({
