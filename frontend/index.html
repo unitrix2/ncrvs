@@ -807,27 +807,6 @@
             <input id="role-desc-input" type="text" placeholder="Short description of this user type" />
           </div>
         </div>
-        <div class="field" style="margin-top:0.75rem;">
-          <label>Vehicle Photo (Camera / Browse)</label>
-          <div class="photo-field-card" id="extra-veh-photo_card">
-            <input id="extra-veh-photo" type="hidden" />
-            <input id="extra-veh-photo_file" type="file" accept="image/*" class="hidden" onchange="handlePhotoFileSelect(this, 'extra-veh-photo')" />
-            <div class="photo-thumb" id="extra-veh-photo_thumb">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-            </div>
-            <div class="photo-actions">
-              <button type="button" class="btn-photo cam" onclick="openCameraModal('extra-veh-photo', 'Vehicle Photo')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                Camera
-              </button>
-              <button type="button" class="btn-photo browse" onclick="document.getElementById('extra-veh-photo_file').click()">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                Browse
-              </button>
-              <button type="button" class="btn-photo clear hidden" id="extra-veh-photo_clear" onclick="clearPhotoField('extra-veh-photo')">Clear</button>
-            </div>
-          </div>
-        </div>
         <div class="modal-actions">
           <button type="button" class="btn-ghost-sm" onclick="closeRoleModal()">Cancel</button>
           <button type="submit" class="btn-primary sm-btn">Save User Type</button>
@@ -918,27 +897,6 @@
           </label>
         </div>
 
-        <div class="field" style="margin-top:0.75rem;">
-          <label>Vehicle Photo (Camera / Browse)</label>
-          <div class="photo-field-card" id="extra-veh-photo_card">
-            <input id="extra-veh-photo" type="hidden" />
-            <input id="extra-veh-photo_file" type="file" accept="image/*" class="hidden" onchange="handlePhotoFileSelect(this, 'extra-veh-photo')" />
-            <div class="photo-thumb" id="extra-veh-photo_thumb">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-            </div>
-            <div class="photo-actions">
-              <button type="button" class="btn-photo cam" onclick="openCameraModal('extra-veh-photo', 'Vehicle Photo')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                Camera
-              </button>
-              <button type="button" class="btn-photo browse" onclick="document.getElementById('extra-veh-photo_file').click()">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                Browse
-              </button>
-              <button type="button" class="btn-photo clear hidden" id="extra-veh-photo_clear" onclick="clearPhotoField('extra-veh-photo')">Clear</button>
-            </div>
-          </div>
-        </div>
         <div class="modal-actions">
           <button type="button" class="btn-ghost-sm" onclick="closeFieldModal()">Cancel</button>
           <button type="submit" class="btn-primary emerald sm-btn">Save Field</button>
@@ -1021,27 +979,6 @@
             <select id="promote-firm-select">
               <option value="">None (No Firm Linked)</option>
             </select>
-          </div>
-        </div>
-        <div class="field" style="margin-top:0.75rem;">
-          <label>Vehicle Photo (Camera / Browse)</label>
-          <div class="photo-field-card" id="extra-veh-photo_card">
-            <input id="extra-veh-photo" type="hidden" />
-            <input id="extra-veh-photo_file" type="file" accept="image/*" class="hidden" onchange="handlePhotoFileSelect(this, 'extra-veh-photo')" />
-            <div class="photo-thumb" id="extra-veh-photo_thumb">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-            </div>
-            <div class="photo-actions">
-              <button type="button" class="btn-photo cam" onclick="openCameraModal('extra-veh-photo', 'Vehicle Photo')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                Camera
-              </button>
-              <button type="button" class="btn-photo browse" onclick="document.getElementById('extra-veh-photo_file').click()">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                Browse
-              </button>
-              <button type="button" class="btn-photo clear hidden" id="extra-veh-photo_clear" onclick="clearPhotoField('extra-veh-photo')">Clear</button>
-            </div>
           </div>
         </div>
         <div class="modal-actions">
@@ -1211,27 +1148,6 @@
       <form onsubmit="handleSaveUserPerms(event)">
         <input type="hidden" id="uperm-user-id" value="" />
         <div id="uperm-grid" class="perm-grid" style="max-height:55vh;overflow-y:auto;padding-right:4px;"></div>
-        <div class="field" style="margin-top:0.75rem;">
-          <label>Vehicle Photo (Camera / Browse)</label>
-          <div class="photo-field-card" id="extra-veh-photo_card">
-            <input id="extra-veh-photo" type="hidden" />
-            <input id="extra-veh-photo_file" type="file" accept="image/*" class="hidden" onchange="handlePhotoFileSelect(this, 'extra-veh-photo')" />
-            <div class="photo-thumb" id="extra-veh-photo_thumb">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-            </div>
-            <div class="photo-actions">
-              <button type="button" class="btn-photo cam" onclick="openCameraModal('extra-veh-photo', 'Vehicle Photo')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                Camera
-              </button>
-              <button type="button" class="btn-photo browse" onclick="document.getElementById('extra-veh-photo_file').click()">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                Browse
-              </button>
-              <button type="button" class="btn-photo clear hidden" id="extra-veh-photo_clear" onclick="clearPhotoField('extra-veh-photo')">Clear</button>
-            </div>
-          </div>
-        </div>
         <div class="modal-actions">
           <button type="button" class="btn-ghost-sm" onclick="closeUserPermsModal()">Cancel</button>
           <button type="submit" class="btn-primary sm-btn">Save User Permissions</button>
@@ -1269,27 +1185,6 @@
             </div>
           </div>
         </div>
-        <div class="field" style="margin-top:0.75rem;">
-          <label>Vehicle Photo (Camera / Browse)</label>
-          <div class="photo-field-card" id="extra-veh-photo_card">
-            <input id="extra-veh-photo" type="hidden" />
-            <input id="extra-veh-photo_file" type="file" accept="image/*" class="hidden" onchange="handlePhotoFileSelect(this, 'extra-veh-photo')" />
-            <div class="photo-thumb" id="extra-veh-photo_thumb">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-            </div>
-            <div class="photo-actions">
-              <button type="button" class="btn-photo cam" onclick="openCameraModal('extra-veh-photo', 'Vehicle Photo')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                Camera
-              </button>
-              <button type="button" class="btn-photo browse" onclick="document.getElementById('extra-veh-photo_file').click()">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                Browse
-              </button>
-              <button type="button" class="btn-photo clear hidden" id="extra-veh-photo_clear" onclick="clearPhotoField('extra-veh-photo')">Clear</button>
-            </div>
-          </div>
-        </div>
         <div class="modal-actions">
           <button type="button" class="btn-ghost-sm" onclick="closeFirmModal()">Cancel</button>
           <button type="submit" class="btn-primary sm-btn">Save Firm</button>
@@ -1321,27 +1216,6 @@
           </div>
         </div>
         <div id="fp-error" class="alert-error hidden"></div>
-        <div class="field" style="margin-top:0.75rem;">
-          <label>Vehicle Photo (Camera / Browse)</label>
-          <div class="photo-field-card" id="extra-veh-photo_card">
-            <input id="extra-veh-photo" type="hidden" />
-            <input id="extra-veh-photo_file" type="file" accept="image/*" class="hidden" onchange="handlePhotoFileSelect(this, 'extra-veh-photo')" />
-            <div class="photo-thumb" id="extra-veh-photo_thumb">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-            </div>
-            <div class="photo-actions">
-              <button type="button" class="btn-photo cam" onclick="openCameraModal('extra-veh-photo', 'Vehicle Photo')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                Camera
-              </button>
-              <button type="button" class="btn-photo browse" onclick="document.getElementById('extra-veh-photo_file').click()">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                Browse
-              </button>
-              <button type="button" class="btn-photo clear hidden" id="extra-veh-photo_clear" onclick="clearPhotoField('extra-veh-photo')">Clear</button>
-            </div>
-          </div>
-        </div>
         <div class="modal-actions">
           <button type="submit" class="btn-primary sm-btn">Update Password &amp; Continue</button>
         </div>
