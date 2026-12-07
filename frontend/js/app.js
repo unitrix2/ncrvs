@@ -2847,6 +2847,22 @@ async function handleSaveUserPerms(e) {
   }
 }
 
+function applyTheme(theme) {
+  const t = theme === "light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", t);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", t === "light" ? "#eaf0f6" : "#060b16");
+}
+
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute("data-theme") || "dark";
+  const next = cur === "light" ? "dark" : "light";
+  localStorage.setItem("ncrvs_theme", next);
+  applyTheme(next);
+}
+
+applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
+
   Object.assign(window, {
   setAuthMode,
   togglePassword,
@@ -2923,7 +2939,8 @@ async function handleSaveUserPerms(e) {
   clearReportFilters,
   exportStyledExcel,
   updateExportPreview,
-  handleSaveExportSettings
+  handleSaveExportSettings,
+  toggleTheme
 });
 
 document.addEventListener("DOMContentLoaded", init);

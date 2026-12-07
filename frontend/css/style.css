@@ -3092,3 +3092,211 @@ html, body {
   flex-shrink: 0;
   padding: 0.56rem 0.78rem;
 }
+
+
+/* ==================== MODERN THEME TOGGLE BUTTON ==================== */
+.theme-toggle-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fbbf24;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.25s var(--ease-butter), background 0.2s ease, border-color 0.2s ease;
+}
+
+.theme-toggle-btn:hover {
+  transform: translateY(-1px) rotate(12deg);
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.theme-toggle-btn svg {
+  width: 18px;
+  height: 18px;
+  transition: transform 0.35s var(--ease-butter), opacity 0.25s ease;
+}
+
+.theme-toggle-btn .icon-moon { display: none; }
+.theme-toggle-btn .icon-sun { display: block; }
+
+[data-theme="light"] .theme-toggle-btn {
+  background: rgba(15, 23, 42, 0.06);
+  color: #1e293b;
+}
+
+[data-theme="light"] .theme-toggle-btn:hover {
+  background: rgba(15, 23, 42, 0.12);
+}
+
+[data-theme="light"] .theme-toggle-btn .icon-sun { display: none; }
+[data-theme="light"] .theme-toggle-btn .icon-moon { display: block; }
+
+.auth-theme-btn {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  z-index: 60;
+  backdrop-filter: blur(12px);
+}
+
+/* ==================== SOOTHING LIGHT THEME (SOFT ALABASTER & PEARL) ==================== */
+[data-theme="light"] {
+  --bg-deep: #eaf0f6;
+  --bg-card: #f6f8fb;
+  --bg-surface: #eef2f7;
+  --bg-input: #eef2f7;
+  --border: rgba(15, 23, 42, 0.1);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --text: #0f172a;
+  --text-muted: #475569;
+  --text-soft: #334155;
+  color-scheme: light;
+}
+
+[data-theme="light"] .bg-orb { opacity: 0.14; }
+[data-theme="light"] .bg-grid {
+  background-image:
+    linear-gradient(rgba(15, 23, 42, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.04) 1px, transparent 1px);
+}
+
+[data-theme="light"] .auth-card,
+[data-theme="light"] .glass-panel,
+[data-theme="light"] .modal-card,
+[data-theme="light"] .dir-table-wrap {
+  background: rgba(246, 248, 251, 0.94);
+  box-shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="light"] .panel-brand {
+  background: linear-gradient(155deg, #e2e8f0 0%, #edf2f7 60%, #e6f0ec 100%);
+}
+
+[data-theme="light"] .panel-form {
+  background: rgba(248, 250, 252, 0.85);
+}
+
+[data-theme="light"] .sidebar {
+  background: rgba(244, 247, 251, 0.96);
+  box-shadow: 4px 0 24px rgba(15, 23, 42, 0.05);
+}
+
+[data-theme="light"] .topbar {
+  background: rgba(244, 247, 251, 0.9);
+}
+
+[data-theme="light"] .welcome-banner,
+[data-theme="light"] .module-card,
+[data-theme="light"] .kpi-card,
+[data-theme="light"] .u-card {
+  background: linear-gradient(155deg, #f8fafc, #f1f5f9);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .u-card-footer {
+  background: rgba(226, 232, 240, 0.45);
+}
+
+[data-theme="light"] .brand-title,
+[data-theme="light"] .sb-title,
+[data-theme="light"] .feature-item strong,
+[data-theme="light"] .step-row strong,
+[data-theme="light"] .u-card-title h4,
+[data-theme="light"] .tbl-user strong,
+[data-theme="light"] .kpi-val,
+[data-theme="light"] .perm-item strong {
+  color: #0f172a;
+}
+
+[data-theme="light"] .brand-sub,
+[data-theme="light"] .sb-sub,
+[data-theme="light"] .topbar-sub {
+  color: #b45309;
+}
+
+[data-theme="light"] .sb-item.active {
+  color: #b45309;
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.16), rgba(245, 158, 11, 0.05));
+}
+
+[data-theme="light"] .sb-item:hover:not(.muted),
+[data-theme="light"] .u-act-btn:hover,
+[data-theme="light"] .tbl-icon-btn:hover {
+  color: #0f172a;
+  background: rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .input-wrap input:focus,
+[data-theme="light"] .input-wrap select:focus,
+[data-theme="light"] .cselect.open .cselect-trigger {
+  background: #f8fafc;
+}
+
+[data-theme="light"] .cselect-menu {
+  background: #f8fafc;
+  box-shadow: 0 16px 38px rgba(15, 23, 42, 0.14);
+}
+
+[data-theme="light"] .cselect-opt:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: #0f172a;
+}
+
+[data-theme="light"] .cselect-opt.selected {
+  color: #b45309;
+}
+
+[data-theme="light"] .role-pill,
+[data-theme="light"] .cp-subtabs,
+[data-theme="light"] .view-switcher,
+[data-theme="light"] .search-box input,
+[data-theme="light"] .mobile-switcher,
+[data-theme="light"] .status-card {
+  background: #f1f5f9;
+}
+
+[data-theme="light"] .btn-glass {
+  background: rgba(15, 23, 42, 0.06);
+  color: #0f172a;
+}
+
+[data-theme="light"] .dir-table thead th {
+  background: #e9eff6;
+}
+
+[data-theme="light"] .dir-table tbody tr:hover {
+  background: rgba(15, 23, 42, 0.03);
+}
+
+[data-theme="light"] .feature-item,
+[data-theme="light"] .b-role-card,
+[data-theme="light"] .b-field-row,
+[data-theme="light"] .cp-role-card,
+[data-theme="light"] .perm-item,
+[data-theme="light"] .sb-user-card,
+[data-theme="light"] .cond-box {
+  background: rgba(241, 245, 249, 0.8);
+}
+
+[data-theme="light"] .cond-rule-row {
+  background: #eef2f7;
+}
+
+[data-theme="light"] .rep-filters input[type="date"] {
+  color-scheme: light;
+}
+
+[data-theme="light"] .toast {
+  background: rgba(248, 250, 252, 0.96);
+  color: #0f172a;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.12);
+}
+
+[data-theme="light"] .toast.success { color: #047857; }
+[data-theme="light"] .toast.error { color: #be123c; }
