@@ -2611,20 +2611,69 @@ function getFlattenedDirectoryRows() {
         designation: u.designation || "",
         firm_or_dept: u.firm_name || u.department || "",
         is_active: Number(u.is_active) === 1 ? "ACTIVE" : "DISABLED",
-        aadhaar_no: extra.aadhaar_no || "",
+        extra,
         rider_photo: extra.rider_photo || "",
         created_at: u.created_at || "",
         vehicle_no: v ? v.vehicle_no : "—",
         vehicle_type: v ? (v.vehicle_type || "2W") : "—",
         vehicle_model: v ? (v.vehicle_model || "") : "",
-        category: v ? (v.category || "") : "",
-        dl_no: v ? (v.dl_no || "") : "",
+        category: v ? (v.category || extra.category || "") : (extra.category || ""),
+        dl_no: v ? (v.dl_no || extra.dl_no || "") : (extra.dl_no || ""),
         pass_status: v ? (v.pass_status || "ACTIVE") : "NO VEHICLE",
+        has_vehicle_photo: v ? (Number(v.has_vehicle_photo) === 1 || !!v.vehicle_photo || !!extra.vehicle_photo) : !!extra.vehicle_photo,
         is_primary: v ? (Number(v.is_primary) === 1 ? "Primary" : "Extra") : "—"
       });
     }
   }
   return flat;
+}
+
+function getDynamicFieldLabelMap() {
+  const map = {
+    aadhaar_no: "Aadhaar Number",
+    dl_no: "DL No",
+    rider_photo: "Rider Photo",
+    vehicle_photo: "Vehicle Photo",
+    vehicle_model: "Vehicle Model",
+    category: "Category",
+    firm_id: "Contractor Firm"
+  };
+  for (const list of Object.values(state.fieldsByRole || {})) {
+    for (const f of list || []) {
+      if (f.field_key && f.label) map[f.field_key] = f.label;
+    }
+  }
+  for (const f of selfRegFieldsCache || []) {
+    if (f.field_key && f.label) map[f.field_key] = f.label;
+  }
+  return map;
+}
+
+function formatFieldKeyLabel(key, labelMap) {
+  if (labelMap[key]) return labelMap[key];
+  return String(key || "")
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function collectExtraKeys(extraObjects, skipKeys = new Set()) {
+  const keys = new Set();
+  for (const ex of extraObjects) {
+    if (!ex || typeof ex !== "object") continue;
+    for (const k of Object.keys(ex)) {
+      if (!skipKeys.has(k)) keys.add(k);
+    }
+  }
+  return Array.from(keys);
+}
+
+function formatExtraValueForExcel(val, key = "") {
+  const s = String(val ?? "").trim();
+  if (!s) return "";
+  if (s.startsWith("data:image/") || /photo/i.test(key)) {
+    return "Attached";
+  }
+  return s;
 }
 
 function getIndividualDossierData() {
@@ -2731,9 +2780,16 @@ function renderCurrentReport() {
 
     const vehBadges = (dossier.vehicles || []).map((v) => `
       <span class="pass-pill">
-        <strong class="mono">${esc(v.vehicle_no)}</strong> (${esc(v.vehicle_type || "2W")}) &bull; ${esc(v.pass_status || "ACTIVE")}
+        <strong class="mono">${esc(v.vehicle_no)}</strong> (${esc(v.vehicle_type || "2W")})${v.vehicle_model ? ` • ${esc(v.vehicle_model)}` : ""}${v.dl_no ? ` • DL: ${esc(v.dl_no)}` : ""} &bull; ${esc(v.pass_status || "ACTIVE")}
       </span>
     `).join("") || `<span class="muted-sm">No registered vehicles</span>`;
+
+    const labelMap = getDynamicFieldLabelMap();
+    const skipDossier = new Set(["full_name", "mobile", "vehicle_no", "vehicle_type", "designation", "department", "password", "approver_id", "rider_photo", "vehicle_photo"]);
+    const extraChips = Object.entries(extra)
+      .filter(([k, v]) => !skipDossier.has(k) && v !== undefined && v !== null && String(v).trim() !== "" && !String(v).startsWith("data:image/"))
+      .map(([k, v]) => `<span class="pass-pill">${esc(formatFieldKeyLabel(k, labelMap))}: <strong>${esc(String(v))}</strong></span>`)
+      .join("");
 
     const gateTrs = dossier.gateLogs.map((l) => `<tr>
       <td class="mono">#${l.id}</td>
@@ -2760,7 +2816,7 @@ function renderCurrentReport() {
             <span class="pass-pill">Gate Logs: <strong>${dossier.gateLogs.length}</strong></span>
           </div>
         </div>
-        <div class="dossier-vehs">${vehBadges}</div>
+        <div class="dossier-vehs">${vehBadges}${extraChips}</div>
       </div>
       ${dossier.gateLogs.length
         ? `<div class="dir-table-wrap"><table class="dir-table">
@@ -2958,8 +3014,20 @@ function mapGateRowsForExcel(rows) {
   ]);
 }
 
-function mapDirectoryRowsForExcel(rows) {
-  return rows.map((r) => [
+function buildDirectoryExcelPayload(rows) {
+  const labelMap = getDynamicFieldLabelMap();
+  const skip = new Set(["full_name", "mobile", "vehicle_no", "vehicle_type", "designation", "department", "firm_id", "password", "approver_id", "category", "dl_no", "vehicle_model", "vehicle_photo"]);
+  const extraKeys = collectExtraKeys(rows.map((r) => r.extra), skip);
+  if (!extraKeys.includes("aadhaar_no")) extraKeys.unshift("aadhaar_no");
+
+  const headers = [
+    "User ID", "Full Name", "Username", "Role", "Mobile", "Designation", "Dept / Firm", "User Status",
+    "Vehicle No", "Type", "Model", "Category", "DL No", "Pass Status", "Primary/Extra", "Vehicle Photo",
+    ...extraKeys.map((k) => formatFieldKeyLabel(k, labelMap)),
+    "Registered (IST)"
+  ];
+
+  const excelRows = rows.map((r) => [
     r.user_id,
     r.full_name,
     `@${r.username}`,
@@ -2974,24 +3042,50 @@ function mapDirectoryRowsForExcel(rows) {
     r.category,
     r.dl_no,
     r.pass_status,
+    r.is_primary,
+    r.has_vehicle_photo ? "Attached" : "—",
+    ...extraKeys.map((k) => formatExtraValueForExcel(r.extra?.[k], k)),
     formatIST(r.created_at)
   ]);
+
+  return { headers, rows: excelRows };
 }
 
-function mapApprovalsRowsForExcel(rows) {
-  return rows.map((a) => [
-    a.request_code,
-    a.full_name,
-    a.mobile || "",
-    a.vehicle_no,
-    a.vehicle_type || "2W",
-    a.linked_firm_name || a.department || "",
-    a.approver_name || "Depot Command",
-    a.status,
-    a.remarks || "",
-    formatIST(a.created_at),
-    a.reviewed_at ? formatIST(a.reviewed_at) : ""
-  ]);
+function buildApprovalsExcelPayload(rows) {
+  const labelMap = getDynamicFieldLabelMap();
+  const parsedExtras = rows.map((a) => {
+    try { return JSON.parse(a.extra_data_json || "{}"); } catch { return {}; }
+  });
+  const skip = new Set(["full_name", "mobile", "vehicle_no", "vehicle_type", "designation", "department", "firm_id", "password", "approver_id"]);
+  const extraKeys = collectExtraKeys(parsedExtras, skip);
+  if (!extraKeys.includes("aadhaar_no")) extraKeys.unshift("aadhaar_no");
+
+  const headers = [
+    "Request Code", "Applicant Name", "Mobile", "Designation", "Vehicle No", "Type", "Dept / Firm", "Approver",
+    ...extraKeys.map((k) => formatFieldKeyLabel(k, labelMap)),
+    "Status", "Remarks", "Submitted (IST)", "Reviewed (IST)"
+  ];
+
+  const excelRows = rows.map((a, idx) => {
+    const ex = parsedExtras[idx] || {};
+    return [
+      a.request_code,
+      a.full_name,
+      a.mobile || "",
+      a.designation || "",
+      a.vehicle_no,
+      a.vehicle_type || "2W",
+      a.linked_firm_name || a.department || "",
+      a.approver_name || "Depot Command",
+      ...extraKeys.map((k) => formatExtraValueForExcel(ex[k], k)),
+      a.status,
+      a.remarks || "",
+      formatIST(a.created_at),
+      a.reviewed_at ? formatIST(a.reviewed_at) : ""
+    ];
+  });
+
+  return { headers, rows: excelRows };
 }
 
 function mapAuditRowsForExcel(rows) {
@@ -3035,29 +3129,35 @@ async function exportStyledExcel() {
     }
     const u = dossier.user;
     const label = u ? `${u.full_name} (${dossier.targetVeh || u.username})` : dossier.targetVeh;
-    const profileRows = (dossier.vehicles.length ? dossier.vehicles : [null]).map((v) => [
-      u?.id || "",
-      u?.full_name || "",
-      u ? `@${u.username}` : "",
-      u?.role || "",
-      u?.mobile || "",
-      u?.designation || "",
-      u?.firm_name || u?.department || "",
-      Number(u?.is_active) === 1 ? "ACTIVE" : "DISABLED",
-      v ? v.vehicle_no : "—",
-      v ? (v.vehicle_type || "2W") : "—",
-      v ? (v.vehicle_model || "") : "",
-      v ? (v.category || "") : "",
-      v ? (v.dl_no || "") : "",
-      v ? (v.pass_status || "ACTIVE") : "NO VEHICLE",
-      formatIST(u?.created_at || "")
-    ]);
+    let uExtra = {};
+    try { uExtra = JSON.parse(u?.extra_data_json || "{}"); } catch { uExtra = {}; }
+    const dossierRows = (dossier.vehicles.length ? dossier.vehicles : [null]).map((v) => ({
+      user_id: u?.id || "",
+      full_name: u?.full_name || "",
+      username: u?.username || "",
+      role: u?.role || "",
+      mobile: u?.mobile || "",
+      designation: u?.designation || "",
+      firm_or_dept: u?.firm_name || u?.department || "",
+      is_active: Number(u?.is_active) === 1 ? "ACTIVE" : "DISABLED",
+      extra: uExtra,
+      created_at: u?.created_at || "",
+      vehicle_no: v ? v.vehicle_no : "—",
+      vehicle_type: v ? (v.vehicle_type || "2W") : "—",
+      vehicle_model: v ? (v.vehicle_model || "") : "",
+      category: v ? (v.category || uExtra.category || "") : (uExtra.category || ""),
+      dl_no: v ? (v.dl_no || uExtra.dl_no || "") : (uExtra.dl_no || ""),
+      pass_status: v ? (v.pass_status || "ACTIVE") : "NO VEHICLE",
+      is_primary: v ? (Number(v.is_primary) === 1 ? "Primary" : "Extra") : "—",
+      has_vehicle_photo: v ? (Number(v.has_vehicle_photo) === 1 || !!v.vehicle_photo || !!uExtra.vehicle_photo) : !!uExtra.vehicle_photo
+    }));
+    const dirPayload = buildDirectoryExcelPayload(dossierRows);
 
     appendStyledExcelSheet(wb, {
       sheetName: "Rider & Vehicles",
       title: `NCRVS — INDIVIDUAL DOSSIER: ${label}`,
-      headers: ["User ID", "Full Name", "Username", "Role", "Mobile", "Designation", "Dept / Firm", "User Status", "Vehicle No", "Type", "Model", "Category", "DL No", "Pass Status", "Registered (IST)"],
-      rows: profileRows
+      headers: dirPayload.headers,
+      rows: dirPayload.rows
     });
 
     appendStyledExcelSheet(wb, {
@@ -3086,19 +3186,21 @@ async function exportStyledExcel() {
     });
     await downloadExcelWorkbook(wb, "GateLogs");
   } else if (activeReportTab === "directory") {
+    const dirPayload = buildDirectoryExcelPayload(rows);
     appendStyledExcelSheet(wb, {
       sheetName: "Riders & Vehicles",
       title: "NCRVS — COACHING DEPOT KANPUR | ALL RIDERS & VEHICLES DIRECTORY",
-      headers: ["User ID", "Full Name", "Username", "Role", "Mobile", "Designation", "Dept / Firm", "User Status", "Vehicle No", "Type", "Model", "Category", "DL No", "Pass Status", "Registered (IST)"],
-      rows: mapDirectoryRowsForExcel(rows)
+      headers: dirPayload.headers,
+      rows: dirPayload.rows
     });
     await downloadExcelWorkbook(wb, "RidersVehicles");
   } else if (activeReportTab === "approvals") {
+    const appPayload = buildApprovalsExcelPayload(rows);
     appendStyledExcelSheet(wb, {
       sheetName: "Approvals & Requests",
       title: "NCRVS — COACHING DEPOT KANPUR | SELF-REGISTRATION APPROVALS",
-      headers: ["Request Code", "Applicant Name", "Mobile", "Vehicle No", "Type", "Dept / Firm", "Approver", "Status", "Remarks", "Submitted (IST)", "Reviewed (IST)"],
-      rows: mapApprovalsRowsForExcel(rows)
+      headers: appPayload.headers,
+      rows: appPayload.rows
     });
     await downloadExcelWorkbook(wb, "Approvals");
   } else {
@@ -3124,11 +3226,12 @@ async function exportAllReportsWorkbook() {
   const audRows = getFilteredReportRows("audit");
 
   if (dirRows.length) {
+    const dirPayload = buildDirectoryExcelPayload(dirRows);
     appendStyledExcelSheet(wb, {
       sheetName: "Riders & Vehicles",
       title: "NCRVS — ALL RIDERS & VEHICLES DIRECTORY",
-      headers: ["User ID", "Full Name", "Username", "Role", "Mobile", "Designation", "Dept / Firm", "User Status", "Vehicle No", "Type", "Model", "Category", "DL No", "Pass Status", "Registered (IST)"],
-      rows: mapDirectoryRowsForExcel(dirRows)
+      headers: dirPayload.headers,
+      rows: dirPayload.rows
     });
   }
   if (gateRows.length) {
@@ -3140,11 +3243,12 @@ async function exportAllReportsWorkbook() {
     });
   }
   if (appRows.length) {
+    const appPayload = buildApprovalsExcelPayload(appRows);
     appendStyledExcelSheet(wb, {
       sheetName: "Self-Reg Approvals",
       title: "NCRVS — SELF-REGISTRATION APPROVALS",
-      headers: ["Request Code", "Applicant Name", "Mobile", "Vehicle No", "Type", "Dept / Firm", "Approver", "Status", "Remarks", "Submitted (IST)", "Reviewed (IST)"],
-      rows: mapApprovalsRowsForExcel(appRows)
+      headers: appPayload.headers,
+      rows: appPayload.rows
     });
   }
   if (audRows.length) {

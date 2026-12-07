@@ -323,7 +323,7 @@ export default {
         const stmt = env.DB.prepare(sql);
         const { results: userRows } = params.length ? await stmt.bind(...params).all() : await stmt.all();
         const { results: vehRows } = await env.DB.prepare(
-          "SELECT id, user_id, vehicle_no, vehicle_type, vehicle_model, category, dl_no, pass_status, is_primary, created_at FROM vehicles ORDER BY is_primary DESC, id ASC"
+          "SELECT id, user_id, vehicle_no, vehicle_type, vehicle_model, category, dl_no, pass_status, is_primary, CASE WHEN vehicle_photo != '' THEN 1 ELSE 0 END as has_vehicle_photo, created_at FROM vehicles ORDER BY is_primary DESC, id ASC"
         ).all();
 
         const vehMap = {};
