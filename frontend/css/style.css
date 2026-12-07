@@ -2415,3 +2415,97 @@ html, body {
 @media (max-width: 520px) {
   .users-list { grid-template-columns: 1fr !important; }
 }
+
+
+/* ==================== CONDITIONAL RULES BUILDER & CARD OVERFLOW FIX ==================== */
+.user-row {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.user-row-left, .u-info {
+  min-width: 0;
+}
+
+.u-info strong, .u-info span {
+  overflow-wrap: anywhere;
+}
+
+.user-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding-top: 0.35rem;
+}
+
+#field-modal .modal-card {
+  max-width: 660px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.cond-box {
+  margin: 0.65rem 0 1rem;
+  padding: 0.85rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px dashed rgba(148, 163, 184, 0.28);
+}
+
+.cond-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.7rem;
+}
+
+.cond-head strong { display: block; font-size: 0.82rem; color: var(--amber); }
+.cond-head span { display: block; font-size: 0.7rem; color: var(--text-muted); }
+
+.cond-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.cond-rule-row {
+  padding: 0.7rem;
+  border-radius: 11px;
+  background: rgba(6, 11, 22, 0.75);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.cond-rule-top {
+  display: grid;
+  grid-template-columns: 1fr 110px 120px 30px;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.cond-rule-row input, .cond-rule-row select {
+  height: 36px;
+  padding: 0 0.65rem;
+  border-radius: 9px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.78rem;
+  outline: none;
+}
+
+.cond-rule-bottom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+
+@media (max-width: 600px) {
+  .cond-rule-top, .cond-rule-bottom { grid-template-columns: 1fr; }
+}

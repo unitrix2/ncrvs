@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS form_fields (
   is_required INTEGER NOT NULL DEFAULT 0,
   is_enabled INTEGER NOT NULL DEFAULT 1,
   sort_order INTEGER NOT NULL DEFAULT 0,
+  rules_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE(role_key, field_key)
 );

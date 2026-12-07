@@ -152,18 +152,21 @@ function switchDashTab(tabName) {
   const titles = {
     overview: "Overview",
     registration: "User Registration",
+    users: "Users & Directory",
     builder: "Control Panel"
   };
   if ($("page-title")) $("page-title").textContent = titles[tabName] || "NCRVS";
   toggleMobileSidebar(false);
 
-  ["overview", "registration", "builder"].forEach((t) => {
+  ["overview", "registration", "users", "builder"].forEach((t) => {
     const el = $(`tab-${t}`);
     if (el) el.classList.toggle("hidden", t !== tabName);
   });
   if (tabName === "registration") {
     renderRolePills();
     renderDynamicRegForm();
+  } else if (tabName === "users") {
+    renderUsersRoleFilterPills();
     renderUsersList();
   } else if (tabName === "builder") {
     renderBuilderRolesGrid();
@@ -225,6 +228,7 @@ async function loadAdminWorkspace() {
 
     renderRolePills();
     renderDynamicRegForm();
+    renderUsersRoleFilterPills();
     renderUsersList();
     renderBuilderRolesGrid();
     renderBuilderRoles();
@@ -362,13 +366,95 @@ function renderDynamicRegForm() {
         </div>`;
       }
 
-      return `<div class="field ${spanClass}">
+      return `<div class="field ${spanClass}" id="field_wrap_${esc(f.field_key)}">
         <label for="${esc(id)}">${esc(f.label)}${reqStar}</label>
-        ${controlHtml}
+        <div class="dyn-control-host">${controlHtml}</div>
       </div>`;
     })
     .join("");
   enhanceAllSelects(grid);
+
+  // Bind conditional rules evaluation on any field change
+  grid.querySelectorAll("input, select, textarea").forEach((inp) => {
+    inp.addEventListener("change", applyConditionalRules);
+    if (inp.tagName !== "SELECT") inp.addEventListener("input", applyConditionalRules);
+  });
+  applyConditionalRules();
+}
+
+function buildDynamicControlHtml(f, overrideMode = null, overrideOptions = null, overridePlaceholder = null, overrideReq = null) {
+  const id = `dyn_${f.field_key}`;
+  const mode = overrideMode || f.field_type;
+  const placeholder = overridePlaceholder !== null ? overridePlaceholder : (f.placeholder || "");
+  const isReq = overrideReq !== null ? overrideReq : (Number(f.is_required) === 1);
+  const reqAttr = isReq ? "required" : "";
+  let opts = overrideOptions;
+  if (!Array.isArray(opts)) {
+    try { opts = JSON.parse(f.options_json || "[]"); } catch { opts = []; }
+  }
+
+  if (mode === "select") {
+    return `<div class="input-wrap no-icon">
+      <select id="${esc(id)}" data-field-key="${esc(f.field_key)}" ${reqAttr}>
+        <option value="">Select ${esc(f.label)}</option>
+        ${opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}
+      </select>
+    </div>`;
+  }
+  const inputType = ["number", "date"].includes(mode) ? mode : "text";
+  return `<div class="input-wrap no-icon">
+    <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="${inputType}" placeholder="${esc(placeholder)}" ${reqAttr} />
+  </div>`;
+}
+
+function applyConditionalRules() {
+  const fields = (state.fieldsByRole[state.activeRegRole] || []).filter((f) => Number(f.is_enabled) === 1);
+  for (const f of fields) {
+    let rules = {};
+    try { rules = JSON.parse(f.rules_json || "{}"); } catch { rules = {}; }
+    if (!rules.depends_on || !Array.isArray(rules.cases) || !rules.cases.length) continue;
+
+    const wrap = $(`field_wrap_${f.field_key}`);
+    const parentEl = $(`dyn_${rules.depends_on}`);
+    if (!wrap || !parentEl) continue;
+
+    const parentVal = getFieldValue(parentEl).toLowerCase();
+    const matched = rules.cases.find((c) => String(c.when || "").trim().toLowerCase() === parentVal);
+
+    if (matched && matched.action === "hide") {
+      wrap.classList.add("hidden");
+      const cur = $(`dyn_${f.field_key}`);
+      if (cur) cur.value = "";
+      continue;
+    }
+
+    wrap.classList.remove("hidden");
+    const host = wrap.querySelector(".dyn-control-host");
+    if (!host) continue;
+
+    const targetSig = matched
+      ? `${matched.input_mode}|${(matched.options || []).join(",")}|${matched.placeholder || ""}|${matched.required ? 1 : 0}`
+      : `DEFAULT|${f.field_type}`;
+
+    if (wrap.dataset.condSig === targetSig) continue;
+    wrap.dataset.condSig = targetSig;
+
+    const lbl = wrap.querySelector("label");
+    if (matched) {
+      if (lbl) lbl.textContent = `${f.label}${matched.required ? " *" : ""}`;
+      host.innerHTML = buildDynamicControlHtml(f, matched.input_mode, matched.options || [], matched.placeholder || "", !!matched.required);
+    } else {
+      if (lbl) lbl.textContent = `${f.label}${Number(f.is_required) === 1 ? " *" : ""}`;
+      host.innerHTML = buildDynamicControlHtml(f);
+    }
+    // Remove stale other-wrap if any
+    const oldOther = wrap.querySelector(".cselect-other-wrap");
+    if (oldOther) oldOther.remove();
+    enhanceAllSelects(host);
+    host.querySelectorAll("input, select, textarea").forEach((inp) => {
+      inp.addEventListener("change", applyConditionalRules);
+    });
+  }
 }
 
 // ==================== VERHOEFF AADHAAR VERIFICATION (FROM NCC-BIKE-SECURITY) ====================
@@ -477,11 +563,40 @@ async function handleCreateUser(e) {
   }
 }
 
+let usersFilterRole = "";
+
+function setUsersRoleFilter(roleKey) {
+  usersFilterRole = roleKey;
+  renderUsersRoleFilterPills();
+  renderUsersList();
+}
+
+function renderUsersRoleFilterPills() {
+  const host = $("users-role-filter-pills");
+  if (!host) return;
+  const roles = state.roles.filter((r) => r.role_key !== "SUPER_ADMIN");
+  const allBtn = `<button type="button" class="role-pill ${usersFilterRole === "" ? "active" : ""}" onclick="setUsersRoleFilter('')">
+    <span>All Users</span>
+    <span class="pill-cnt">${state.users.length}</span>
+  </button>`;
+  const roleBtns = roles
+    .map((r) => {
+      const cnt = state.users.filter((u) => u.role === r.role_key).length;
+      return `<button type="button" class="role-pill ${usersFilterRole === r.role_key ? "active" : ""}" onclick="setUsersRoleFilter('${esc(r.role_key)}')">
+        <span>${esc(r.role_name)}</span>
+        <span class="pill-cnt">${cnt}</span>
+      </button>`;
+    })
+    .join("");
+  host.innerHTML = allBtn + roleBtns;
+}
+
 function renderUsersList() {
   const host = $("users-list");
   if (!host) return;
   const q = ($("users-search")?.value || "").trim().toLowerCase();
   const filtered = state.users.filter((u) => {
+    if (usersFilterRole && u.role !== usersFilterRole) return false;
     const vehText = (u.vehicles || []).map((v) => v.vehicle_no).join(" ").toLowerCase();
     const matchesSearch = !q ||
       u.full_name.toLowerCase().includes(q) ||
@@ -883,6 +998,37 @@ function toggleOptionsInput() {
   $("field-options-wrap").classList.toggle("hidden", !isSelect);
 }
 
+function addConditionRuleRow(rule = {}) {
+  const list = $("cond-rules-list");
+  if (!list) return;
+  const row = document.createElement("div");
+  row.className = "cond-rule-row";
+  const action = rule.action || "show";
+  const mode = rule.input_mode || "select";
+  const opts = Array.isArray(rule.options) ? rule.options.join(", ") : (rule.options || "");
+  row.innerHTML = `
+    <div class="cond-rule-top">
+      <input type="text" class="cr-when" placeholder="When parent value = (e.g. Railway Staff)" value="${esc(rule.when || "")}" />
+      <select class="cr-action">
+        <option value="show" ${action === "show" ? "selected" : ""}>Show Field</option>
+        <option value="hide" ${action === "hide" ? "selected" : ""}>Hide Field</option>
+      </select>
+      <select class="cr-mode">
+        <option value="select" ${mode === "select" ? "selected" : ""}>Dropdown</option>
+        <option value="text" ${mode === "text" ? "selected" : ""}>Text Box</option>
+        <option value="number" ${mode === "number" ? "selected" : ""}>Number</option>
+        <option value="date" ${mode === "date" ? "selected" : ""}>Date</option>
+      </select>
+      <button type="button" class="btn-icon danger" onclick="this.closest('.cond-rule-row').remove()">&times;</button>
+    </div>
+    <div class="cond-rule-bottom">
+      <input type="text" class="cr-options" placeholder="Dropdown options (comma separated)" value="${esc(opts)}" />
+      <input type="text" class="cr-placeholder" placeholder="Placeholder hint" value="${esc(rule.placeholder || "")}" />
+    </div>
+  `;
+  list.appendChild(row);
+}
+
 function openFieldModal(fieldId = null) {
   const fields = state.fieldsByRole[state.activeBuilderRole] || [];
   const existing = fieldId ? fields.find((f) => f.id === fieldId) : null;
@@ -899,6 +1045,25 @@ function openFieldModal(fieldId = null) {
   $("field-options-input").value = opts.join(", ");
   $("field-required-input").checked = existing ? Number(existing.is_required) === 1 : false;
   $("field-enabled-input").checked = existing ? Number(existing.is_enabled) === 1 : true;
+
+  // Populate Depends-On dropdown + conditional rules
+  const depSel = $("field-depends-on");
+  depSel.innerHTML = `<option value="">None (Always use default type above)</option>` +
+    fields
+      .filter((f) => !existing || f.field_key !== existing.field_key)
+      .map((f) => `<option value="${esc(f.field_key)}">${esc(f.label)} (${esc(f.field_key)})</option>`)
+      .join("");
+
+  let rules = {};
+  if (existing) {
+    try { rules = JSON.parse(existing.rules_json || "{}"); } catch { rules = {}; }
+  }
+  depSel.value = rules.depends_on || "";
+  syncCustomSelect(depSel);
+
+  $("cond-rules-list").innerHTML = "";
+  (rules.cases || []).forEach((c) => addConditionRuleRow(c));
+
   toggleOptionsInput();
   $("field-modal").classList.remove("hidden");
 }
@@ -910,13 +1075,30 @@ function closeFieldModal() {
 async function handleSaveField(e) {
   e.preventDefault();
   const editId = $("field-edit-id").value;
+  const dependsOn = $("field-depends-on").value;
+  const cases = [];
+  document.querySelectorAll("#cond-rules-list .cond-rule-row").forEach((row) => {
+    const when = row.querySelector(".cr-when").value.trim();
+    if (!when) return;
+    const optsStr = row.querySelector(".cr-options").value;
+    cases.push({
+      when,
+      action: row.querySelector(".cr-action").value,
+      input_mode: row.querySelector(".cr-mode").value,
+      options: optsStr.split(",").map((s) => s.trim()).filter(Boolean),
+      placeholder: row.querySelector(".cr-placeholder").value.trim(),
+      required: false
+    });
+  });
+
   const body = {
     label: $("field-label-input").value.trim(),
     field_type: $("field-type-input").value,
     placeholder: $("field-placeholder-input").value.trim(),
     options: $("field-options-input").value,
     is_required: $("field-required-input").checked,
-    is_enabled: $("field-enabled-input").checked
+    is_enabled: $("field-enabled-input").checked,
+    rules: dependsOn ? { depends_on: dependsOn, cases } : {}
   };
   if (!body.label) return;
 
@@ -1549,7 +1731,9 @@ async function handleSaveUserPerms(e) {
   saveRolePermissions,
   openUserPermsModal,
   closeUserPermsModal,
-  handleSaveUserPerms
+  handleSaveUserPerms,
+  setUsersRoleFilter,
+  addConditionRuleRow
 });
 
 document.addEventListener("DOMContentLoaded", init);

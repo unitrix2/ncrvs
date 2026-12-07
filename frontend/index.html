@@ -390,6 +390,13 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
             </span>
             <span class="sb-label">Registration</span>
+          </button>
+
+          <button type="button" class="sb-item" data-tab="users" data-tooltip="Users &amp; Directory" onclick="switchDashTab('users')">
+            <span class="sb-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </span>
+            <span class="sb-label">Users &amp; Directory</span>
             <span class="sb-pill" id="sb-users-pill">0</span>
           </button>
 
@@ -556,20 +563,37 @@
               </button>
             </form>
           </div>
+        </div>
+      </div>
 
-          <!-- Registered Users Directory -->
-          <div class="glass-panel">
-            <div class="panel-head">
-              <div>
-                <h3>Registered Users</h3>
-                <p class="muted-sm">Showing <span id="users-count-lbl">0</span> user(s)</p>
-              </div>
-              <div class="filter-inline">
-                <input id="users-search" type="text" placeholder="Search name / mobile / vehicle..." oninput="renderUsersList()" />
-              </div>
-            </div>
-            <div id="users-list" class="users-list"></div>
+      <!-- TAB 2B: DEDICATED USERS & DIRECTORY PAGE -->
+      <div id="tab-users" class="dash-tab-pane hidden">
+        <div class="section-header">
+          <div>
+            <h2>Users &amp; Vehicle Directory</h2>
+            <p>View, edit, promote, assign permissions, manage multiple vehicles, or remove any user.</p>
           </div>
+          <div class="header-actions">
+            <div class="filter-inline">
+              <input id="users-search" type="text" placeholder="Search name / mobile / vehicle..." oninput="renderUsersList()" />
+            </div>
+            <button type="button" class="btn-secondary" onclick="switchDashTab('registration')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Add New User
+            </button>
+          </div>
+        </div>
+
+        <div id="users-role-filter-pills" class="role-pills"></div>
+
+        <div class="glass-panel">
+          <div class="panel-head">
+            <div>
+              <h3>Registered Users</h3>
+              <p class="muted-sm">Showing <span id="users-count-lbl">0</span> user(s)</p>
+            </div>
+          </div>
+          <div id="users-list" class="users-list"></div>
         </div>
       </div>
 
@@ -743,8 +767,28 @@
         <div id="field-options-wrap" class="field hidden">
           <label for="field-options-input">Dropdown Options (comma separated)</label>
           <div class="input-wrap no-icon">
-            <input id="field-options-input" type="text" placeholder="Option 1, Option 2, Option 3" />
+            <input id="field-options-input" type="text" placeholder="Option 1, Option 2, Option 3, Other" />
           </div>
+        </div>
+
+        <!-- Conditional Rules Builder -->
+        <div class="cond-box">
+          <div class="cond-head">
+            <div>
+              <strong>Conditional Logic (Optional)</strong>
+              <span>Change this field's dropdown/textbox/visibility based on another field</span>
+            </div>
+            <button type="button" class="btn-ghost-sm" onclick="addConditionRuleRow()">+ Add Rule</button>
+          </div>
+          <div class="field" style="margin-bottom:0.65rem;">
+            <label for="field-depends-on">Depends on Field</label>
+            <div class="input-wrap no-icon">
+              <select id="field-depends-on">
+                <option value="">None (Always use default type above)</option>
+              </select>
+            </div>
+          </div>
+          <div id="cond-rules-list" class="cond-rules-list"></div>
         </div>
 
         <div class="form-meta">

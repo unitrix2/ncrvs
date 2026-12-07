@@ -424,6 +424,7 @@ export default {
               .split(",")
               .map((s) => s.trim())
               .filter(Boolean);
+        const rulesJson = body.rules && typeof body.rules === "object" ? JSON.stringify(body.rules) : "{}";
 
         if (!label) return jsonResponse({ ok: false, error: "Field Label is required." }, 400);
 
@@ -443,10 +444,10 @@ export default {
         const nextOrder = (maxSort?.m || 0) + 1;
 
         const info = await env.DB.prepare(
-          `INSERT INTO form_fields (role_key, field_key, label, field_type, placeholder, options_json, is_required, is_enabled, sort_order)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO form_fields (role_key, field_key, label, field_type, placeholder, options_json, is_required, is_enabled, sort_order, rules_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-          .bind(roleKey, fieldKey, label, fieldType, placeholder, JSON.stringify(optionsArr), isRequired, isEnabled, nextOrder)
+          .bind(roleKey, fieldKey, label, fieldType, placeholder, JSON.stringify(optionsArr), isRequired, isEnabled, nextOrder, rulesJson)
           .run();
 
         return jsonResponse({ ok: true, id: info.meta?.last_row_id, field_key: fieldKey }, 201);
@@ -488,12 +489,15 @@ export default {
             : String(body.options).split(",").map((s) => s.trim()).filter(Boolean);
           optionsJson = JSON.stringify(arr);
         }
+        const rulesJson = body.rules !== undefined
+          ? (typeof body.rules === "object" ? JSON.stringify(body.rules) : String(body.rules))
+          : (existing.rules_json || "{}");
 
         await env.DB.prepare(
-          `UPDATE form_fields SET label = ?, field_type = ?, placeholder = ?, options_json = ?, is_required = ?, is_enabled = ?
+          `UPDATE form_fields SET label = ?, field_type = ?, placeholder = ?, options_json = ?, is_required = ?, is_enabled = ?, rules_json = ?
            WHERE id = ?`
         )
-          .bind(label, fieldType, placeholder, optionsJson, isRequired, isEnabled, fieldId)
+          .bind(label, fieldType, placeholder, optionsJson, isRequired, isEnabled, rulesJson, fieldId)
           .run();
 
         return jsonResponse({ ok: true });
