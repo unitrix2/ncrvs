@@ -1151,6 +1151,7 @@ function openVehicleModal(userId, fullName) {
   $("extra-veh-no").value = "";
   $("extra-veh-model").value = "";
   $("extra-veh-dl").value = "";
+  clearPhotoField("extra-veh-photo");
   syncCustomSelect($("extra-veh-type"));
   $("vehicle-modal").classList.remove("hidden");
 }
@@ -1166,7 +1167,8 @@ async function handleAddExtraVehicle(e) {
     vehicle_no: $("extra-veh-no").value.trim(),
     vehicle_type: $("extra-veh-type").value,
     vehicle_model: $("extra-veh-model").value.trim(),
-    dl_no: $("extra-veh-dl").value.trim()
+    dl_no: $("extra-veh-dl").value.trim(),
+    vehicle_photo: $("extra-veh-photo")?.value || ""
   };
   try {
     await apiFetch(`/api/admin/users/${userId}/vehicles`, {
