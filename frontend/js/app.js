@@ -3976,7 +3976,7 @@ const DEFAULT_ELEMENT_STYLES = {
   vehicle_no: { font: "Arial, Helvetica, sans-serif", size_pt: 11, bold: true, italic: false, uppercase: true, border: true, color: "#0f172a" },
   rider_name: { font: "Arial, Helvetica, sans-serif", size_pt: 8.5, bold: true, italic: false, uppercase: false, border: false, color: "#1e293b" },
   details: { font: "Arial, Helvetica, sans-serif", size_pt: 7, bold: false, italic: false, uppercase: false, border: false, color: "#475569" },
-  qr: { size_mm: 26, ec: "H", color: "#000000" }
+  qr: { size_mm: 26, ec: "L", color: "#000000" }
 };
 let stickerElementStyles = JSON.parse(JSON.stringify(DEFAULT_ELEMENT_STYLES));
 let stickerPolicyLoaded = false;

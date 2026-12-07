@@ -69,9 +69,31 @@ async function encodeDigitalPassToken(vehNo, secret) {
   return `${bytesToBase64Url(cipher)}.${bytesToBase64Url(sigFull.slice(0, 8))}`;
 }
 
+async function encodeCompactIdToken(vehId, secret) {
+  const n = Number(vehId) >>> 0;
+  const idBytes = new Uint8Array([n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff]);
+  const keystream = await getPassKeystream(secret);
+  const cipher = new Uint8Array(3);
+  for (let i = 0; i < 3; i++) cipher[i] = idBytes[i] ^ keystream[i];
+
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sigFull = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`VID:${n}`)));
+  return `${bytesToBase64Url(cipher)}_${bytesToBase64Url(sigFull.slice(0, 4))}`;
+}
+
 async function decodeDigitalPassToken(token, secret) {
   try {
     const raw = String(token || "").trim();
+    if (raw.includes("_")) {
+      const [cStr, sStr] = raw.split("_");
+      if (!cStr || !sStr) return null;
+      const cipher = base64UrlToBytes(cStr);
+      if (cipher.length !== 3) return null;
+      const keystream = await getPassKeystream(secret);
+      const id = (cipher[0] ^ keystream[0]) | ((cipher[1] ^ keystream[1]) << 8) | ((cipher[2] ^ keystream[2]) << 16);
+      const expected = await encodeCompactIdToken(id, secret);
+      return expected === raw ? { type: "id", value: id } : null;
+    }
     const parts = raw.split(".");
     if (parts.length !== 2) return null;
     const cipher = base64UrlToBytes(parts[0]);
@@ -81,7 +103,7 @@ async function decodeDigitalPassToken(token, secret) {
     const vehNo = new TextDecoder().decode(plain).replace(/\s+/g, "").toUpperCase();
     if (!vehNo) return null;
     const expected = await encodeDigitalPassToken(vehNo, secret);
-    return expected === raw ? vehNo : null;
+    return expected === raw ? { type: "veh", value: vehNo } : null;
   } catch {
     return null;
   }
@@ -275,18 +297,22 @@ export default {
         for (const r of setRows || []) cfg[r.key] = r.value;
         const urlMode = cfg.digital_pass_url_mode || "encrypted";
 
-        const decodedVeh = await decodeDigitalPassToken(rawParam, secret);
-        let vehQuery = decodedVeh;
-        if (!vehQuery) {
-          if (urlMode === "encrypted") {
-            return jsonResponse({ ok: false, error: "Invalid or unverified encrypted QR pass." }, 403);
+        const decoded = await decodeDigitalPassToken(rawParam, secret);
+        let vehicle = null;
+        if (decoded?.type === "id") {
+          vehicle = await env.DB.prepare("SELECT * FROM vehicles WHERE id = ? LIMIT 1").bind(decoded.value).first();
+        } else {
+          let vehQuery = decoded?.value || "";
+          if (!vehQuery) {
+            if (urlMode === "encrypted") {
+              return jsonResponse({ ok: false, error: "Invalid or unverified encrypted QR pass." }, 403);
+            }
+            vehQuery = rawParam.replace(/\s+/g, "").toUpperCase();
           }
-          vehQuery = rawParam.replace(/\s+/g, "").toUpperCase();
+          vehicle = await env.DB.prepare(
+            "SELECT * FROM vehicles WHERE upper(vehicle_no) = ? LIMIT 1"
+          ).bind(vehQuery).first();
         }
-
-        const vehicle = await env.DB.prepare(
-          "SELECT * FROM vehicles WHERE upper(vehicle_no) = ? LIMIT 1"
-        ).bind(vehQuery).first();
         if (!vehicle) return jsonResponse({ ok: false, error: `No NCRVS pass found.` }, 404);
 
         const owner = await env.DB.prepare(
@@ -309,7 +335,7 @@ export default {
 
         const openEntry = await env.DB.prepare(
           "SELECT id, gate_name, entry_time FROM gate_logs WHERE upper(vehicle_no) = ? AND movement_type = 'ENTRY' AND exit_time IS NULL ORDER BY id DESC LIMIT 1"
-        ).bind(vehQuery).first();
+        ).bind((vehicle.vehicle_no || "").toUpperCase()).first();
 
         const rawAad = String(extra.aadhaar_no || "").replace(/\D/g, "");
         let aadhaarVal = "";
@@ -480,7 +506,7 @@ export default {
 
         const vehMap = {};
         for (const v of vehRows || []) {
-          v.digital_token = await encodeDigitalPassToken(v.vehicle_no, secret);
+          v.digital_token = await encodeCompactIdToken(v.id, secret);
           if (!vehMap[v.user_id]) vehMap[v.user_id] = [];
           vehMap[v.user_id].push(v);
         }
@@ -553,23 +579,29 @@ export default {
         const rawInput = String(url.searchParams.get("q") || "").trim();
         if (!rawInput) return jsonResponse({ ok: false, error: "Please scan a QR code or enter a Vehicle Number." }, 400);
 
-        const decodedFromToken = await decodeDigitalPassToken(rawInput, secret);
-        let vehNo = decodedFromToken || rawInput.toUpperCase();
-        if (!decodedFromToken) {
-          if (vehNo.startsWith("NCRVS:VEH:")) {
-            const parts = vehNo.split(":");
-            vehNo = (parts[2] || "").replace(/\s+/g, "").toUpperCase();
-          } else {
-            vehNo = vehNo.replace(/\s+/g, "").toUpperCase();
+        const decoded = await decodeDigitalPassToken(rawInput, secret);
+        let vehicle = null;
+        if (decoded?.type === "id") {
+          vehicle = await env.DB.prepare("SELECT * FROM vehicles WHERE id = ? LIMIT 1").bind(decoded.value).first();
+        } else {
+          let vehNo = decoded?.value || rawInput.toUpperCase();
+          if (!decoded) {
+            if (vehNo.startsWith("NCRVS:VEH:")) {
+              const parts = vehNo.split(":");
+              vehNo = (parts[2] || "").replace(/\s+/g, "").toUpperCase();
+            } else {
+              vehNo = vehNo.replace(/\s+/g, "").toUpperCase();
+            }
+          }
+          vehicle = await env.DB.prepare(
+            "SELECT * FROM vehicles WHERE upper(vehicle_no) = ? LIMIT 1"
+          ).bind(vehNo).first();
+          if (!vehicle) {
+            return jsonResponse({ ok: false, error: `Vehicle ${vehNo} is not registered in NCRVS.` }, 404);
           }
         }
-
-        const vehicle = await env.DB.prepare(
-          "SELECT * FROM vehicles WHERE upper(vehicle_no) = ? LIMIT 1"
-        ).bind(vehNo).first();
-
         if (!vehicle) {
-          return jsonResponse({ ok: false, error: `Vehicle ${vehNo} is not registered in NCRVS.` }, 404);
+          return jsonResponse({ ok: false, error: "Vehicle QR pass not found in NCRVS." }, 404);
         }
 
         const owner = await env.DB.prepare(
@@ -582,7 +614,7 @@ export default {
 
         const openEntry = await env.DB.prepare(
           "SELECT * FROM gate_logs WHERE upper(vehicle_no) = ? AND movement_type = 'ENTRY' AND exit_time IS NULL ORDER BY id DESC LIMIT 1"
-        ).bind(vehNo).first();
+        ).bind((vehicle.vehicle_no || "").toUpperCase()).first();
 
         return jsonResponse({
           ok: true,
