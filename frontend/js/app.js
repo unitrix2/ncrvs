@@ -592,6 +592,16 @@ function renderUsersRoleFilterPills() {
 }
 
 function renderUsersList() {
+  // Update KPI strip
+  const totalUsers = state.users.length;
+  const activeUsers = state.users.filter((u) => Number(u.is_active) === 1).length;
+  const totalVehicles = state.users.reduce((sum, u) => sum + (u.vehicles?.length || 0), 0);
+  const seniors = state.users.filter((u) => u.role === "SUPER_ADMIN" || u.role === "SUPERVISOR").length;
+  if ($("kpi-total-users")) $("kpi-total-users").textContent = totalUsers;
+  if ($("kpi-active-users")) $("kpi-active-users").textContent = activeUsers;
+  if ($("kpi-total-vehicles")) $("kpi-total-vehicles").textContent = totalVehicles;
+  if ($("kpi-seniors")) $("kpi-seniors").textContent = seniors;
+
   const host = $("users-list");
   if (!host) return;
   const q = ($("users-search")?.value || "").trim().toLowerCase();
@@ -609,7 +619,7 @@ function renderUsersList() {
 
   $("users-count-lbl").textContent = filtered.length;
   if (!filtered.length) {
-    host.innerHTML = `<div class="muted-sm">No users found.</div>`;
+    host.innerHTML = `<div class="glass-panel muted-sm">No matching users found.</div>`;
     return;
   }
 
@@ -617,38 +627,79 @@ function renderUsersList() {
     .map((u) => {
       const roleObj = state.roles.find((r) => r.role_key === u.role);
       const roleLabel = roleObj ? roleObj.role_name : u.role;
-      const infoLine = `${esc(u.designation || u.department || "Depot User")}${u.mobile ? ` &bull; ${esc(u.mobile)}` : ""}`;
-      const statusText = Number(u.is_active) === 1 ? "Active" : "Disabled";
+      const roleClass = u.role === "SUPER_ADMIN" ? "admin" : u.role === "GUARD" ? "guard" : u.role === "RIDER" ? "rider" : "";
+      const isActive = Number(u.is_active) === 1;
       const isMainAdmin = u.username === "admin";
       const vehicles = u.vehicles || [];
+      let permsObj = {};
+      try { permsObj = JSON.parse(u.permissions_json || "{}"); } catch { permsObj = {}; }
+      const permCount = permsObj.all ? "All Rights" : `${Object.values(permsObj).filter(Boolean).length} Perms`;
+
       const vehChipsHtml = vehicles
         .map((v) => `<span class="veh-chip">${esc(v.vehicle_no)} <small>${esc(v.vehicle_type)}</small><button type="button" class="veh-chip-del" title="Remove vehicle" onclick="deleteExtraVehicle(${v.id}, '${esc(v.vehicle_no)}')">&times;</button></span>`)
         .join("");
 
-      return `<div class="user-row">
-        <div class="user-row-top">
-          <div class="user-row-left">
-            <div class="u-avatar">${esc(u.full_name.charAt(0).toUpperCase())}</div>
-            <div class="u-info">
-              <strong>${esc(u.full_name)} <span class="mono" style="color:var(--text-muted);font-weight:500;">@${esc(u.username)}</span></strong>
-              <span>${infoLine}</span>
+      return `<article class="u-card">
+        <div>
+          <div class="u-card-head">
+            <div class="u-card-identity">
+              <div class="u-card-avatar">
+                ${esc(u.full_name.charAt(0).toUpperCase())}
+                <span class="u-status-dot ${isActive ? "" : "off"}" title="${isActive ? "Active" : "Disabled"}"></span>
+              </div>
+              <div class="u-card-title">
+                <h4>${esc(u.full_name)}</h4>
+                <span class="mono">@${esc(u.username)}</span>
+              </div>
+            </div>
+            <span class="u-role-tag ${roleClass}">${esc(roleLabel)}</span>
+          </div>
+
+          <div class="u-card-meta">
+            <div class="u-meta-item" title="Designation / Department">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+              <span>${esc(u.designation || u.department || "Depot User")}</span>
+            </div>
+            <div class="u-meta-item" title="Mobile Number">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+              <span class="mono">${esc(u.mobile || "Not set")}</span>
+            </div>
+            <div class="u-meta-item" title="Click to reveal password">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+              <button type="button" class="pass-pill" onclick="toggleShowPass(this, '${esc(u.admin_plain_pass || "1234")}')">&#128273; &bull;&bull;&bull;&bull;</button>
+            </div>
+            <div class="u-meta-item" title="Account Status &amp; Rights">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span>${esc(permCount)} &bull; ${isActive ? "Active" : "Disabled"}</span>
             </div>
           </div>
-          <div class="user-row-actions">
-            <span class="badge-role">${esc(roleLabel)}</span>
-            <button type="button" class="pass-pill" title="Click to show/hide password" onclick="toggleShowPass(this, '${esc(u.admin_plain_pass || "1234")}')">&#128273; &bull;&bull;&bull;&bull;</button>
-            <button type="button" class="btn-icon" title="Edit User & Password" onclick="openEditUserModal(${u.id})">&#9998;</button>
-            ${isMainAdmin ? "" : `<button type="button" class="btn-promote" onclick="openPromoteModal(${u.id})">Promote</button>
-            <button type="button" class="btn-promote" style="border-color:rgba(16,185,129,0.35);background:rgba(16,185,129,0.12);color:#6ee7b7;" onclick="openUserPermsModal(${u.id})">Perms</button>
-            <button type="button" class="toggle-chip ${Number(u.is_active) === 1 ? "vis-on" : ""}" onclick="toggleUserActive(${u.id}, ${Number(u.is_active) === 1 ? "false" : "true"})">${statusText}</button>
-            <button type="button" class="btn-icon danger" title="Delete User" onclick="deleteUser(${u.id}, '${esc(u.full_name)}')">&times;</button>`}
-          </div>
+
+          ${isMainAdmin ? "" : `<div class="u-card-vehicles">
+            ${vehChipsHtml}
+            <button type="button" class="btn-add-veh" onclick="openVehicleModal(${u.id}, '${esc(u.full_name)}')">+ Add Vehicle</button>
+          </div>`}
         </div>
-        ${isMainAdmin ? "" : `<div class="user-vehicles-bar">
-          ${vehChipsHtml}
-          <button type="button" class="btn-add-veh" onclick="openVehicleModal(${u.id}, '${esc(u.full_name)}')">+ Add Vehicle</button>
-        </div>`}
-      </div>`;
+
+        <div class="u-card-footer ${isMainAdmin ? "single" : ""}">
+          <button type="button" class="u-act-btn" onclick="openEditUserModal(${u.id})">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            Edit
+          </button>
+          ${isMainAdmin ? "" : `
+          <button type="button" class="u-act-btn promote" onclick="openPromoteModal(${u.id})">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/></svg>
+            Promote
+          </button>
+          <button type="button" class="u-act-btn perms" onclick="openUserPermsModal(${u.id})">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Perms
+          </button>
+          <button type="button" class="u-act-btn danger" onclick="deleteUser(${u.id}, '${esc(u.full_name)}')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            Delete
+          </button>`}
+        </div>
+      </article>`;
     })
     .join("");
 }

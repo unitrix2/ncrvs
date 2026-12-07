@@ -571,30 +571,70 @@
         <div class="section-header">
           <div>
             <h2>Users &amp; Vehicle Directory</h2>
-            <p>View, edit, promote, assign permissions, manage multiple vehicles, or remove any user.</p>
+            <p>Complete personnel &amp; fleet registry for Coaching Depot Kanpur.</p>
           </div>
           <div class="header-actions">
-            <div class="filter-inline">
-              <input id="users-search" type="text" placeholder="Search name / mobile / vehicle..." oninput="renderUsersList()" />
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="users-search" type="text" placeholder="Search name, @id, mobile, vehicle..." oninput="renderUsersList()" />
             </div>
             <button type="button" class="btn-secondary" onclick="switchDashTab('registration')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              Add New User
+              Register User
             </button>
+          </div>
+        </div>
+
+        <!-- KPI Strip -->
+        <div class="dir-kpi-strip">
+          <div class="kpi-card">
+            <div class="kpi-icon amber">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <div>
+              <div class="kpi-val mono" id="kpi-total-users">0</div>
+              <div class="kpi-lbl">Total Users</div>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-icon emerald">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+            <div>
+              <div class="kpi-val mono" id="kpi-active-users">0</div>
+              <div class="kpi-lbl">Active Accounts</div>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-icon sky">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="2"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+            </div>
+            <div>
+              <div class="kpi-val mono" id="kpi-total-vehicles">0</div>
+              <div class="kpi-lbl">Registered Vehicles</div>
+            </div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-icon violet">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <div>
+              <div class="kpi-val mono" id="kpi-seniors">0</div>
+              <div class="kpi-lbl">Admins &amp; Supervisors</div>
+            </div>
           </div>
         </div>
 
         <div id="users-role-filter-pills" class="role-pills"></div>
 
-        <div class="glass-panel">
-          <div class="panel-head">
-            <div>
-              <h3>Registered Users</h3>
-              <p class="muted-sm">Showing <span id="users-count-lbl">0</span> user(s)</p>
-            </div>
-          </div>
-          <div id="users-list" class="users-list"></div>
+        <div class="dir-count-bar">
+          <span>Showing <strong id="users-count-lbl">0</strong> matching profile(s)</span>
         </div>
+
+        <div id="users-list" class="dir-cards-grid"></div>
       </div>
 
       <!-- TAB 3: CONTROL PANEL -->
