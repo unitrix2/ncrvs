@@ -38,6 +38,55 @@ function base64UrlDecode(str) {
   return decodeURIComponent(escape(atob(padded)));
 }
 
+function bytesToBase64Url(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64UrlToBytes(str) {
+  const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4);
+  const bin = atob(padded);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function getPassKeystream(secret) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`NCRVS_ENC:${secret}`));
+  return new Uint8Array(buf);
+}
+
+async function encodeDigitalPassToken(vehNo, secret) {
+  const clean = String(vehNo || "").replace(/\s+/g, "").toUpperCase();
+  const plainBytes = new TextEncoder().encode(clean);
+  const keystream = await getPassKeystream(secret);
+  const cipher = new Uint8Array(plainBytes.length);
+  for (let i = 0; i < plainBytes.length; i++) cipher[i] = plainBytes[i] ^ keystream[i % keystream.length];
+
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sigFull = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`PASS:${clean}`)));
+  return `${bytesToBase64Url(cipher)}.${bytesToBase64Url(sigFull.slice(0, 8))}`;
+}
+
+async function decodeDigitalPassToken(token, secret) {
+  try {
+    const raw = String(token || "").trim();
+    const parts = raw.split(".");
+    if (parts.length !== 2) return null;
+    const cipher = base64UrlToBytes(parts[0]);
+    const keystream = await getPassKeystream(secret);
+    const plain = new Uint8Array(cipher.length);
+    for (let i = 0; i < cipher.length; i++) plain[i] = cipher[i] ^ keystream[i % keystream.length];
+    const vehNo = new TextDecoder().decode(plain).replace(/\s+/g, "").toUpperCase();
+    if (!vehNo) return null;
+    const expected = await encodeDigitalPassToken(vehNo, secret);
+    return expected === raw ? vehNo : null;
+  } catch {
+    return null;
+  }
+}
+
 async function signToken(payload, secret) {
   const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const body = base64UrlEncode(JSON.stringify(payload));
@@ -216,13 +265,29 @@ export default {
       }
 
       if (path === "/api/public/pass" && request.method === "GET") {
-        const vehQuery = String(url.searchParams.get("v") || "").replace(/\s+/g, "").toUpperCase();
-        if (!vehQuery) return jsonResponse({ ok: false, error: "Vehicle number is required." }, 400);
+        const rawParam = String(url.searchParams.get("v") || "").trim();
+        if (!rawParam) return jsonResponse({ ok: false, error: "Vehicle pass token is required." }, 400);
+
+        const { results: setRows } = await env.DB.prepare(
+          "SELECT key, value FROM app_settings WHERE key IN ('digital_pass_fields_json', 'digital_pass_aadhaar', 'digital_pass_url_mode')"
+        ).all();
+        const cfg = {};
+        for (const r of setRows || []) cfg[r.key] = r.value;
+        const urlMode = cfg.digital_pass_url_mode || "encrypted";
+
+        const decodedVeh = await decodeDigitalPassToken(rawParam, secret);
+        let vehQuery = decodedVeh;
+        if (!vehQuery) {
+          if (urlMode === "encrypted") {
+            return jsonResponse({ ok: false, error: "Invalid or unverified encrypted QR pass." }, 403);
+          }
+          vehQuery = rawParam.replace(/\s+/g, "").toUpperCase();
+        }
 
         const vehicle = await env.DB.prepare(
           "SELECT * FROM vehicles WHERE upper(vehicle_no) = ? LIMIT 1"
         ).bind(vehQuery).first();
-        if (!vehicle) return jsonResponse({ ok: false, error: `No NCRVS pass found for ${vehQuery}.` }, 404);
+        if (!vehicle) return jsonResponse({ ok: false, error: `No NCRVS pass found.` }, 404);
 
         const owner = await env.DB.prepare(
           `SELECT u.id, u.full_name, u.role, u.designation, u.department, u.firm_id, f.firm_name, u.mobile, u.extra_data_json, u.is_active
@@ -231,12 +296,6 @@ export default {
 
         let extra = {};
         try { extra = JSON.parse(owner?.extra_data_json || "{}"); } catch { extra = {}; }
-
-        const { results: setRows } = await env.DB.prepare(
-          "SELECT key, value FROM app_settings WHERE key IN ('digital_pass_fields_json', 'digital_pass_aadhaar')"
-        ).all();
-        const cfg = {};
-        for (const r of setRows || []) cfg[r.key] = r.value;
 
         let allowed = ["rider_photo", "vehicle_photo", "full_name", "vehicle_no", "vehicle_type", "category", "dept", "pass_status", "inside_status"];
         try {
@@ -307,7 +366,7 @@ export default {
         const auth = await requireAuth(request, env, secret);
         if (auth.error) return auth.error;
         const { results } = await env.DB.prepare(
-          "SELECT key, value FROM app_settings WHERE key IN ('sticker_policy_json', 'sticker_category_colors_json', 'digital_pass_fields_json', 'digital_pass_aadhaar')"
+          "SELECT key, value FROM app_settings WHERE key IN ('sticker_policy_json', 'sticker_category_colors_json', 'digital_pass_fields_json', 'digital_pass_aadhaar', 'digital_pass_url_mode')"
         ).all();
         const s = {};
         for (const r of results || []) s[r.key] = r.value;
@@ -322,7 +381,8 @@ export default {
           policy,
           category_colors: catColors,
           digital_pass_fields: digitalPassFields,
-          digital_pass_aadhaar: s.digital_pass_aadhaar || "HIDDEN"
+          digital_pass_aadhaar: s.digital_pass_aadhaar || "HIDDEN",
+          digital_pass_url_mode: s.digital_pass_url_mode || "encrypted"
         });
       }
 
@@ -420,6 +480,7 @@ export default {
 
         const vehMap = {};
         for (const v of vehRows || []) {
+          v.digital_token = await encodeDigitalPassToken(v.vehicle_no, secret);
           if (!vehMap[v.user_id]) vehMap[v.user_id] = [];
           vehMap[v.user_id].push(v);
         }
@@ -489,16 +550,18 @@ export default {
           return jsonResponse({ ok: false, error: "Gate Control permission required." }, 403);
         }
 
-        let rawQ = String(url.searchParams.get("q") || "").trim().toUpperCase();
-        if (!rawQ) return jsonResponse({ ok: false, error: "Please scan a QR code or enter a Vehicle Number." }, 400);
+        const rawInput = String(url.searchParams.get("q") || "").trim();
+        if (!rawInput) return jsonResponse({ ok: false, error: "Please scan a QR code or enter a Vehicle Number." }, 400);
 
-        // Support QR payload format NCRVS:VEH:<VEHICLE_NO>:U<USER_ID> or plain vehicle number
-        let vehNo = rawQ;
-        if (rawQ.startsWith("NCRVS:VEH:")) {
-          const parts = rawQ.split(":");
-          vehNo = (parts[2] || "").replace(/\s+/g, "").toUpperCase();
-        } else {
-          vehNo = rawQ.replace(/\s+/g, "").toUpperCase();
+        const decodedFromToken = await decodeDigitalPassToken(rawInput, secret);
+        let vehNo = decodedFromToken || rawInput.toUpperCase();
+        if (!decodedFromToken) {
+          if (vehNo.startsWith("NCRVS:VEH:")) {
+            const parts = vehNo.split(":");
+            vehNo = (parts[2] || "").replace(/\s+/g, "").toUpperCase();
+          } else {
+            vehNo = vehNo.replace(/\s+/g, "").toUpperCase();
+          }
         }
 
         const vehicle = await env.DB.prepare(

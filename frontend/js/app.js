@@ -4065,6 +4065,9 @@ async function loadStickerPolicyOnce() {
     if (res.digital_pass_aadhaar && $("dp-aadhaar")) {
       $("dp-aadhaar").value = res.digital_pass_aadhaar;
     }
+    if (res.digital_pass_url_mode && $("dp-url-mode")) {
+      $("dp-url-mode").value = res.digital_pass_url_mode;
+    }
     updateDigitalPassCountBadge();
     const p = res.policy;
     if (p && typeof p === "object") {
@@ -4099,6 +4102,7 @@ async function saveStickerPolicy() {
   };
   const dpFields = Array.from(document.querySelectorAll(".dp-field-cb:checked")).map((cb) => cb.value);
   const dpAadhaar = $("dp-aadhaar")?.value || "HIDDEN";
+  const dpUrlMode = $("dp-url-mode")?.value || "encrypted";
   try {
     await apiFetch("/api/admin/settings", {
       method: "PUT",
@@ -4106,7 +4110,8 @@ async function saveStickerPolicy() {
         sticker_policy_json: JSON.stringify(payloadPolicy),
         sticker_category_colors_json: JSON.stringify(stickerCatColors),
         digital_pass_fields_json: JSON.stringify(dpFields),
-        digital_pass_aadhaar: dpAadhaar
+        digital_pass_aadhaar: dpAadhaar,
+        digital_pass_url_mode: dpUrlMode
       })
     });
     showToast("Sticker & Digital Pass settings saved!", "success");
@@ -4137,6 +4142,7 @@ async function loadStickersStudio() {
           aadhaar_no: extra.aadhaar_no || "",
           dept: u.firm_name || u.department || u.designation || "Kanpur Depot",
           rider_photo: extra.rider_photo || "",
+          digital_token: v.digital_token || "",
           qr_payload: `NCRVS:VEH:${v.vehicle_no}:U${u.id}`
         });
       }
@@ -4305,7 +4311,11 @@ function formatStickerAadhaar(raw, mode) {
 function buildStickerQrPayload(item) {
   const qrMode = $("stk-qr-mode")?.value || "RICH_TEXT";
   if (qrMode === "COMPACT_ID") return item.qr_payload;
-  if (qrMode === "DIGITAL_URL") return `${window.location.origin}/?pass=${encodeURIComponent(item.vehicle_no)}`;
+  if (qrMode === "DIGITAL_URL") {
+    const urlMode = $("dp-url-mode")?.value || "encrypted";
+    const passVal = (urlMode === "encrypted" && item.digital_token) ? item.digital_token : item.vehicle_no;
+    return `${window.location.origin}/?pass=${encodeURIComponent(passVal)}`;
+  }
   const lines = [`NCRVS:${item.vehicle_no}`];
   if ($("qf-veh")?.checked) lines.push(`VEH: ${item.vehicle_no} (${item.vehicle_type})`);
   if ($("qf-rider")?.checked) lines.push(`NAME: ${item.full_name}`);

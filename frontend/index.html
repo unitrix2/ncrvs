@@ -1054,7 +1054,16 @@
                     <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="inside_status" checked onchange="updateDigitalPassCountBadge()" /><span>Inside / Outside</span></label>
                   </div>
                   <div class="flex-between" style="flex-wrap:wrap;gap:0.65rem;">
-                    <div class="field" style="margin:0;min-width:240px;">
+                    <div class="field" style="margin:0;min-width:210px;">
+                      <label for="dp-url-mode">Digital QR URL Format</label>
+                      <div class="input-wrap no-icon">
+                        <select id="dp-url-mode" onchange="updateStickerPreview()">
+                          <option value="encrypted" selected>Encrypted Token URL (Default &amp; Secure)</option>
+                          <option value="plain">Plain Vehicle No URL (?pass=UP78...)</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="field" style="margin:0;min-width:210px;">
                       <label for="dp-aadhaar">Aadhaar on Public QR Scan</label>
                       <div class="input-wrap no-icon">
                         <select id="dp-aadhaar" onchange="updateDigitalPassCountBadge()">
