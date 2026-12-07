@@ -3300,3 +3300,136 @@ html, body {
 
 [data-theme="light"] .toast.success { color: #047857; }
 [data-theme="light"] .toast.error { color: #be123c; }
+
+
+/* ==================== LIGHT THEME HIGH-CONTRAST POLISH (ICONS, BADGES, TEXT) ==================== */
+[data-theme="light"] .btn-logout,
+[data-theme="light"] .sb-logout-btn {
+  background: rgba(225, 29, 72, 0.1);
+  border-color: rgba(225, 29, 72, 0.3);
+  color: #be123c;
+}
+
+[data-theme="light"] .btn-logout:hover,
+[data-theme="light"] .sb-logout-btn:hover {
+  background: rgba(225, 29, 72, 0.18);
+  color: #9f1239;
+}
+
+[data-theme="light"] .api-badge,
+[data-theme="light"] .eyebrow-pill.emerald,
+[data-theme="light"] .depot-chip.emerald,
+[data-theme="light"] .sb-pill.emerald,
+[data-theme="light"] .btn-secondary.emerald,
+[data-theme="light"] .toggle-chip.vis-on,
+[data-theme="light"] .u-role-tag.rider,
+[data-theme="light"] .veh-chip {
+  background: rgba(5, 150, 105, 0.12);
+  border-color: rgba(5, 150, 105, 0.32);
+  color: #047857;
+}
+
+[data-theme="light"] .eyebrow-pill,
+[data-theme="light"] .depot-chip,
+[data-theme="light"] .sb-pill,
+[data-theme="light"] .m-badge.active,
+[data-theme="light"] .btn-secondary,
+[data-theme="light"] .btn-add-veh,
+[data-theme="light"] .order-num,
+[data-theme="light"] .toggle-chip.req-on,
+[data-theme="light"] .u-role-tag.admin {
+  background: rgba(217, 119, 6, 0.12);
+  border-color: rgba(217, 119, 6, 0.32);
+  color: #b45309;
+}
+
+[data-theme="light"] .u-role-tag,
+[data-theme="light"] .badge-role,
+[data-theme="light"] .status-pill-btn,
+[data-theme="light"] .btn-promote {
+  background: rgba(2, 132, 199, 0.12);
+  border-color: rgba(2, 132, 199, 0.32);
+  color: #0369a1;
+}
+
+[data-theme="light"] .u-role-tag.guard {
+  background: rgba(109, 40, 217, 0.12);
+  border-color: rgba(109, 40, 217, 0.3);
+  color: #6d28d9;
+}
+
+[data-theme="light"] .m-icon.amber,
+[data-theme="light"] .f-icon.amber,
+[data-theme="light"] .kpi-icon.amber {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+[data-theme="light"] .m-icon.emerald,
+[data-theme="light"] .f-icon.emerald,
+[data-theme="light"] .kpi-icon.emerald {
+  background: rgba(5, 150, 105, 0.14);
+  color: #047857;
+}
+
+[data-theme="light"] .m-icon.sky,
+[data-theme="light"] .f-icon.sky,
+[data-theme="light"] .kpi-icon.sky {
+  background: rgba(2, 132, 199, 0.14);
+  color: #0369a1;
+}
+
+[data-theme="light"] .kpi-icon.violet {
+  background: rgba(109, 40, 217, 0.14);
+  color: #6d28d9;
+}
+
+[data-theme="light"] .u-card-avatar,
+[data-theme="light"] .tbl-avatar {
+  background: rgba(217, 119, 6, 0.14);
+  border-color: rgba(217, 119, 6, 0.35);
+  color: #b45309;
+}
+
+[data-theme="light"] .sb-user-meta span,
+[data-theme="light"] .user-meta span {
+  color: #047857;
+}
+
+[data-theme="light"] .sc-val {
+  color: #b45309;
+}
+
+[data-theme="light"] .dir-table td,
+[data-theme="light"] .dir-table td[style*="color:#fff"],
+[data-theme="light"] .dir-table td strong {
+  color: #0f172a !important;
+}
+
+[data-theme="light"] .alert-error {
+  background: rgba(225, 29, 72, 0.1);
+  border-color: rgba(225, 29, 72, 0.32);
+  color: #be123c;
+}
+
+[data-theme="light"] .alert-success {
+  background: rgba(5, 150, 105, 0.1);
+  border-color: rgba(5, 150, 105, 0.32);
+  color: #047857;
+}
+
+[data-theme="light"] .btn-photo.cam {
+  background: rgba(217, 119, 6, 0.12);
+  border-color: rgba(217, 119, 6, 0.32);
+  color: #b45309;
+}
+
+[data-theme="light"] .btn-photo.clear,
+[data-theme="light"] .veh-chip-del {
+  color: #be123c;
+}
+
+[data-theme="light"] .pass-pill {
+  background: rgba(15, 23, 42, 0.06);
+  color: #1e293b;
+}
