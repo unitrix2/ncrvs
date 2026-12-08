@@ -2376,11 +2376,26 @@ export default {
         const roleRow = await env.DB.prepare("SELECT default_permissions_json FROM roles WHERE role_key = ?").bind(role).first();
         const permsJson = roleRow?.default_permissions_json || "{}";
 
+        let resolvedFirmId = null;
+        let finalDepartment = department;
+        const rawFirmRef = String(data.firm_id || "").trim();
+        if (rawFirmRef) {
+          const firmRow = await env.DB.prepare(
+            "SELECT id, firm_name FROM firms WHERE id = ? OR lower(firm_name) = lower(?) LIMIT 1"
+          ).bind(/^\d+$/.test(rawFirmRef) ? Number(rawFirmRef) : -1, rawFirmRef).first();
+          if (firmRow) {
+            resolvedFirmId = firmRow.id;
+            if (!finalDepartment) finalDepartment = firmRow.firm_name;
+          } else if (!finalDepartment) {
+            finalDepartment = rawFirmRef;
+          }
+        }
+
         const info = await env.DB.prepare(
-          `INSERT INTO users (username, password_hash, admin_plain_pass, full_name, role, designation, department, mobile, permissions_json, extra_data_json, must_change_password, is_active, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
+          `INSERT INTO users (username, password_hash, admin_plain_pass, full_name, role, designation, department, firm_id, mobile, permissions_json, extra_data_json, must_change_password, is_active, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`
         )
-          .bind(username, passwordHash, password, fullName, role, designation, department, mobile, permsJson, JSON.stringify(extraData), isDefaultPass ? 1 : 0, auth.user.id)
+          .bind(username, passwordHash, password, fullName, role, designation, finalDepartment, resolvedFirmId, mobile, permsJson, JSON.stringify(extraData), isDefaultPass ? 1 : 0, auth.user.id)
           .run();
 
         const newUserId = info.meta?.last_row_id;

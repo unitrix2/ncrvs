@@ -1512,7 +1512,12 @@ function openVehicleModal(userId, fullName) {
   $("extra-veh-model").value = "";
   $("extra-veh-dl").value = "";
   clearPhotoField("extra-veh-photo");
-  syncCustomSelect($("extra-veh-type"));
+  const vtSel = $("extra-veh-type");
+  if (vtSel) {
+    const vTypes = state.masterTaxonomy?.vehicle_types || state.masterLists?.vehicle_types || ["2W", "4W", "EV", "Commercial"];
+    vtSel.innerHTML = vTypes.map((vt) => `<option value="${esc(vt)}">${esc(vt)}</option>`).join("");
+    syncCustomSelect(vtSel);
+  }
   $("vehicle-modal").classList.remove("hidden");
 }
 
@@ -7616,6 +7621,8 @@ function saveMasterLists(renameObj = null) {
   handleSaveExportSettings,
   resolveInAppDialog,
   submitInAppDialog,
+  showInAppConfirm,
+  showInAppPrompt,
   toggleTheme
 });
 
