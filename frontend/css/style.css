@@ -5263,3 +5263,238 @@ body {
   background-clip: text;
   color: transparent;
 }
+
+/* ==================== COMPREHENSIVE MOBILE RESPONSIVE GUARDRAILS ==================== */
+@media (max-width: 768px) {
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+
+  .app-shell,
+  .app-layout,
+  .app-main,
+  .dash-tab-pane,
+  .glass-panel,
+  .panel-form,
+  .dir-table-wrap {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .app-main {
+    padding: 0.85rem 0.75rem 3.5rem !important;
+  }
+
+  .glass-panel {
+    padding: 1rem 0.85rem !important;
+    border-radius: 16px;
+  }
+
+  /* Compact, non-overflowing topbar */
+  .topbar {
+    padding: 0.65rem 0.8rem !important;
+    gap: 0.5rem !important;
+    flex-wrap: nowrap !important;
+  }
+
+  .topbar-left,
+  .topbar-right {
+    gap: 0.45rem !important;
+    min-width: 0;
+  }
+
+  .topbar-left {
+    flex: 1;
+  }
+
+  .topbar-title {
+    font-size: 0.88rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .topbar-sub {
+    font-size: 0.66rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .user-pill {
+    padding: 0.25rem 0.5rem 0.25rem 0.3rem;
+    gap: 0.4rem;
+    max-width: 145px;
+  }
+
+  .user-meta {
+    min-width: 0;
+  }
+
+  .user-meta strong {
+    font-size: 0.72rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 85px;
+  }
+
+  .user-meta span {
+    font-size: 0.6rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 85px;
+  }
+
+  /* Tab headers & sub-tabs */
+  .tab-head,
+  .flex-between {
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+
+  .cp-subtabs,
+  .stk-mode-tabs,
+  .role-pills {
+    display: flex;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .cp-subtabs::-webkit-scrollbar,
+  .stk-mode-tabs::-webkit-scrollbar,
+  .role-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cp-tab,
+  .role-pill {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  /* Prevent fixed-minmax grids from overflowing 360px phones */
+  .users-list,
+  .dir-cards-grid,
+  .perm-grid,
+  .stk-grid,
+  .ov-grid,
+  .builder-layout,
+  .reg-layout,
+  .gate-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* Tables scroll smoothly inside wrapper without breaking page width */
+  .dir-table-wrap {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Toolbars, filters & search bars */
+  .rep-toolbar,
+  .rep-filters,
+  .rep-exports,
+  .dir-toolbar {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .rep-filters > *,
+  .dir-toolbar > * {
+    max-width: 100%;
+  }
+
+  /* Modals fit comfortably within mobile viewport and scroll vertically */
+  .modal-backdrop {
+    padding: 0.65rem;
+    align-items: flex-end;
+  }
+
+  .modal-card {
+    max-width: 100% !important;
+    max-height: 90vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 1.15rem 1rem;
+    border-radius: 18px;
+  }
+
+  .modal-actions {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  /* Sticker studio & accordions */
+  .stk-acc-trigger {
+    padding: 0.7rem 0.75rem;
+    gap: 0.5rem;
+  }
+
+  .stk-acc-body {
+    padding: 0.75rem;
+  }
+
+  .stk-acc-body .field,
+  #stk-rider-copy-wrap {
+    min-width: 0 !important;
+    flex: 1 1 160px;
+  }
+
+  .pub-pass-card {
+    padding: 1.15rem 0.95rem;
+    border-radius: 18px;
+  }
+
+  .pub-pass-row {
+    gap: 0.5rem;
+    word-break: break-word;
+  }
+}
+
+@media (max-width: 520px) {
+  .auth-card {
+    border-radius: 18px;
+  }
+
+  .form-layer.form-signin,
+  .form-layer.form-signup {
+    padding: 1.25rem 1rem;
+  }
+
+  .exp-fields-grid {
+    grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+    gap: 0.45rem;
+  }
+
+  .photo-cap-row {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .photo-cap-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .user-row-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .coder-footer-bar {
+    padding: 0 0.5rem;
+  }
+
+  .coder-footer-content {
+    font-size: 0.66rem;
+    gap: 0.32rem;
+  }
+}
