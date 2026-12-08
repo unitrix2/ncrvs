@@ -5274,6 +5274,8 @@ body {
 
   .app-shell,
   .app-layout,
+  .main-stage,
+  .dash-container,
   .app-main,
   .dash-tab-pane,
   .glass-panel,
@@ -5284,6 +5286,12 @@ body {
     box-sizing: border-box;
   }
 
+  .main-stage {
+    width: 100%;
+    overflow-x: hidden;
+  }
+
+  .dash-container,
   .app-main {
     padding: 0.85rem 0.75rem 3.5rem !important;
   }
@@ -5293,21 +5301,29 @@ body {
     border-radius: 16px;
   }
 
-  /* Compact, non-overflowing topbar */
+  /* Compact, non-overlapping topbar */
   .topbar {
-    padding: 0.65rem 0.8rem !important;
+    padding: 0.6rem 0.75rem !important;
     gap: 0.5rem !important;
     flex-wrap: nowrap !important;
   }
 
-  .topbar-left,
-  .topbar-right {
-    gap: 0.45rem !important;
+  .topbar-left {
+    flex: 1 1 0%;
     min-width: 0;
+    overflow: hidden;
+    gap: 0.55rem !important;
   }
 
-  .topbar-left {
+  .topbar-left > div {
+    min-width: 0;
     flex: 1;
+    overflow: hidden;
+  }
+
+  .topbar-right {
+    flex-shrink: 0;
+    gap: 0.4rem !important;
   }
 
   .topbar-title {
@@ -5318,10 +5334,66 @@ body {
   }
 
   .topbar-sub {
-    font-size: 0.66rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    display: none;
+  }
+
+  .api-badge {
+    font-size: 0;
+    padding: 0.35rem 0.48rem !important;
+    gap: 0 !important;
+  }
+
+  .api-badge::before {
+    margin: 0 !important;
+  }
+
+  .theme-toggle-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .btn-logout {
+    height: 34px;
+    padding: 0 0.65rem;
+    font-size: 0.75rem;
+  }
+
+  .section-header {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 0.6rem;
+  }
+
+  .section-header h2 {
+    font-size: 1.2rem;
+  }
+
+  .gate-cam-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+  }
+
+  .gate-cam-hero-btn {
+    flex: 1 1 100%;
+    min-height: 48px;
+    font-size: 0.92rem !important;
+    justify-content: center;
+  }
+
+  .gate-scan-img-btn {
+    flex: 1;
+    min-height: 40px;
+    justify-content: center;
+  }
+
+  .gate-manual-form {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  .gate-manual-form .btn-primary.sm-btn {
+    flex-shrink: 0;
   }
 
   .user-pill {

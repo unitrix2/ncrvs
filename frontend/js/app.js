@@ -3926,6 +3926,7 @@ async function toggleGateQrScanner() {
     return;
   }
   try {
+    $("gate-qr-stage")?.classList.remove("hidden");
     $("gate-qr-placeholder")?.classList.add("hidden");
     gateHtml5Qr = new window.Html5Qrcode("gate-qr-reader");
     await gateHtml5Qr.start(
@@ -3952,6 +3953,7 @@ async function toggleGateQrScanner() {
     if ($("gate-scan-btn-lbl")) $("gate-scan-btn-lbl").textContent = "Stop Scanner";
     $("gate-torch-btn")?.classList.remove("hidden");
   } catch (err) {
+    $("gate-qr-stage")?.classList.add("hidden");
     $("gate-qr-placeholder")?.classList.remove("hidden");
     showToast("Camera error: " + (err?.message || err), "error");
   }
@@ -3970,6 +3972,7 @@ async function stopGateQrScanner() {
     $("gate-torch-btn").textContent = "Flash Off";
     $("gate-torch-btn").classList.add("hidden");
   }
+  $("gate-qr-stage")?.classList.add("hidden");
   $("gate-qr-placeholder")?.classList.remove("hidden");
 }
 
