@@ -1365,12 +1365,12 @@
                 <div class="stk-ink-rows">
                   <div class="stk-ink-row">
                     <span class="muted-sm">Background</span>
-                    <input id="sh-ink-bg-pick" type="color" value="#eff6ff" onchange="applySheetInkChange('bg', this.value)" />
+                    <input id="sh-ink-bg-pick" type="color" value="#eff6ff" oninput="applySheetInkChange('bg', this.value)" onchange="applySheetInkChange('bg', this.value)" />
                     <input id="sh-ink-bg-text" type="text" value="#eff6ff" placeholder="#HEX / CMYK" onchange="applySheetInkText('bg', this)" />
                   </div>
                   <div class="stk-ink-row">
                     <span class="muted-sm">Text/QR</span>
-                    <input id="sh-ink-fg-pick" type="color" value="#0369a1" onchange="applySheetInkChange('ink', this.value)" />
+                    <input id="sh-ink-fg-pick" type="color" value="#0369a1" oninput="applySheetInkChange('ink', this.value)" onchange="applySheetInkChange('ink', this.value)" />
                     <input id="sh-ink-fg-text" type="text" value="#0369a1" placeholder="#HEX / CMYK" onchange="applySheetInkText('ink', this)" />
                     <span class="muted-sm mono" id="sh-ink-cmyk" style="font-size:0.72rem;">CMYK: 98,35,0,37</span>
                   </div>

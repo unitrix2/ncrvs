@@ -4441,8 +4441,8 @@ function normalizeCatTheme(val) {
   return { bg: val.bg || "#ffffff", ink: val.ink || "#0f172a" };
 }
 
-function getCategoryTheme(cat) {
-  if (($("stk-color-mode")?.value || "COLOR") === "BW") {
+function getCategoryTheme(cat, forceColor = false) {
+  if (!forceColor && ($("stk-color-mode")?.value || "COLOR") === "BW") {
     return { bg: "#ffffff", ink: "#0f172a" };
   }
   const norm = String(cat || "").trim().toLowerCase();
@@ -4739,6 +4739,8 @@ async function loadStickerPolicyOnce() {
     const res = await apiFetch("/api/stickers/policy");
     if (res.category_colors && typeof res.category_colors === "object") {
       stickerCatColors = { ...stickerCatColors, ...res.category_colors };
+      renderCategorySwatches();
+      populateSheetInkCategories();
     }
     if (Array.isArray(res.digital_pass_fields)) {
       savedDigitalPassFields = res.digital_pass_fields;
@@ -5298,13 +5300,13 @@ function updateStickerFieldCountBadges() {
   if ($("qf-count-badge")) $("qf-count-badge").textContent = `${qfCnt} active`;
 }
 
-function renderStickerHalfSvg(item, W, H, halfRole = "") {
+function renderStickerHalfSvg(item, W, H, halfRole = "", forceColor = false) {
   const m = getSafeMarginsVb(W, H);
   const innerW = Math.max(60, W - m.l - m.r);
   const cx = m.l + innerW / 2;
   const st = stickerElementStyles;
-  const isColor = ($("stk-color-mode")?.value || "COLOR") !== "BW";
-  const catTheme = getCategoryTheme(item.category);
+  const isColor = forceColor || (($("stk-color-mode")?.value || "COLOR") !== "BW");
+  const catTheme = getCategoryTheme(item.category, forceColor);
   const catColor = catTheme.ink;
   const slipBg = isColor ? catTheme.bg : "#ffffff";
   const headerText = $("stk-header-text")?.value.trim() || "NCRVS • KANPUR DEPOT";
@@ -5497,10 +5499,10 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
   return out.join("");
 }
 
-function buildStickerInnerSvg(item, qrOnly = false, secondItem = null) {
+function buildStickerInnerSvg(item, qrOnly = false, secondItem = null, forceColor = false) {
   if (qrOnly) {
-    const isColor = ($("stk-color-mode")?.value || "COLOR") !== "BW";
-    const th = getCategoryTheme(item.category);
+    const isColor = forceColor || (($("stk-color-mode")?.value || "COLOR") !== "BW");
+    const th = getCategoryTheme(item.category, forceColor);
     const qrInk = isColor ? (stickerElementStyles.qr?.color && stickerElementStyles.qr.color !== "#000000" ? stickerElementStyles.qr.color : th.ink) : "#000000";
     const ec = stickerElementStyles.qr?.ec || "L";
     return {
@@ -5516,16 +5518,16 @@ function buildStickerInnerSvg(item, qrOnly = false, secondItem = null) {
   const halfH = Math.round(dims.halfH * 10);
 
   if (!dims.isSplit) {
-    return { wMm: dims.w, hMm: dims.h, vbW: fullW, vbH: fullH, inner: renderStickerHalfSvg(item, fullW, fullH, "") };
+    return { wMm: dims.w, hMm: dims.h, vbW: fullW, vbH: fullH, inner: renderStickerHalfSvg(item, fullW, fullH, "", forceColor) };
   }
 
   const isClub = dims.mode === "CLUB_2UP";
   const leftRole = isClub ? "" : "VEHICLE";
   const rightRole = isClub ? "" : "RIDER";
-  const leftHalf = renderStickerHalfSvg(item, halfW, halfH, leftRole);
+  const leftHalf = renderStickerHalfSvg(item, halfW, halfH, leftRole, forceColor);
   const rightTarget = (isClub && secondItem) ? secondItem : (isClub ? null : item);
   const rightHalf = rightTarget
-    ? renderStickerHalfSvg(rightTarget, halfW, halfH, rightRole)
+    ? renderStickerHalfSvg(rightTarget, halfW, halfH, rightRole, forceColor)
     : `<rect x="0" y="0" width="${halfW}" height="${halfH}" fill="#f8fafc"/><text x="${halfW / 2}" y="${halfH / 2}" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" fill="#94a3b8">Empty Slot</text>`;
   const showTear = !!$("stk-tear-line")?.checked;
   const parts = [leftHalf];
@@ -5832,7 +5834,7 @@ function renderBigSheetPreview() {
     if (rowIdx >= rows) break;
     const x = (margin + colIdx * (wMm + gap)) * 10;
     const y = (margin + rowIdx * (hMm + gap)) * 10;
-    const unitSvg = buildStickerInnerSvg(u.primary, false, u.secondary);
+    const unitSvg = buildStickerInnerSvg(u.primary, false, u.secondary, true);
     parts.push(`<g transform="translate(${x},${y})">${unitSvg.inner}</g>`);
     if (showCut) {
       parts.push(`<rect x="${x}" y="${y}" width="${wMm * 10}" height="${hMm * 10}" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="10,8"/>`);
