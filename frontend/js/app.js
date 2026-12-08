@@ -4031,12 +4031,49 @@ function switchStickerStudioMode(pane) {
   document.querySelectorAll('.cp-tab[data-stk-pane]').forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.stkPane === pane);
   });
+  $("stk-layout-card")?.classList.toggle("hidden", pane === "posters");
   ["thermal", "sheet", "posters"].forEach((p) => {
     $(`stk-pane-${p}`)?.classList.toggle("hidden", p !== pane);
   });
-  if (pane === "sheet") renderBigSheetPreview();
-  else if (pane === "posters") renderGatePosterPreview();
-  else updateStickerPreview();
+  if (pane === "sheet") {
+    populateSheetInkCategories();
+    renderBigSheetPreview();
+  } else if (pane === "posters") {
+    renderGatePosterPreview();
+  } else {
+    updateStickerPreview();
+  }
+}
+
+function selectStickerLayoutCard(mode) {
+  if ($("stk-cols")) {
+    $("stk-cols").value = mode;
+    syncCustomSelect($("stk-cols"));
+  }
+  onSlipModeChange();
+}
+
+function updateStickerLayoutSummary() {
+  const mode = $("stk-cols")?.value || "PAIR_SIDE";
+  document.querySelectorAll(".stk-lcard").forEach((btn) => {
+    const m = btn.dataset.layoutMode;
+    btn.classList.toggle("active", m === mode || (mode === "PAIR_STACK" && m === "PAIR_SIDE"));
+  });
+  const w = Math.max(15, Number($("stk-width")?.value || 100));
+  const h = Math.max(15, Number($("stk-height")?.value || 75));
+  const sumEl = $("stk-layout-summary");
+  if (sumEl) {
+    if (mode === "SINGLE") sumEl.textContent = `${w} × ${h} mm • Full sticker`;
+    else if (mode === "PAIR_STACK") sumEl.textContent = `${w} × ${h} mm • 2 × (${w} × ${(h / 2).toFixed(0)} mm)`;
+    else sumEl.textContent = `${w} × ${h} mm • 2 × (${(w / 2).toFixed(0)} × ${h} mm)`;
+  }
+  const subEl = $("stk-studio-subtitle");
+  if (subEl) subEl.textContent = `TVS LP46 Trio • ${w} mm across the roll • ${h} mm per feed`;
+  const qrBadge = $("stk-qr-mode-badge");
+  if (qrBadge) {
+    const qm = $("stk-qr-mode")?.value || "COMPACT_ID";
+    qrBadge.textContent = qm === "DIGITAL_URL" ? "Digital Live URL" : qm === "RICH_TEXT" ? "Rich Offline Text" : "Compact ID";
+  }
 }
 
 function setStickerColorMode(mode) {
@@ -4169,6 +4206,44 @@ function toggleCatColorEditor() {
   $("stk-cat-editor")?.classList.toggle("hidden");
 }
 
+function populateSheetInkCategories() {
+  const sel = $("sh-ink-cat");
+  if (!sel) return;
+  const prev = sel.value;
+  const cats = new Set(Object.keys(stickerCatColors).filter((k) => k !== "Default"));
+  stickerVehiclesCache.forEach((v) => { if (v.category) cats.add(v.category); });
+  const list = [...cats, "Default"];
+  sel.innerHTML = list.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  if (prev && list.includes(prev)) sel.value = prev;
+  syncCustomSelect(sel);
+  syncSheetInkEditor();
+}
+
+function syncSheetInkEditor() {
+  const cat = $("sh-ink-cat")?.value || "Railway Staff";
+  const th = normalizeCatTheme(stickerCatColors[cat] || stickerCatColors.Default);
+  if ($("sh-ink-bg-pick")) $("sh-ink-bg-pick").value = th.bg;
+  if ($("sh-ink-bg-text")) $("sh-ink-bg-text").value = th.bg;
+  if ($("sh-ink-fg-pick")) $("sh-ink-fg-pick").value = th.ink;
+  if ($("sh-ink-fg-text")) $("sh-ink-fg-text").value = th.ink;
+  if ($("sh-ink-cmyk")) $("sh-ink-cmyk").textContent = `CMYK: ${hexToCmykString(th.ink)}`;
+}
+
+function applySheetInkChange(part, hex) {
+  const cat = $("sh-ink-cat")?.value || "Railway Staff";
+  updateCatColor(cat, part, hex);
+  syncSheetInkEditor();
+}
+
+function applySheetInkText(part, inputEl) {
+  const parsed = parseAnyColorInput(inputEl.value);
+  if (!parsed) {
+    showToast("Invalid color! Use #HEX, rgb(r,g,b), or cmyk(c,m,y,k).", "error");
+    return;
+  }
+  applySheetInkChange(part, parsed);
+}
+
 function updateCatColor(cat, part, hex) {
   const cur = normalizeCatTheme(stickerCatColors[cat] || stickerCatColors.Default);
   stickerCatColors[cat] = { ...cur, [part]: hex };
@@ -4244,9 +4319,20 @@ async function loadStickerPolicyOnce() {
       if (p.shMargin != null && $("sh-margin")) $("sh-margin").value = p.shMargin;
       if (p.shGap != null && $("sh-gap")) $("sh-gap").value = p.shGap;
       if (p.shDpi && $("sh-dpi")) $("sh-dpi").value = p.shDpi;
+      if (p.shCustomW && $("sh-custom-w")) $("sh-custom-w").value = p.shCustomW;
+      if (p.shCustomH && $("sh-custom-h")) $("sh-custom-h").value = p.shCustomH;
+      if (p.shCutBorder != null && $("sh-cut-border")) $("sh-cut-border").checked = !!p.shCutBorder;
+      if (p.shRepeatOne != null && $("sh-repeat-one")) $("sh-repeat-one").checked = !!p.shRepeatOne;
+      if (p.shGroupCat != null && $("sh-group-cat")) $("sh-group-cat").checked = !!p.shGroupCat;
+      if (p.shCatRowBreak != null && $("sh-cat-row-break")) $("sh-cat-row-break").checked = !!p.shCatRowBreak;
+      if (p.posTitle && $("pos-title")) $("pos-title").value = p.posTitle;
+      if (p.posSub && $("pos-sub")) $("pos-sub").value = p.posSub;
+      if (p.posGate && $("pos-gate")) $("pos-gate").value = p.posGate;
+      if (p.posRules && $("pos-rules")) $("pos-rules").value = p.posRules;
       if (p.elementStyles) stickerElementStyles = { ...stickerElementStyles, ...p.elementStyles };
       onSlipModeChange(true);
       onSheetSizeChange();
+      populateSheetInkCategories();
       enhanceAllSelects($("tab-stickers") || document);
     }
   } catch {}
@@ -4286,6 +4372,16 @@ async function saveStickerPolicy() {
     shMargin: Number($("sh-margin")?.value ?? 6),
     shGap: Number($("sh-gap")?.value ?? 3),
     shDpi: $("sh-dpi")?.value || "300",
+    shCustomW: Number($("sh-custom-w")?.value || 305),
+    shCustomH: Number($("sh-custom-h")?.value || 457),
+    shCutBorder: !!$("sh-cut-border")?.checked,
+    shRepeatOne: !!$("sh-repeat-one")?.checked,
+    shGroupCat: !!$("sh-group-cat")?.checked,
+    shCatRowBreak: !!$("sh-cat-row-break")?.checked,
+    posTitle: $("pos-title")?.value || "",
+    posSub: $("pos-sub")?.value || "",
+    posGate: $("pos-gate")?.value || "",
+    posRules: $("pos-rules")?.value || "",
     elementStyles: stickerElementStyles
   };
   const dpFields = Array.from(document.querySelectorAll(".dp-field-cb:checked")).map((cb) => cb.value);
@@ -4401,6 +4497,7 @@ function onStickerDimInput() {
     $("stk-size-preset").value = "CUSTOM";
     syncCustomSelect($("stk-size-preset"));
   }
+  updateStickerLayoutSummary();
   updateStickerPreview();
 }
 
@@ -4408,6 +4505,7 @@ function onSlipModeChange(skipPreview = false) {
   const mode = $("stk-cols")?.value || "PAIR_SIDE";
   $("stk-pair-opts")?.classList.toggle("hidden", mode === "SINGLE");
   $("stk-rider-copy-wrap")?.classList.toggle("hidden", mode === "CLUB_2UP");
+  updateStickerLayoutSummary();
   if (!skipPreview) updateStickerPreview();
 }
 
@@ -4965,34 +5063,52 @@ function updateStickerPreview() {
   stickerPreviewTimer = setTimeout(renderStickerPreviewImmediate, 35);
 }
 
+let stkPreviewIdx = 0;
+function stepStickerPreview(delta) {
+  stkPreviewIdx += delta;
+  renderStickerPreviewImmediate();
+}
+
 function renderStickerPreviewImmediate() {
+  updateStickerLayoutSummary();
   const host = $("sticker-preview-host");
   const meta = $("stk-preview-meta");
+  const pageLbl = $("stk-page-label");
+  const prevBtn = $("stk-prev-btn");
+  const nextBtn = $("stk-next-btn");
   if (!host) return;
   const items = getSelectedStickerItems();
   const dims = getStickerUnitDimsMm();
-  const slipMode = $("stk-cols")?.value || "PAIR_SIDE";
   const qrOnly = ($("dl-scope")?.value || "SLIP") === "QR_ONLY";
   const units = qrOnly ? items.map((it) => ({ primary: it, secondary: null, label: it.vehicle_no })) : buildStickerUnitsList(items);
 
-  if (meta) meta.textContent = `${units.length} physical label(s) (${items.length} vehicle) • ${dims.w} × ${dims.h} mm • ${slipMode}`;
+  if (meta) meta.textContent = `${items.length} vehicle(s) selected • ${units.length} physical label(s)`;
   if ($("dl-zip-count")) $("dl-zip-count").textContent = units.length;
   if (!units.length) {
+    stkPreviewIdx = 0;
+    if (pageLbl) pageLbl.textContent = "Label 0 of 0";
+    if (prevBtn) prevBtn.disabled = true;
+    if (nextBtn) nextBtn.disabled = true;
     host.innerHTML = `<div class="muted-sm" style="padding:2rem;text-align:center;">Select one or more vehicles on the left to preview printable QR stickers.</div>`;
     return;
   }
 
-  host.innerHTML = `<div class="sticker-sheet-grid">${units.map((u) => {
-    const svg = buildStickerStandaloneSvg(u.primary, qrOnly, u.secondary);
-    return `<div class="sticker-card-wrap">
-      <div class="sticker-label" style="width:${qrOnly ? 50 : dims.w}mm;height:${qrOnly ? 50 : dims.h}mm;">${svg}</div>
-      <div class="sticker-dl-bar">
-        <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(u.primary.vehicle_no)}','png')">PNG</button>
-        <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(u.primary.vehicle_no)}','jpg')">JPG</button>
-        <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(u.primary.vehicle_no)}','svg')">SVG</button>
-      </div>
-    </div>`;
-  }).join("")}</div>`;
+  stkPreviewIdx = Math.max(0, Math.min(units.length - 1, stkPreviewIdx));
+  if (pageLbl) pageLbl.textContent = `Label ${stkPreviewIdx + 1} of ${units.length}`;
+  if (prevBtn) prevBtn.disabled = stkPreviewIdx <= 0;
+  if (nextBtn) nextBtn.disabled = stkPreviewIdx >= units.length - 1;
+
+  const u = units[stkPreviewIdx];
+  const svg = buildStickerStandaloneSvg(u.primary, qrOnly, u.secondary);
+  host.innerHTML = `<div class="sticker-card-wrap">
+    <div class="sticker-label" style="width:${qrOnly ? 50 : dims.w}mm;height:${qrOnly ? 50 : dims.h}mm;">${svg}</div>
+    <div class="sticker-dl-bar">
+      <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(u.primary.vehicle_no)}','png')">PNG</button>
+      <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(u.primary.vehicle_no)}','jpg')">JPG</button>
+      <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(u.primary.vehicle_no)}','svg')">SVG</button>
+    </div>
+  </div>`;
+  if (activeStickerPane === "sheet") renderBigSheetPreview();
 }
 
 function svgToRasterDataUrl(svgString, wPx, hPx, fmt = "png") {
@@ -5138,9 +5254,18 @@ function getBigSheetDims() {
 }
 
 let activeBigSheetSvg = "";
+let shPreviewIdx = 0;
+function stepSheetPreview(delta) {
+  shPreviewIdx += delta;
+  renderBigSheetPreview();
+}
+
 function renderBigSheetPreview() {
   const host = $("sh-preview-host");
   const info = $("sh-fit-info");
+  const pageLbl = $("sh-page-label");
+  const prevBtn = $("sh-prev-btn");
+  const nextBtn = $("sh-next-btn");
   if (!host) return;
   const { pw, ph } = getBigSheetDims();
   const margin = Math.max(0, Number($("sh-margin")?.value ?? 6));
@@ -5164,10 +5289,16 @@ function renderBigSheetPreview() {
     units = Array.from({ length: perPage }, () => first);
   }
 
+  const totalPages = Math.max(1, Math.ceil(units.length / perPage));
+  shPreviewIdx = Math.max(0, Math.min(totalPages - 1, shPreviewIdx));
+  if (pageLbl) pageLbl.textContent = `Sheet ${units.length ? shPreviewIdx + 1 : 0} of ${units.length ? totalPages : 0}`;
+  if (prevBtn) prevBtn.disabled = shPreviewIdx <= 0;
+  if (nextBtn) nextBtn.disabled = shPreviewIdx >= totalPages - 1;
+
   if (info) info.textContent = `Sheet: ${pw}×${ph} mm | Sticker: ${wMm}×${hMm} mm | Grid: ${cols} Cols × ${rows} Rows (${perPage}/page) | Rendering: ${units.length} unit(s)`;
   if (!units.length) {
     activeBigSheetSvg = "";
-    host.innerHTML = `<div class="muted-sm" style="padding:2rem;">Select vehicles in Thermal tab (or enable Fill 1st Vehicle) to build Big Sheet.</div>`;
+    host.innerHTML = `<div class="muted-sm" style="padding:2rem;">Select vehicles in Thermal roll (or enable Fill 1st Vehicle) to build Big Sheet.</div>`;
     return;
   }
 
@@ -5175,7 +5306,7 @@ function renderBigSheetPreview() {
   const vbH = ph * 10;
   const showCut = !!$("sh-cut-border")?.checked;
   const newRowPerCat = !!$("sh-cat-row-break")?.checked;
-  const pageUnits = units.slice(0, perPage);
+  const pageUnits = units.slice(shPreviewIdx * perPage, (shPreviewIdx + 1) * perPage);
   const parts = [`<rect x="0" y="0" width="${vbW}" height="${vbH}" fill="#ffffff"/>`];
 
   let colIdx = 0;
