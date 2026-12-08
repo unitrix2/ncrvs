@@ -1,0 +1,517 @@
+// ==================== VERHOEFF AADHAAR VERIFICATION (FROM NCC-BIKE-SECURITY) ====================
+const VERHOEFF_D = [
+  [0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],
+  [5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]
+];
+const VERHOEFF_P = [
+  [0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],
+  [9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]
+];
+
+function verifyAadhaarClient(raw) {
+  const d = String(raw || "").replace(/\D/g, "").slice(0, 12);
+  if (!d) return { status: "EMPTY", valid: false, digits: "" };
+  if (d.length < 12) return { status: "INCOMPLETE", valid: false, digits: d };
+  if (d[0] === "0" || d[0] === "1" || /^(\d)\1{11}$/.test(d)) {
+    return { status: "INVALID", valid: false, digits: d };
+  }
+  let c = 0;
+  for (let i = 0; i < 12; i++) {
+    c = VERHOEFF_D[c][VERHOEFF_P[i % 8][Number(d[11 - i])]];
+  }
+  return c === 0
+    ? { status: "VALID", valid: true, digits: d }
+    : { status: "INVALID", valid: false, digits: d };
+}
+
+function handleAadhaarLive(input) {
+  input.value = input.value.replace(/\D/g, "").slice(0, 12);
+  const iconEl = $(`${input.id}_icon`);
+  const res = verifyAadhaarClient(input.value);
+
+  input.classList.remove("aadhaar-valid", "aadhaar-invalid");
+  if (!iconEl) return;
+
+  if (res.status === "EMPTY") {
+    iconEl.classList.add("hidden");
+    iconEl.classList.remove("valid", "invalid");
+    iconEl.innerHTML = "";
+  } else if (res.valid) {
+    input.classList.add("aadhaar-valid");
+    iconEl.classList.remove("hidden", "invalid");
+    iconEl.classList.add("valid");
+    iconEl.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>`;
+  } else {
+    input.classList.add("aadhaar-invalid");
+    iconEl.classList.remove("hidden", "valid");
+    iconEl.classList.add("invalid");
+    iconEl.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+  }
+}
+
+function getFieldValue(el) {
+  if (!el) return "";
+  const val = el.value.trim();
+  if (el.tagName === "SELECT" && /^(other|others)$/i.test(val)) {
+    const scope = el.closest(".field") || el.closest(".cselect")?.parentElement;
+    const otherInp = scope?.querySelector(".cselect-other-input");
+    if (otherInp && otherInp.value.trim()) return otherInp.value.trim();
+  }
+  return val;
+}
+
+async function handleCreateUser(e) {
+  e.preventDefault();
+  const errEl = $("reg-form-error");
+  errEl.classList.add("hidden");
+
+  const isSuperAdmin = state.user?.role === "SUPER_ADMIN";
+  const fields = (state.fieldsByRole[state.activeRegRole] || []).filter((f) => Number(f.is_enabled) === 1);
+  const payload = {};
+  for (const f of fields) {
+    const el = $(`dyn_${f.field_key}`);
+    if (!el) continue;
+    const val = getFieldValue(el);
+    if (!isSuperAdmin && Number(f.is_required) === 1 && !val) {
+      errEl.textContent = `${f.label} is required.`;
+      errEl.classList.remove("hidden");
+      el.focus();
+      return;
+    }
+    if (!isSuperAdmin && f.field_type === "aadhaar" && val && !verifyAadhaarClient(val).valid) {
+      errEl.textContent = `Please enter a valid 12-digit ${f.label}.`;
+      errEl.classList.remove("hidden");
+      el.focus();
+      return;
+    }
+    payload[f.field_key] = val;
+  }
+
+  grid.querySelectorAll("[data-cascade-field='1']").forEach((el) => {
+    const k = el.dataset.fieldKey;
+    if (k) payload[k] = getFieldValue(el);
+  });
+
+  setLoading("reg-submit-btn", true);
+  try {
+    const res = await apiFetch("/api/admin/users", {
+      method: "POST",
+      body: JSON.stringify({ role: state.activeRegRole, data: payload })
+    });
+    showToast(`Registered ${res.user.full_name} (@${res.user.username})`, "success");
+    renderDynamicRegForm();
+    await loadAdminWorkspace();
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.classList.remove("hidden");
+  } finally {
+    setLoading("reg-submit-btn", false);
+  }
+}
+
+let usersFilterRole = "";
+let usersViewMode = localStorage.getItem("ncrvs_users_view") || "card";
+
+function setUsersViewMode(mode) {
+  usersViewMode = mode === "table" ? "table" : "card";
+  localStorage.setItem("ncrvs_users_view", usersViewMode);
+  if ($("dir-view-card")) $("dir-view-card").classList.toggle("active", usersViewMode === "card");
+  if ($("dir-view-table")) $("dir-view-table").classList.toggle("active", usersViewMode === "table");
+  renderUsersList();
+}
+
+function setUsersRoleFilter(roleKey) {
+  usersFilterRole = roleKey;
+  renderUsersRoleFilterPills();
+  renderUsersList();
+}
+
+function renderUsersRoleFilterPills() {
+  const host = $("users-role-filter-pills");
+  if (!host) return;
+  const roles = state.roles.filter((r) => r.role_key !== "SUPER_ADMIN");
+  const allBtn = `<button type="button" class="role-pill ${usersFilterRole === "" ? "active" : ""}" onclick="setUsersRoleFilter('')">
+    <span>All Users</span>
+    <span class="pill-cnt">${state.users.length}</span>
+  </button>`;
+  const roleBtns = roles
+    .map((r) => {
+      const cnt = state.users.filter((u) => u.role === r.role_key).length;
+      return `<button type="button" class="role-pill ${usersFilterRole === r.role_key ? "active" : ""}" onclick="setUsersRoleFilter('${esc(r.role_key)}')">
+        <span>${esc(r.role_name)}</span>
+        <span class="pill-cnt">${cnt}</span>
+      </button>`;
+    })
+    .join("");
+  host.innerHTML = allBtn + roleBtns;
+}
+
+function renderUsersList() {
+  // Update KPI strip
+  const totalUsers = state.users.length;
+  const activeUsers = state.users.filter((u) => Number(u.is_active) === 1).length;
+  const totalVehicles = state.users.reduce((sum, u) => sum + (u.vehicles?.length || 0), 0);
+  const seniors = state.users.filter((u) => u.role === "SUPER_ADMIN" || u.role === "SUPERVISOR").length;
+  if ($("kpi-total-users")) $("kpi-total-users").textContent = totalUsers;
+  if ($("kpi-active-users")) $("kpi-active-users").textContent = activeUsers;
+  if ($("kpi-total-vehicles")) $("kpi-total-vehicles").textContent = totalVehicles;
+  if ($("kpi-seniors")) $("kpi-seniors").textContent = seniors;
+
+  const host = $("users-list");
+  if (!host) return;
+  const q = ($("users-search")?.value || "").trim().toLowerCase();
+  const filtered = state.users.filter((u) => {
+    if (usersFilterRole && u.role !== usersFilterRole) return false;
+    const vehText = (u.vehicles || []).map((v) => v.vehicle_no).join(" ").toLowerCase();
+    const matchesSearch = !q ||
+      u.full_name.toLowerCase().includes(q) ||
+      u.username.toLowerCase().includes(q) ||
+      (u.mobile || "").includes(q) ||
+      vehText.includes(q) ||
+      (u.extra_data_json || "").toLowerCase().includes(q);
+    return matchesSearch;
+  });
+
+  $("users-count-lbl").textContent = filtered.length;
+  if ($("dir-view-card")) $("dir-view-card").classList.toggle("active", usersViewMode === "card");
+  if ($("dir-view-table")) $("dir-view-table").classList.toggle("active", usersViewMode === "table");
+
+  if (!filtered.length) {
+    host.className = "";
+    host.innerHTML = `<div class="glass-panel muted-sm">No matching users found.</div>`;
+    return;
+  }
+
+  if (usersViewMode === "table") {
+    host.className = "";
+    const shortType = (t) => (/4-?w/i.test(t) ? "4W" : /comm/i.test(t) ? "CV" : /2-?w/i.test(t) ? "2W" : t);
+    const rowsHtml = filtered
+      .map((u) => {
+        const roleObj = state.roles.find((r) => r.role_key === u.role);
+        const roleLabel = roleObj ? roleObj.role_name : u.role;
+        const roleClass = u.role === "SUPER_ADMIN" ? "admin" : u.role === "GUARD" ? "guard" : u.role === "RIDER" ? "rider" : "";
+        const isActive = Number(u.is_active) === 1;
+        const isMainAdmin = u.username === "admin";
+        const vehicles = u.vehicles || [];
+        const vehChipsHtml = vehicles
+          .map((v) => `<span class="veh-chip">${esc(v.vehicle_no)} <small>${esc(shortType(v.vehicle_type))}</small><button type="button" class="veh-chip-del" title="Remove vehicle" onclick="deleteExtraVehicle(${v.id}, '${esc(v.vehicle_no)}')">&times;</button></span>`)
+          .join("");
+        let extra = {};
+        try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
+        const hasRider = !!(u.has_rider_photo || extra.rider_photo);
+        const hasVeh = !!(u.has_vehicle_photo || extra.vehicle_photo || vehicles.some((v) => v.has_vehicle_photo));
+        const tblAvatarInner = extra.rider_photo
+          ? `<img src="${esc(extra.rider_photo)}" alt="${esc(u.full_name)}" class="tbl-avatar-img" title="Click to enlarge Rider Photo" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(u.full_name)} - Rider Photo')" />`
+          : esc(u.full_name.charAt(0).toUpperCase());
+        const photoChipsHtml = (hasRider || hasVeh)
+          ? `<div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-top:0.3rem;">
+              ${hasRider ? `<button type="button" class="ap-photo-chip" onclick="openUserPhotoLightbox(${u.id}, 'rider', '${esc(u.full_name)} - Rider Photo')">${extra.rider_photo ? `<img src="${esc(extra.rider_photo)}" alt="Rider" />` : "&#128247;"}<span>Rider</span></button>` : ""}
+              ${hasVeh ? `<button type="button" class="ap-photo-chip" onclick="openUserPhotoLightbox(${u.id}, 'vehicle', '${esc(u.full_name)} - Vehicle Photo')">${extra.vehicle_photo ? `<img src="${esc(extra.vehicle_photo)}" alt="Vehicle" />` : "&#128661;"}<span>Bike</span></button>` : ""}
+            </div>`
+          : "";
+
+        return `<tr>
+          <td>
+            <div class="tbl-user">
+              <div class="tbl-avatar">
+                ${tblAvatarInner}
+                <span class="u-status-dot ${isActive ? "" : "off"}"></span>
+              </div>
+              <div>
+                <strong>${esc(u.full_name)}</strong>
+                <span class="mono">@${esc(u.username)}</span>
+              </div>
+            </div>
+          </td>
+          <td>
+            <span class="u-role-tag ${roleClass}">${esc(roleLabel)}</span>
+            <span class="tbl-sub-txt">${esc(u.designation || u.department || "Depot User")}</span>
+          </td>
+          <td>
+            <div class="mono" style="font-size:0.78rem;">${esc(u.mobile || "—")}</div>
+            <div style="margin-top:0.25rem;"><button type="button" class="pass-pill" onclick="toggleShowPass(this, '${esc(u.admin_plain_pass || "1234")}')">&#128273; &bull;&bull;&bull;&bull;</button></div>
+          </td>
+          <td>
+            ${isMainAdmin ? `<span class="muted-sm">—</span>` : `<div class="tbl-vehicles">${vehChipsHtml}<button type="button" class="btn-add-veh" onclick="openVehicleModal(${u.id}, '${esc(u.full_name)}')">+ Add</button></div>${photoChipsHtml}`}
+          </td>
+          <td>
+            <div class="tbl-actions">
+              ${(u.vehicles && u.vehicles.length) ? `<button type="button" class="tbl-icon-btn" title="Digital QR Gate Pass" onclick="openQrPassModal(${u.id})">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+              </button>` : ""}
+              <button type="button" class="tbl-icon-btn" title="Edit User &amp; Password" onclick="openEditUserModal(${u.id})">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+              </button>
+              ${(u.vehicles && u.vehicles.length) ? `<button type="button" class="u-act-btn" onclick="openQrPassModal(${u.id})">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            QR Pass
+          </button>` : ""}
+          ${isMainAdmin ? "" : `<button type="button" class="tbl-icon-btn promote" title="Promote / Change Role" onclick="openPromoteModal(${u.id})">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/></svg>
+              </button>
+              <button type="button" class="tbl-icon-btn perms" title="Assign Permissions" onclick="openUserPermsModal(${u.id})">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              </button>
+              <button type="button" class="tbl-icon-btn danger" title="Delete User" onclick="deleteUser(${u.id}, '${esc(u.full_name)}')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              </button>`}
+            </div>
+          </td>
+        </tr>`;
+      })
+      .join("");
+
+    host.innerHTML = `<div class="dir-table-wrap">
+      <table class="dir-table">
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Role &amp; Dept</th>
+            <th>Mobile &amp; Pass</th>
+            <th>Vehicles</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>`;
+    return;
+  }
+
+  host.className = "dir-cards-grid";
+
+  host.innerHTML = filtered
+    .map((u) => {
+      const roleObj = state.roles.find((r) => r.role_key === u.role);
+      const roleLabel = roleObj ? roleObj.role_name : u.role;
+      const roleClass = u.role === "SUPER_ADMIN" ? "admin" : u.role === "GUARD" ? "guard" : u.role === "RIDER" ? "rider" : "";
+      const isActive = Number(u.is_active) === 1;
+      const isMainAdmin = u.username === "admin";
+      const vehicles = u.vehicles || [];
+      let permsObj = {};
+      try { permsObj = JSON.parse(u.permissions_json || "{}"); } catch { permsObj = {}; }
+      const permCount = permsObj.all ? "All Rights" : `${Object.values(permsObj).filter(Boolean).length} Perms`;
+
+      const vehChipsHtml = vehicles
+        .map((v) => `<span class="veh-chip">${esc(v.vehicle_no)} <small>${esc(v.vehicle_type)}</small><button type="button" class="veh-chip-del" title="Remove vehicle" onclick="deleteExtraVehicle(${v.id}, '${esc(v.vehicle_no)}')">&times;</button></span>`)
+        .join("");
+      let extra = {};
+      try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
+      const hasRider = !!(u.has_rider_photo || extra.rider_photo);
+      const hasVeh = !!(u.has_vehicle_photo || extra.vehicle_photo || vehicles.some((v) => v.has_vehicle_photo));
+      const cardAvatarInner = extra.rider_photo
+        ? `<img src="${esc(extra.rider_photo)}" alt="${esc(u.full_name)}" class="u-avatar-img" title="Click to enlarge Rider Photo" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(u.full_name)} - Rider Photo')" />`
+        : esc(u.full_name.charAt(0).toUpperCase());
+      const cardPhotoBar = (hasRider || hasVeh)
+        ? `<div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.45rem;">
+            ${hasRider ? `<button type="button" class="ap-photo-chip" onclick="openUserPhotoLightbox(${u.id}, 'rider', '${esc(u.full_name)} - Rider Photo')">${extra.rider_photo ? `<img src="${esc(extra.rider_photo)}" alt="Rider" />` : "&#128247;"}<span>Rider Photo</span></button>` : ""}
+            ${hasVeh ? `<button type="button" class="ap-photo-chip" onclick="openUserPhotoLightbox(${u.id}, 'vehicle', '${esc(u.full_name)} - Vehicle Photo')">${extra.vehicle_photo ? `<img src="${esc(extra.vehicle_photo)}" alt="Vehicle" />` : "&#128661;"}<span>Vehicle Photo</span></button>` : ""}
+          </div>`
+        : "";
+
+      return `<article class="u-card">
+        <div>
+          <div class="u-card-head">
+            <div class="u-card-identity">
+              <div class="u-card-avatar">
+                ${cardAvatarInner}
+                <span class="u-status-dot ${isActive ? "" : "off"}" title="${isActive ? "Active" : "Disabled"}"></span>
+              </div>
+              <div class="u-card-title">
+                <h4>${esc(u.full_name)}</h4>
+                <span class="mono">@${esc(u.username)}</span>
+              </div>
+            </div>
+            <span class="u-role-tag ${roleClass}">${esc(roleLabel)}</span>
+          </div>
+
+          <div class="u-card-meta">
+            <div class="u-meta-item" title="Designation / Department">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+              <span>${esc(u.designation || u.department || "Depot User")}</span>
+            </div>
+            <div class="u-meta-item" title="Mobile Number">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+              <span class="mono">${esc(u.mobile || "Not set")}</span>
+            </div>
+            <div class="u-meta-item" title="Click to reveal password">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+              <button type="button" class="pass-pill" onclick="toggleShowPass(this, '${esc(u.admin_plain_pass || "1234")}')">&#128273; &bull;&bull;&bull;&bull;</button>
+            </div>
+            <div class="u-meta-item" title="Account Status &amp; Rights">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span>${esc(permCount)} &bull; ${isActive ? "Active" : "Disabled"}</span>
+            </div>
+          </div>
+
+          ${(u.vehicles && u.vehicles.length) ? `<button type="button" class="u-act-btn" onclick="openQrPassModal(${u.id})">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            QR Pass
+          </button>` : ""}
+          ${isMainAdmin ? "" : `<div class="u-card-vehicles">
+            ${vehChipsHtml}
+            <button type="button" class="btn-add-veh" onclick="openVehicleModal(${u.id}, '${esc(u.full_name)}')">+ Add Vehicle</button>
+          </div>${cardPhotoBar}`}
+        </div>
+
+        <div class="u-card-footer ${isMainAdmin ? "single" : ""}">
+          <button type="button" class="u-act-btn" onclick="openEditUserModal(${u.id})">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            Edit
+          </button>
+          ${(u.vehicles && u.vehicles.length) ? `<button type="button" class="u-act-btn" onclick="openQrPassModal(${u.id})">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            QR Pass
+          </button>` : ""}
+          ${isMainAdmin ? "" : `
+          <button type="button" class="u-act-btn promote" onclick="openPromoteModal(${u.id})">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/></svg>
+            Promote
+          </button>
+          <button type="button" class="u-act-btn perms" onclick="openUserPermsModal(${u.id})">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Perms
+          </button>
+          <button type="button" class="u-act-btn danger" onclick="deleteUser(${u.id}, '${esc(u.full_name)}')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            Delete
+          </button>`}
+        </div>
+      </article>`;
+    })
+    .join("");
+}
+
+function toggleShowPass(btn, plain) {
+  const shown = btn.dataset.shown === "1";
+  if (shown) {
+    btn.dataset.shown = "0";
+    btn.innerHTML = "&#128273; &bull;&bull;&bull;&bull;";
+  } else {
+    btn.dataset.shown = "1";
+    btn.textContent = `🔑 ${plain}`;
+  }
+}
+
+function isContractorUser(u) {
+  if (!u) return false;
+  if (u.firm_id) return true;
+  try {
+    const extra = JSON.parse(u.extra_data_json || "{}");
+    return getCategoryBehavior(extra.category) === "contractor";
+  } catch {
+    return false;
+  }
+}
+
+function openEditUserModal(userId) {
+  const u = state.users.find((x) => x.id === userId);
+  if (!u) return;
+  $("edit-user-id").value = u.id;
+  $("edit-user-lbl").textContent = `@${u.username} (${u.role})`;
+  $("edit-user-name").value = u.full_name || "";
+  $("edit-user-mobile").value = u.mobile || "";
+  $("edit-user-desig").value = u.designation || "";
+  $("edit-user-dept").value = u.department || "";
+  $("edit-user-username").value = u.username || "";
+  $("edit-user-username").disabled = u.username === "admin";
+  $("edit-user-pass").value = u.admin_plain_pass || "";
+  const efSel = $("edit-user-firm");
+  if (efSel) {
+    const firmWrap = efSel.closest(".field");
+    if (firmWrap) firmWrap.classList.remove("hidden");
+    efSel.innerHTML = `<option value="">None (No Firm Linked)</option>` +
+      state.firms.map((fm) => `<option value="${fm.id}">${esc(fm.firm_name)}</option>`).join("");
+    efSel.value = u.firm_id ? String(u.firm_id) : "";
+    syncCustomSelect(efSel);
+  }
+  const delBtn = $("edit-user-delete-btn");
+  if (delBtn) delBtn.classList.toggle("hidden", u.username === "admin");
+  $("edit-user-modal").classList.remove("hidden");
+}
+
+function closeEditUserModal() {
+  $("edit-user-modal").classList.add("hidden");
+}
+
+async function deleteUserFromModal() {
+  const userId = Number($("edit-user-id").value);
+  const name = $("edit-user-name").value || "this user";
+  closeEditUserModal();
+  await deleteUser(userId, name);
+}
+
+async function handleSaveEditUser(e) {
+  e.preventDefault();
+  const userId = $("edit-user-id").value;
+  const payload = {
+    full_name: $("edit-user-name").value.trim(),
+    mobile: $("edit-user-mobile").value.trim(),
+    designation: $("edit-user-desig").value.trim(),
+    department: $("edit-user-dept").value.trim(),
+    firm_id: $("edit-user-firm")?.value || null,
+    username: $("edit-user-username").value.trim(),
+    password: $("edit-user-pass").value.trim()
+  };
+  try {
+    await apiFetch(`/api/admin/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload)
+    });
+    closeEditUserModal();
+    showToast("User updated successfully!", "success");
+    await loadAdminWorkspace();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function openPromoteModal(userId) {
+  const user = state.users.find((u) => u.id === userId);
+  if (!user) return;
+  $("promote-user-id").value = user.id;
+  $("promote-user-lbl").textContent = `${user.full_name} (@${user.username}) — Current: ${user.role}`;
+  const sel = $("promote-role-select");
+  sel.innerHTML = state.roles
+    .filter((r) => r.role_key !== "SUPER_ADMIN")
+    .map((r) => `<option value="${esc(r.role_key)}">${esc(r.role_name)} (${esc(r.role_key)})</option>`)
+    .join("");
+  sel.value = user.role;
+  syncCustomSelect(sel);
+  $("promote-designation").value = user.designation || "";
+  $("promote-department").value = user.department || "";
+  const pfSel = $("promote-firm-select");
+  if (pfSel) {
+    const firmWrap = pfSel.closest(".field");
+    if (firmWrap) firmWrap.classList.remove("hidden");
+    pfSel.innerHTML = `<option value="">None (No Firm Linked)</option>` +
+      state.firms.map((fm) => `<option value="${fm.id}">${esc(fm.firm_name)}</option>`).join("");
+    pfSel.value = user.firm_id ? String(user.firm_id) : "";
+    syncCustomSelect(pfSel);
+  }
+  $("promote-modal").classList.remove("hidden");
+}
+
+function closePromoteModal() {
+  $("promote-modal").classList.add("hidden");
+}
+
+async function handlePromoteUser(e) {
+  e.preventDefault();
+  const userId = $("promote-user-id").value;
+  const role = $("promote-role-select").value;
+  const designation = $("promote-designation").value.trim();
+  const department = $("promote-department").value.trim();
+  const firm_id = $("promote-firm-select")?.value || null;
+  try {
+    await apiFetch(`/api/admin/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role, designation, department, firm_id })
+    });
+    closePromoteModal();
+    showToast(`User promoted / updated!`, "success");
+    await loadAdminWorkspace();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}

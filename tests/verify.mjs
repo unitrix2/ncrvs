@@ -85,14 +85,21 @@ const indexHtml = fs.readFileSync(path.join(rootDir, "frontend", "index.html"), 
   console.log(`[PASS] 2. index.html unique IDs check (${seen.size} IDs checked)`);
 }
 
-// 3. Check inline event handlers in index.html & frontend/js/app.js exist in store.js or app.js
-const storeJs = fs.readFileSync(path.join(rootDir, "frontend", "js", "store.js"), "utf8");
-const appJs = fs.readFileSync(path.join(rootDir, "frontend", "js", "app.js"), "utf8");
-const combinedJs = storeJs + "\n" + appJs;
+// 3. Check all <script src="js/..."> in index.html exist and check inline event handlers across index.html & frontend/js/*.js
+const jsDir = path.join(rootDir, "frontend", "js");
+const jsFiles = fs.readdirSync(jsDir).filter((f) => f.endsWith(".js")).sort();
+const combinedJs = jsFiles.map((f) => fs.readFileSync(path.join(jsDir, f), "utf8")).join("\n");
 {
+  const scriptSrcs = [...indexHtml.matchAll(/<script\s+src="(js\/[^"]+)"/g)].map((m) => m[1]);
+  for (const srcPath of scriptSrcs) {
+    assert.ok(fs.existsSync(path.join(rootDir, "frontend", srcPath)), `Missing script file referenced in index.html: ${srcPath}`);
+  }
+  assert.equal(new Set(scriptSrcs).size, scriptSrcs.length, "Duplicate <script> tags in index.html");
+  assert.ok(scriptSrcs.includes("js/store.js") && scriptSrcs.includes("js/app.js"), "store.js and app.js must be loaded in index.html");
+
   const handlerNames = new Set();
   const attrRegex = /\bon(?:click|change|input|submit|keydown|keyup|focus|blur)="([^"]+)"/g;
-  for (const source of [indexHtml, appJs]) {
+  for (const source of [indexHtml, combinedJs]) {
     for (const m of source.matchAll(attrRegex)) {
       const expr = m[1];
       for (const fnMatch of expr.matchAll(/(?<![.\w$])([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\(/g)) {
@@ -115,11 +122,18 @@ const combinedJs = storeJs + "\n" + appJs;
     }
   }
   assert.deepEqual(missingHandlers, [], `Missing inline handler definitions: ${missingHandlers.join(", ")}`);
-  console.log(`[PASS] 3. Inline handler check (${handlerNames.size} handlers verified)`);
+  console.log(`[PASS] 3. Scripts (${scriptSrcs.length}) & Inline handler check (${handlerNames.size} handlers verified)`);
 }
 
-// 4. Verify every apiFetch("/api/...") call in frontend/js/*.js matches a route in backend/src/index.js
-const backendIndex = fs.readFileSync(path.join(rootDir, "backend", "src", "index.js"), "utf8");
+// 4. Verify every apiFetch("/api/...") call in frontend/js/*.js matches a route in backend/src/
+const routesDir = path.join(rootDir, "backend", "src", "routes");
+const routeFiles = fs.existsSync(routesDir)
+  ? fs.readdirSync(routesDir).filter((f) => f.endsWith(".js")).map((f) => path.join(routesDir, f))
+  : [];
+const backendIndex = [
+  fs.readFileSync(path.join(rootDir, "backend", "src", "index.js"), "utf8"),
+  ...routeFiles.map((f) => fs.readFileSync(f, "utf8"))
+].join("\n");
 {
   const apiCalls = new Set();
   for (const m of combinedJs.matchAll(/apiFetch\(\s*([`"'])(\/api\/[^`"']+)\1/g)) {
