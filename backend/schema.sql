@@ -130,3 +130,10 @@ CREATE TABLE IF NOT EXISTS gate_logs (
   verification_flag TEXT DEFAULT 'NORMAL',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE INDEX IF NOT EXISTS idx_vehicles_user_id ON vehicles(user_id);
+CREATE INDEX IF NOT EXISTS idx_gate_logs_veh_open ON gate_logs(vehicle_no, movement_type, exit_time);
+CREATE INDEX IF NOT EXISTS idx_gate_logs_user_id ON gate_logs(user_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_gate_logs_entry_time ON gate_logs(entry_time DESC);
+CREATE INDEX IF NOT EXISTS idx_users_mobile ON users(mobile);
+CREATE INDEX IF NOT EXISTS idx_self_reg_status ON self_registration_requests(status, id DESC);

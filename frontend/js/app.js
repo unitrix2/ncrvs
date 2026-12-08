@@ -4,16 +4,109 @@ const TOKEN_KEY = "ncrvs_auth_token";
 
 const $ = (id) => document.getElementById(id);
 
+const DEFAULT_MASTER_TAXONOMY_CLIENT = {
+  version: 2,
+  root_field_label: "Category",
+  root_field_key: "category",
+  nodes: [
+    {
+      id: "cat_railway_staff",
+      label: "Railway Staff",
+      behavior: "railway",
+      sub_fields: [
+        {
+          id: "sf_rs_dept",
+          key: "department",
+          label: "Department / Section",
+          type: "select",
+          items: [
+            { id: "dept_cw", label: "C&W", sub_fields: [] },
+            { id: "dept_elec", label: "Electrical", sub_fields: [] },
+            { id: "dept_ac", label: "AC", sub_fields: [] },
+            { id: "dept_mech", label: "Mechanical", sub_fields: [] },
+            { id: "dept_op", label: "Operating", sub_fields: [] },
+            { id: "dept_st", label: "S&T", sub_fields: [] }
+          ]
+        },
+        {
+          id: "sf_rs_desig",
+          key: "designation",
+          label: "Designation",
+          type: "select",
+          items: [
+            { id: "desig_sse", label: "SSE", sub_fields: [] },
+            { id: "desig_je", label: "JE", sub_fields: [] },
+            { id: "desig_t1", label: "Technician-I", sub_fields: [] },
+            { id: "desig_t2", label: "Technician-II", sub_fields: [] },
+            { id: "desig_hlp", label: "Helper", sub_fields: [] }
+          ]
+        }
+      ]
+    },
+    {
+      id: "cat_contractual_staff",
+      label: "Contractual Staff",
+      behavior: "contractor",
+      sub_fields: [
+        { id: "sf_cs_firm", key: "firm_id", label: "Contractor Firm", type: "firm_select", items: [] },
+        {
+          id: "sf_cs_desig",
+          key: "designation",
+          label: "Designation",
+          type: "select",
+          items: [
+            { id: "cs_sk", label: "Skilled", sub_fields: [] },
+            { id: "cs_ssk", label: "Semi-Skilled", sub_fields: [] },
+            { id: "cs_usk", label: "Unskilled", sub_fields: [] },
+            { id: "cs_sup", label: "Supervisor", sub_fields: [] }
+          ]
+        }
+      ]
+    },
+    {
+      id: "cat_visitor",
+      label: "Visitor",
+      behavior: "visitor",
+      sub_fields: [
+        {
+          id: "sf_vis_purpose",
+          key: "visit_purpose",
+          label: "Purpose of Visit",
+          type: "select",
+          items: [
+            { id: "vp_meet", label: "Official Meeting", sub_fields: [] },
+            { id: "vp_insp", label: "Inspection", sub_fields: [] },
+            { id: "vp_del", label: "Material Delivery", sub_fields: [] }
+          ]
+        },
+        {
+          id: "sf_vis_dept",
+          key: "department",
+          label: "Visiting Department",
+          type: "select",
+          items: [
+            { id: "vd_cw", label: "C&W", sub_fields: [] },
+            { id: "vd_elec", label: "Electrical", sub_fields: [] },
+            { id: "vd_cmd", label: "Depot Command", sub_fields: [] }
+          ]
+        }
+      ]
+    }
+  ],
+  vehicle_types: ["2W", "4W", "EV", "Commercial"]
+};
+
 const state = {
   user: null,
   roles: [],
   firms: [],
   masterLists: {
-    categories: ["Railway Staff", "Contractor Staff", "Officer", "Visitor", "Vendor"],
+    categories: ["Railway Staff", "Contractual Staff", "Visitor"],
     departments: ["C&W", "Electrical", "AC", "Mechanical", "Operating", "S&T", "Safety", "Security"],
-    designations: ["SSE", "JE", "Technician", "Helper", "Supervisor", "Guard", "Driver", "Contractor Staff", "Vendor"],
+    designations: ["SSE", "JE", "Technician-I", "Technician-II", "Helper", "Skilled", "Unskilled", "Supervisor"],
     vehicle_types: ["2W", "4W", "EV", "Commercial"]
   },
+  masterTaxonomy: JSON.parse(JSON.stringify(DEFAULT_MASTER_TAXONOMY_CLIENT)),
   activeRegRole: "GUARD",
   activeBuilderRole: "GUARD",
   fieldsByRole: {},
@@ -599,10 +692,14 @@ function renderDynamicRegForm() {
     })
     .join("");
   enhanceAllSelects(grid);
+  applyTaxonomyCascade("dyn_", grid);
 
   // Bind conditional rules evaluation on any field change
   grid.querySelectorAll("input, select, textarea").forEach((inp) => {
-    inp.addEventListener("change", applyConditionalRules);
+    inp.addEventListener("change", () => {
+      applyTaxonomyCascade("dyn_", grid);
+      applyConditionalRules();
+    });
     if (inp.tagName !== "SELECT") inp.addEventListener("input", applyConditionalRules);
   });
   applyConditionalRules();
@@ -620,22 +717,18 @@ function getMasterListKeyForField(fieldKey) {
 function getMergedMasterOptions(fieldKey, rawOpts = []) {
   const mk = getMasterListKeyForField(fieldKey);
   if (!mk) return rawOpts;
+  // STRICT Single Source of Truth: never merge stale form_fields options!
+  if (mk === "vehicle_types") {
+    const vt = state.masterTaxonomy?.vehicle_types || state.masterLists?.vehicle_types || [];
+    return [...new Set(vt.map((x) => String(x || "").trim()).filter(Boolean))];
+  }
+  if (mk === "categories") {
+    const nodes = state.masterTaxonomy?.nodes || [];
+    const cats = nodes.length ? nodes.map((n) => n.label) : (state.masterLists?.categories || []);
+    return [...new Set(cats.map((x) => String(x || "").trim()).filter(Boolean))];
+  }
   const master = state.masterLists?.[mk] || [];
-  const merged = [];
-  const seen = new Set();
-  let hasOther = false;
-  [...master, ...rawOpts].forEach((item) => {
-    const val = String(item || "").trim();
-    if (!val) return;
-    if (/^other$/i.test(val)) { hasOther = true; return; }
-    const low = val.toLowerCase();
-    if (!seen.has(low)) {
-      seen.add(low);
-      merged.push(val);
-    }
-  });
-  if (hasOther || mk !== "vehicle_types") merged.push("Other");
-  return merged;
+  return [...new Set(master.map((x) => String(x || "").trim()).filter(Boolean))];
 }
 
 function buildDynamicControlHtml(f, overrideMode = null, overrideOptions = null, overridePlaceholder = null, overrideReq = null, prefix = "dyn_") {
@@ -828,6 +921,11 @@ async function handleCreateUser(e) {
     payload[f.field_key] = val;
   }
 
+  grid.querySelectorAll("[data-cascade-field='1']").forEach((el) => {
+    const k = el.dataset.fieldKey;
+    if (k) payload[k] = getFieldValue(el);
+  });
+
   setLoading("reg-submit-btn", true);
   try {
     const res = await apiFetch("/api/admin/users", {
@@ -835,7 +933,6 @@ async function handleCreateUser(e) {
       body: JSON.stringify({ role: state.activeRegRole, data: payload })
     });
     showToast(`Registered ${res.user.full_name} (@${res.user.username})`, "success");
-    autoLearnMasterValues(payload);
     renderDynamicRegForm();
     await loadAdminWorkspace();
   } catch (err) {
@@ -1883,6 +1980,9 @@ async function loadSelfRegConfig() {
     if (res.master_lists && typeof res.master_lists === "object") {
       state.masterLists = { ...state.masterLists, ...res.master_lists };
     }
+    if (res.master_taxonomy && Array.isArray(res.master_taxonomy.nodes)) {
+      state.masterTaxonomy = res.master_taxonomy;
+    }
     selfRegApproversCache = res.approvers || res.supervisors || [];
     selfRegShowApprover = s.self_reg_show_supervisor !== false;
     selfRegApproverAdminMode = s.self_reg_approver_admin_mode || "none";
@@ -1969,8 +2069,12 @@ function renderSelfRegFormFields() {
     .join("");
 
   enhanceAllSelects(grid);
+  applyTaxonomyCascade("sr_dyn_", grid);
   grid.querySelectorAll("input, select, textarea").forEach((inp) => {
-    inp.addEventListener("change", applySelfRegConditionalRules);
+    inp.addEventListener("change", () => {
+      applyTaxonomyCascade("sr_dyn_", grid);
+      applySelfRegConditionalRules();
+    });
     if (inp.tagName !== "SELECT") inp.addEventListener("input", applySelfRegConditionalRules);
   });
   applySelfRegConditionalRules();
@@ -2081,6 +2185,11 @@ async function handleSignUp(e) {
     }
     dataPayload[f.field_key] = val;
   }
+
+  $("sr-fields-grid")?.querySelectorAll("[data-cascade-field='1']").forEach((el) => {
+    const k = el.dataset.fieldKey;
+    if (k) dataPayload[k] = getFieldValue(el);
+  });
 
   setLoading("signup-btn", true);
   try {
@@ -6779,127 +6888,460 @@ async function loadMasterLists() {
     const res = await apiFetch("/api/master-lists");
     if (res.master_lists && typeof res.master_lists === "object") {
       state.masterLists = { ...state.masterLists, ...res.master_lists };
-      renderMasterListsUI();
-      renderCategorySwatches();
-      populateSheetInkCategories();
     }
+    if (res.master_taxonomy && Array.isArray(res.master_taxonomy.nodes)) {
+      state.masterTaxonomy = res.master_taxonomy;
+    }
+    renderMasterListsUI();
+    renderCategorySwatches();
+    populateSheetInkCategories();
   } catch {}
+}
+
+// ==================== CASCADING MASTER TAXONOMY ENGINE (FORMS + BUILDER) ====================
+function applyTaxonomyCascade(prefix, grid) {
+  if (!grid || !state.masterTaxonomy?.nodes) return;
+  const catSel = $(`${prefix}category`);
+  if (!catSel) return;
+  const selectedCatLabel = (getFieldValue(catSel) || "").trim();
+  const catNode = (state.masterTaxonomy.nodes || []).find((n) => n.label.toLowerCase() === selectedCatLabel.toLowerCase()) || null;
+
+  // Collect active sub-fields recursively based on currently selected values
+  const activeSubFields = [];
+  const collectSubFields = (subFields) => {
+    for (const sf of subFields || []) {
+      activeSubFields.push(sf);
+      const curEl = $(`${prefix}${sf.key}`);
+      const curVal = curEl ? (getFieldValue(curEl) || "").trim() : "";
+      if (curVal && Array.isArray(sf.items)) {
+        const matchedItem = sf.items.find((it) => it.label.toLowerCase() === curVal.toLowerCase());
+        if (matchedItem && Array.isArray(matchedItem.sub_fields) && matchedItem.sub_fields.length) {
+          collectSubFields(matchedItem.sub_fields);
+        }
+      }
+    }
+  };
+  if (catNode) collectSubFields(catNode.sub_fields);
+
+  // Sync existing static form fields (department, designation, firm_id) with active taxonomy sub-fields
+  const handledKeys = new Set();
+  const wrapPrefix = prefix === "sr_dyn_" ? "sr_wrap_" : "field_wrap_";
+  for (const sf of activeSubFields) {
+    const existingEl = $(`${prefix}${sf.key}`);
+    const existingWrap = $(`${wrapPrefix}${sf.key}`);
+    if (existingEl && existingEl.dataset.cascadeField !== "1") {
+      handledKeys.add(sf.key);
+      if (existingWrap) existingWrap.classList.remove("hidden");
+      const lblEl = existingWrap?.querySelector("label");
+      if (lblEl) {
+        const isReq = existingEl.hasAttribute("required");
+        lblEl.textContent = sf.label + (isReq ? " *" : "");
+      }
+      if (sf.type === "select" && existingEl.tagName === "SELECT") {
+        const prevVal = existingEl.value;
+        const opts = (sf.items || []).map((it) => it.label);
+        existingEl.innerHTML = `<option value="">Select ${esc(sf.label)}</option>` +
+          opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("");
+        if (prevVal && opts.includes(prevVal)) existingEl.value = prevVal;
+        syncCustomSelect(existingEl);
+      } else if (sf.type === "firm_select" && existingEl.tagName === "SELECT") {
+        const prevVal = existingEl.value;
+        const firms = getFirmsList();
+        existingEl.innerHTML = `<option value="">Select ${esc(sf.label)}</option>` +
+          firms.map((fm) => `<option value="${esc(fm.firm_name)}">${esc(fm.firm_name)}</option>`).join("");
+        if (prevVal) existingEl.value = prevVal;
+        syncCustomSelect(existingEl);
+      }
+    }
+  }
+
+  // Render any extra/nested sub-fields not already present in base form_fields
+  const extraSfs = activeSubFields.filter((sf) => !handledKeys.has(sf.key));
+  let cascadeHost = $(`${prefix}cascade_extra_host`);
+  if (!cascadeHost) {
+    cascadeHost = document.createElement("div");
+    cascadeHost.id = `${prefix}cascade_extra_host`;
+    cascadeHost.className = "full-span";
+    cascadeHost.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.85rem;";
+    const catWrap = $(`${wrapPrefix}category`);
+    if (catWrap && catWrap.parentNode === grid) {
+      catWrap.insertAdjacentElement("afterend", cascadeHost);
+    } else {
+      grid.appendChild(cascadeHost);
+    }
+  }
+  const prevValues = {};
+  cascadeHost.querySelectorAll("[data-cascade-field='1']").forEach((el) => {
+    if (el.dataset.fieldKey) prevValues[el.dataset.fieldKey] = el.value;
+  });
+
+  if (!extraSfs.length) {
+    cascadeHost.innerHTML = "";
+    cascadeHost.classList.add("hidden");
+    return;
+  }
+  cascadeHost.classList.remove("hidden");
+  cascadeHost.innerHTML = extraSfs.map((sf) => {
+    const id = `${prefix}${sf.key}`;
+    let ctrl = "";
+    if (sf.type === "firm_select") {
+      const firms = getFirmsList();
+      ctrl = `<div class="input-wrap no-icon"><select id="${esc(id)}" data-field-key="${esc(sf.key)}" data-cascade-field="1">
+        <option value="">Select ${esc(sf.label)}</option>
+        ${firms.map((fm) => `<option value="${esc(fm.firm_name)}">${esc(fm.firm_name)}</option>`).join("")}
+      </select></div>`;
+    } else if (sf.type === "text") {
+      ctrl = `<div class="input-wrap no-icon"><input id="${esc(id)}" data-field-key="${esc(sf.key)}" data-cascade-field="1" type="text" placeholder="Enter ${esc(sf.label)}" /></div>`;
+    } else {
+      const opts = (sf.items || []).map((it) => it.label);
+      ctrl = `<div class="input-wrap no-icon"><select id="${esc(id)}" data-field-key="${esc(sf.key)}" data-cascade-field="1">
+        <option value="">Select ${esc(sf.label)}</option>
+        ${opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}
+      </select></div>`;
+    }
+    return `<div class="field" style="margin:0;"><label for="${esc(id)}">${esc(sf.label)}</label>${ctrl}</div>`;
+  }).join("");
+
+  enhanceAllSelects(cascadeHost);
+  Object.entries(prevValues).forEach(([k, v]) => {
+    const el = $(`${prefix}${k}`);
+    if (el && v) {
+      el.value = v;
+      if (el.tagName === "SELECT") syncCustomSelect(el);
+    }
+  });
+  cascadeHost.querySelectorAll("select, input").forEach((el) => {
+    el.addEventListener("change", () => applyTaxonomyCascade(prefix, grid));
+  });
+}
+
+let masterTreePath = []; // array of { type: 'node'|'item', id, label }
+
+function getMasterNodeAtPath() {
+  const tax = state.masterTaxonomy || DEFAULT_MASTER_TAXONOMY_CLIENT;
+  if (!masterTreePath.length) return { isRoot: true, node: null, crumbs: [] };
+  let curNode = (tax.nodes || []).find((n) => n.id === masterTreePath[0]);
+  const crumbs = [];
+  if (!curNode) {
+    masterTreePath = [];
+    return { isRoot: true, node: null, crumbs: [] };
+  }
+  crumbs.push({ path: [curNode.id], label: curNode.label });
+  for (let i = 1; i < masterTreePath.length; i += 2) {
+    const sfId = masterTreePath[i];
+    const itemId = masterTreePath[i + 1];
+    const sf = (curNode.sub_fields || []).find((s) => s.id === sfId);
+    const item = sf ? (sf.items || []).find((it) => it.id === itemId) : null;
+    if (!sf || !item) break;
+    crumbs.push({ path: masterTreePath.slice(0, i + 2), label: `${sf.label}: ${item.label}` });
+    curNode = item;
+  }
+  return { isRoot: false, node: curNode, crumbs };
+}
+
+function drillMasterNode(newPath) {
+  masterTreePath = newPath;
+  renderMasterListsUI();
 }
 
 function renderMasterListsUI() {
   const host = $("master-lists-host");
   if (!host) return;
-  const sections = [
-    { key: "categories", title: "Staff / Vehicle Categories", hint: "Syncs with Registration, Self-Reg, Approvals, Gate & Sticker Colors" },
-    { key: "departments", title: "Departments / Sections", hint: "Syncs with Railway Staff / Supervisor / Registration forms & filters" },
-    { key: "designations", title: "Designations / Posts", hint: "Syncs with Registration, Self-Reg & Directory cards" },
-    { key: "vehicle_types", title: "Vehicle Types", hint: "Syncs with Vehicle registration & Sticker Print Studio" }
-  ];
-  host.innerHTML = sections.map((sec) => {
-    const items = state.masterLists?.[sec.key] || [];
-    return `<div class="cp-role-card" style="padding:1rem;">
-      <div style="margin-bottom:0.65rem;">
-        <h4 style="margin:0 0 0.2rem;font-size:0.95rem;">${esc(sec.title)}</h4>
-        <p class="muted-sm" style="margin:0;">${esc(sec.hint)}</p>
-      </div>
-      <div style="display:flex;gap:0.45rem;margin-bottom:0.7rem;">
-        <input id="ml-add-${sec.key}" type="text" placeholder="Add new item..." style="flex:1;padding:0.42rem 0.65rem;border-radius:9px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--text);font-size:0.82rem;" onkeydown="if(event.key==='Enter'){event.preventDefault();addMasterListItem('${sec.key}');}" />
-        <button type="button" class="btn-secondary emerald" onclick="addMasterListItem('${sec.key}')">+ Add</button>
-      </div>
-      <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
-        ${items.map((it, idx) => `<span class="pass-pill" style="display:inline-flex;align-items:center;gap:0.35rem;padding:0.25rem 0.55rem;">
-          <span>${esc(it)}</span>
-          <button type="button" title="Rename & Sync" style="background:none;border:none;color:var(--amber);cursor:pointer;font-size:0.75rem;padding:0 2px;" onclick="renameMasterListItem('${sec.key}', ${idx})">&#9998;</button>
-          <button type="button" title="Remove" style="background:none;border:none;color:#f87171;cursor:pointer;font-size:0.85rem;padding:0 2px;" onclick="removeMasterListItem('${sec.key}', ${idx})">&times;</button>
-        </span>`).join("")}
-      </div>
-    </div>`;
-  }).join("");
+  const tax = state.masterTaxonomy || DEFAULT_MASTER_TAXONOMY_CLIENT;
+  const { isRoot, node, crumbs } = getMasterNodeAtPath();
+
+  const breadcrumbHtml = `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:0.4rem;margin-bottom:1rem;padding:0.6rem 0.85rem;border-radius:10px;background:var(--bg-input);border:1px solid var(--border);">
+    <button type="button" class="btn-ghost-sm ${isRoot ? "active-fx" : ""}" onclick="drillMasterNode([])">Categories (Root)</button>
+    ${crumbs.map((c, idx) => `
+      <span class="muted-sm">&rsaquo;</span>
+      <button type="button" class="btn-ghost-sm ${idx === crumbs.length - 1 ? "active-fx" : ""}" onclick='drillMasterNode(${JSON.stringify(c.path)})'>${esc(c.label)}</button>
+    `).join("")}
+  </div>`;
+
+  let treeBodyHtml = "";
+  if (isRoot) {
+    const nodes = tax.nodes || [];
+    treeBodyHtml = `
+      <div class="cp-role-card" style="padding:1rem;margin-bottom:1rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem;">
+          <div>
+            <h4 style="margin:0 0 0.15rem;">Level 1: Categories (${nodes.length})</h4>
+            <p class="muted-sm" style="margin:0;">Create top-level categories (e.g. Railway Staff, Contractual Staff, Visitor), then click <strong>Sub-fields &rarr;</strong> to build nested fields inside each.</p>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.9rem;">
+          <input id="mt-new-cat-name" type="text" placeholder="New Category Name (e.g. Railway Staff)..." style="flex:1;min-width:200px;padding:0.45rem 0.7rem;border-radius:9px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--text);font-size:0.84rem;" />
+          <select id="mt-new-cat-beh" style="padding:0.45rem 0.7rem;border-radius:9px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--text);font-size:0.84rem;">
+            <option value="railway">Behavior: Railway Staff</option>
+            <option value="contractor">Behavior: Contractor / Firm</option>
+            <option value="visitor">Behavior: Visitor / Temporary</option>
+          </select>
+          <button type="button" class="btn-secondary emerald" onclick="addMasterCategory()">+ Add Category</button>
+        </div>
+        <div class="grid-3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0.75rem;">
+          ${nodes.map((n, idx) => `<div class="cp-role-card" style="padding:0.85rem;background:var(--bg-input);">
+            <div class="flex-between" style="margin-bottom:0.45rem;">
+              <strong style="font-size:0.95rem;">${esc(n.label)}</strong>
+              <span class="pass-pill" style="font-size:0.65rem;">${esc(n.behavior || "railway")}</span>
+            </div>
+            <div class="muted-sm" style="margin-bottom:0.65rem;">${(n.sub_fields || []).length} Sub-field(s): ${(n.sub_fields || []).map((s) => esc(s.label)).join(", ") || "None"}</div>
+            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+              <button type="button" class="btn-secondary emerald" style="flex:1;justify-content:center;" onclick='drillMasterNode(${JSON.stringify([n.id])})'>Sub-fields &rarr;</button>
+              <button type="button" class="btn-ghost-sm" title="Rename & Sync" onclick="renameMasterCategory(${idx})">&#9998;</button>
+              <button type="button" class="btn-ghost-sm" style="color:#f87171;" title="Remove" onclick="removeMasterCategory(${idx})">&times;</button>
+            </div>
+          </div>`).join("")}
+        </div>
+      </div>`;
+  } else {
+    const subFields = node.sub_fields || [];
+    treeBodyHtml = `
+      <div class="cp-role-card" style="padding:1rem;margin-bottom:1rem;">
+        <div class="flex-between" style="flex-wrap:wrap;gap:0.5rem;margin-bottom:0.75rem;">
+          <div>
+            <h4 style="margin:0 0 0.15rem;">Sub-fields inside "${esc(node.label)}"</h4>
+            <p class="muted-sm" style="margin:0;">Add sub-fields (e.g. Department, Designation, Contractor Firm) and items inside them. Click <strong>Sub-fields &rarr;</strong> on any item to nest deeper!</p>
+          </div>
+          <button type="button" class="btn-ghost-sm" onclick='drillMasterNode(${JSON.stringify(masterTreePath.length > 1 ? masterTreePath.slice(0, -2) : [])})'>&larr; Back</button>
+        </div>
+
+        <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.9rem;padding-bottom:0.75rem;border-bottom:1px dashed var(--border);">
+          <input id="mt-new-sf-label" type="text" placeholder="Sub-field Name (e.g. Designation, Department, Trade)..." style="flex:1;min-width:200px;padding:0.45rem 0.7rem;border-radius:9px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--text);font-size:0.84rem;" />
+          <select id="mt-new-sf-type" style="padding:0.45rem 0.7rem;border-radius:9px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--text);font-size:0.84rem;">
+            <option value="select">Dropdown (Custom Items)</option>
+            <option value="firm_select">Contractor Firms (Auto-Linked)</option>
+            <option value="text">Text Input</option>
+          </select>
+          <button type="button" class="btn-secondary amber" onclick="addMasterSubField()">+ Add Sub-field</button>
+        </div>
+
+        <div class="grid-2" style="gap:0.85rem;">
+          ${subFields.length ? subFields.map((sf, sfIdx) => `<div class="cp-role-card" style="padding:0.85rem;background:var(--bg-input);">
+            <div class="flex-between" style="margin-bottom:0.5rem;">
+              <div>
+                <strong>${esc(sf.label)}</strong>
+                <span class="muted-sm mono" style="margin-left:0.35rem;font-size:0.68rem;">[${esc(sf.key)} • ${esc(sf.type)}]</span>
+              </div>
+              <button type="button" class="btn-ghost-sm" style="color:#f87171;" onclick="removeMasterSubField(${sfIdx})">Delete Field</button>
+            </div>
+            ${sf.type === "firm_select"
+              ? `<div class="muted-sm">Automatically shows all active firms from <strong>Control Panel &rarr; Firms &amp; Contractors</strong>.</div>`
+              : sf.type === "text"
+                ? `<div class="muted-sm">Free text input field shown when "${esc(node.label)}" is selected.</div>`
+                : `
+                <div style="display:flex;gap:0.4rem;margin-bottom:0.65rem;">
+                  <input id="mt-add-item-${sfIdx}" type="text" placeholder="Add item to ${esc(sf.label)}..." style="flex:1;padding:0.38rem 0.6rem;border-radius:8px;border:1px solid var(--border-strong);background:var(--bg-card);color:var(--text);font-size:0.8rem;" onkeydown="if(event.key==='Enter'){event.preventDefault();addMasterSubItem(${sfIdx});}" />
+                  <button type="button" class="btn-secondary emerald" onclick="addMasterSubItem(${sfIdx})">+ Add</button>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
+                  ${(sf.items || []).map((it, itIdx) => `<span class="pass-pill" style="display:inline-flex;align-items:center;gap:0.35rem;padding:0.25rem 0.55rem;">
+                    <span>${esc(it.label)}</span>
+                    <button type="button" title="Nested Sub-fields (${(it.sub_fields || []).length})" style="background:none;border:none;color:var(--emerald);cursor:pointer;font-size:0.72rem;font-weight:700;padding:0 2px;" onclick='drillMasterNode(${JSON.stringify([...masterTreePath, sf.id, it.id])})'>${(it.sub_fields || []).length ? `+${it.sub_fields.length}` : "&rarr;"}</button>
+                    <button type="button" title="Rename & Sync" style="background:none;border:none;color:var(--amber);cursor:pointer;font-size:0.74rem;padding:0 2px;" onclick="renameMasterSubItem(${sfIdx}, ${itIdx})">&#9998;</button>
+                    <button type="button" title="Remove" style="background:none;border:none;color:#f87171;cursor:pointer;font-size:0.85rem;padding:0 2px;" onclick="removeMasterSubItem(${sfIdx}, ${itIdx})">&times;</button>
+                  </span>`).join("") || `<span class="muted-sm">No items yet</span>`}
+                </div>`}
+          </div>`).join("") : `<div class="muted-sm full-span">No sub-fields inside "${esc(node.label)}" yet. Add one above!</div>`}
+        </div>
+      </div>`;
+  }
+
+  const vTypes = tax.vehicle_types || [];
+  const vehicleCardHtml = `<div class="cp-role-card" style="padding:1rem;">
+    <div style="margin-bottom:0.65rem;">
+      <h4 style="margin:0 0 0.15rem;">Vehicle Types (Strict Global List)</h4>
+      <p class="muted-sm" style="margin:0;">Strictly synced with Registration, Self-Registration &amp; Sticker Print Studio (zero extra stale options).</p>
+    </div>
+    <div style="display:flex;gap:0.45rem;margin-bottom:0.7rem;max-width:420px;">
+      <input id="mt-add-vehtype" type="text" placeholder="Add Vehicle Type (e.g. 2W, 4W, EV)..." style="flex:1;padding:0.42rem 0.65rem;border-radius:9px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--text);font-size:0.82rem;" onkeydown="if(event.key==='Enter'){event.preventDefault();addGlobalVehicleType();}" />
+      <button type="button" class="btn-secondary emerald" onclick="addGlobalVehicleType()">+ Add</button>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
+      ${vTypes.map((vt, idx) => `<span class="pass-pill" style="display:inline-flex;align-items:center;gap:0.35rem;padding:0.25rem 0.55rem;">
+        <span>${esc(vt)}</span>
+        <button type="button" title="Rename & Sync" style="background:none;border:none;color:var(--amber);cursor:pointer;font-size:0.75rem;padding:0 2px;" onclick="renameGlobalVehicleType(${idx})">&#9998;</button>
+        <button type="button" title="Remove" style="background:none;border:none;color:#f87171;cursor:pointer;font-size:0.85rem;padding:0 2px;" onclick="removeGlobalVehicleType(${idx})">&times;</button>
+      </span>`).join("")}
+    </div>
+  </div>`;
+
+  host.innerHTML = breadcrumbHtml + treeBodyHtml + vehicleCardHtml;
 }
 
-function addMasterListItem(listKey) {
-  const inp = $(`ml-add-${listKey}`);
-  const val = (inp?.value || "").trim();
-  if (!val) return;
-  const arr = state.masterLists[listKey] || [];
-  if (arr.some((x) => x.toLowerCase() === val.toLowerCase())) {
-    showToast(`'${val}' already exists in this list.`, "info");
+function addMasterCategory() {
+  const name = ($("mt-new-cat-name")?.value || "").trim();
+  const beh = $("mt-new-cat-beh")?.value || "railway";
+  if (!name) return;
+  const tax = state.masterTaxonomy || DEFAULT_MASTER_TAXONOMY_CLIENT;
+  if ((tax.nodes || []).some((n) => n.label.toLowerCase() === name.toLowerCase())) {
+    showToast(`Category '${name}' already exists.`, "info");
     return;
   }
-  arr.push(val);
-  state.masterLists[listKey] = arr;
-  if (inp) inp.value = "";
+  const id = `cat_${slugifyFieldKey(name)}_${Date.now().toString().slice(-4)}`;
+  tax.nodes.push({ id, label: name, behavior: beh, sub_fields: [] });
+  state.masterTaxonomy = tax;
+  if ($("mt-new-cat-name")) $("mt-new-cat-name").value = "";
   renderMasterListsUI();
-  saveMasterLists();
+  saveMasterTaxonomy();
 }
 
-async function renameMasterListItem(listKey, idx) {
-  const arr = state.masterLists[listKey] || [];
-  const oldVal = arr[idx];
-  if (!oldVal) return;
+async function renameMasterCategory(idx) {
+  const n = state.masterTaxonomy?.nodes?.[idx];
+  if (!n) return;
   const newVal = await showInAppPrompt({
-    title: "Rename & Sync Everywhere",
-    message: `Rename '${oldVal}' across all dropdowns and existing records:`,
-    defaultValue: oldVal,
+    title: "Rename Category & Sync Everywhere",
+    message: `Rename '${n.label}' across forms, stickers & existing records:`,
+    defaultValue: n.label,
     confirmText: "Rename & Sync"
   });
-  if (!newVal || !newVal.trim() || newVal.trim() === oldVal) return;
-  const clean = newVal.trim();
-  arr[idx] = clean;
-  state.masterLists[listKey] = arr;
-  if (listKey === "categories" && stickerCatColors[oldVal]) {
-    stickerCatColors[clean] = stickerCatColors[oldVal];
+  if (!newVal || !newVal.trim() || newVal.trim() === n.label) return;
+  const oldVal = n.label;
+  n.label = newVal.trim();
+  if (stickerCatColors[oldVal]) {
+    stickerCatColors[n.label] = stickerCatColors[oldVal];
     delete stickerCatColors[oldVal];
   }
   renderMasterListsUI();
-  await saveMasterLists({ list_type: listKey, from: oldVal, to: clean });
+  await saveMasterTaxonomy({ list_type: "categories", from: oldVal, to: n.label });
 }
 
-function removeMasterListItem(listKey, idx) {
-  const arr = state.masterLists[listKey] || [];
-  arr.splice(idx, 1);
-  state.masterLists[listKey] = arr;
+function removeMasterCategory(idx) {
+  state.masterTaxonomy?.nodes?.splice(idx, 1);
   renderMasterListsUI();
-  saveMasterLists();
+  saveMasterTaxonomy();
 }
 
-async function autoLearnMasterValues(dataObj) {
-  if (!dataObj || typeof dataObj !== "object") return;
-  for (const [k, v] of Object.entries(dataObj)) {
-    const mk = getMasterListKeyForField(k);
-    const val = String(v || "").trim();
-    if (!mk || !val || /^other$/i.test(val)) continue;
-    const arr = state.masterLists?.[mk] || [];
-    if (!arr.some((x) => x.toLowerCase() === val.toLowerCase())) {
-      try {
-        const res = await apiFetch("/api/admin/master-lists/learn", {
-          method: "POST",
-          body: JSON.stringify({ list_type: mk, value: val })
-        });
-        if (res.master_lists) state.masterLists = res.master_lists;
-      } catch {}
-    }
+function addMasterSubField() {
+  const { isRoot, node } = getMasterNodeAtPath();
+  if (isRoot || !node) return;
+  const label = ($("mt-new-sf-label")?.value || "").trim();
+  const type = $("mt-new-sf-type")?.value || "select";
+  if (!label) return;
+  let key = slugifyFieldKey(label);
+  if (/department|section/i.test(label)) key = "department";
+  else if (/designation|post/i.test(label)) key = "designation";
+  else if (/firm|contractor/i.test(label) && type === "firm_select") key = "firm_id";
+  if (!Array.isArray(node.sub_fields)) node.sub_fields = [];
+  node.sub_fields.push({ id: `sf_${key}_${Date.now().toString().slice(-4)}`, key, label, type, items: [] });
+  if ($("mt-new-sf-label")) $("mt-new-sf-label").value = "";
+  renderMasterListsUI();
+  saveMasterTaxonomy();
+}
+
+function removeMasterSubField(sfIdx) {
+  const { node } = getMasterNodeAtPath();
+  if (!node?.sub_fields) return;
+  node.sub_fields.splice(sfIdx, 1);
+  renderMasterListsUI();
+  saveMasterTaxonomy();
+}
+
+function addMasterSubItem(sfIdx) {
+  const { node } = getMasterNodeAtPath();
+  const sf = node?.sub_fields?.[sfIdx];
+  const inp = $(`mt-add-item-${sfIdx}`);
+  const val = (inp?.value || "").trim();
+  if (!sf || !val) return;
+  if (!Array.isArray(sf.items)) sf.items = [];
+  if (sf.items.some((x) => x.label.toLowerCase() === val.toLowerCase())) {
+    showToast(`'${val}' already exists.`, "info");
+    return;
   }
+  sf.items.push({ id: `it_${slugifyFieldKey(val)}_${Date.now().toString().slice(-4)}`, label: val, sub_fields: [] });
+  if (inp) inp.value = "";
+  renderMasterListsUI();
+  saveMasterTaxonomy();
 }
 
-async function saveMasterLists(renameObj = null) {
+async function renameMasterSubItem(sfIdx, itIdx) {
+  const { node } = getMasterNodeAtPath();
+  const sf = node?.sub_fields?.[sfIdx];
+  const it = sf?.items?.[itIdx];
+  if (!it) return;
+  const newVal = await showInAppPrompt({
+    title: "Rename Item & Sync",
+    message: `Rename '${it.label}' in ${sf.label}:`,
+    defaultValue: it.label,
+    confirmText: "Rename & Sync"
+  });
+  if (!newVal || !newVal.trim() || newVal.trim() === it.label) return;
+  const oldVal = it.label;
+  it.label = newVal.trim();
+  const listType = getMasterListKeyForField(sf.key);
+  renderMasterListsUI();
+  await saveMasterTaxonomy(listType ? { list_type: listType, from: oldVal, to: it.label } : null);
+}
+
+function removeMasterSubItem(sfIdx, itIdx) {
+  const { node } = getMasterNodeAtPath();
+  const sf = node?.sub_fields?.[sfIdx];
+  if (!sf?.items) return;
+  sf.items.splice(itIdx, 1);
+  renderMasterListsUI();
+  saveMasterTaxonomy();
+}
+
+function addGlobalVehicleType() {
+  const inp = $("mt-add-vehtype");
+  const val = (inp?.value || "").trim();
+  if (!val) return;
+  const tax = state.masterTaxonomy || DEFAULT_MASTER_TAXONOMY_CLIENT;
+  if (!Array.isArray(tax.vehicle_types)) tax.vehicle_types = [];
+  if (tax.vehicle_types.some((x) => x.toLowerCase() === val.toLowerCase())) {
+    showToast(`'${val}' already exists.`, "info");
+    return;
+  }
+  tax.vehicle_types.push(val);
+  if (inp) inp.value = "";
+  renderMasterListsUI();
+  saveMasterTaxonomy();
+}
+
+async function renameGlobalVehicleType(idx) {
+  const vt = state.masterTaxonomy?.vehicle_types?.[idx];
+  if (!vt) return;
+  const newVal = await showInAppPrompt({
+    title: "Rename Vehicle Type & Sync",
+    message: `Rename '${vt}' across all forms and vehicles:`,
+    defaultValue: vt,
+    confirmText: "Rename & Sync"
+  });
+  if (!newVal || !newVal.trim() || newVal.trim() === vt) return;
+  const oldVal = vt;
+  state.masterTaxonomy.vehicle_types[idx] = newVal.trim();
+  renderMasterListsUI();
+  await saveMasterTaxonomy({ list_type: "vehicle_types", from: oldVal, to: newVal.trim() });
+}
+
+function removeGlobalVehicleType(idx) {
+  state.masterTaxonomy?.vehicle_types?.splice(idx, 1);
+  renderMasterListsUI();
+  saveMasterTaxonomy();
+}
+
+async function saveMasterTaxonomy(renameObj = null) {
   try {
-    const body = { ...state.masterLists };
+    const body = { master_taxonomy: state.masterTaxonomy };
     if (renameObj) body.rename = renameObj;
     const res = await apiFetch("/api/admin/master-lists", {
       method: "PUT",
       body: JSON.stringify(body)
     });
     if (res.master_lists) state.masterLists = res.master_lists;
+    if (res.master_taxonomy) state.masterTaxonomy = res.master_taxonomy;
     renderMasterListsUI();
     renderCategorySwatches();
     populateSheetInkCategories();
     renderDynamicRegForm();
     loadSelfRegConfig();
-    showToast(renameObj ? "Renamed & synced across entire app!" : "Master Lists saved & synced everywhere!", "success");
+    showToast(renameObj ? "Renamed & synced across entire app!" : "Cascading Master Tree saved & synced everywhere!", "success");
   } catch (err) {
     showToast(err.message, "error");
   }
+}
+
+function saveMasterLists(renameObj = null) {
+  return saveMasterTaxonomy(renameObj);
 }
 
   Object.assign(window, {
@@ -7012,9 +7454,19 @@ async function saveMasterLists(renameObj = null) {
   handleSaveGatePolicy,
   loadMasterLists,
   renderMasterListsUI,
-  addMasterListItem,
-  renameMasterListItem,
-  removeMasterListItem,
+  drillMasterNode,
+  addMasterCategory,
+  renameMasterCategory,
+  removeMasterCategory,
+  addMasterSubField,
+  removeMasterSubField,
+  addMasterSubItem,
+  renameMasterSubItem,
+  removeMasterSubItem,
+  addGlobalVehicleType,
+  renameGlobalVehicleType,
+  removeGlobalVehicleType,
+  saveMasterTaxonomy,
   saveMasterLists,
   loadStickersStudio,
   switchStickerStudioMode,

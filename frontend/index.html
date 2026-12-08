@@ -1876,17 +1876,17 @@
           </div>
         </div>
 
-        <!-- Control Panel Sub-Tab 5B: Unified Master Lists (Categories, Departments, Designations, Vehicle Types) -->
+        <!-- Control Panel Sub-Tab 5B: Unified Cascading Master Tree -->
         <div id="cp-pane-masterlists" class="cp-pane hidden">
           <div class="glass-panel">
-            <div class="panel-head">
+            <div class="panel-head" style="flex-wrap:wrap;gap:0.75rem;">
               <div>
-                <h3>Unified Master Lists (Single Source of Truth)</h3>
-                <p class="muted-sm">Update Categories, Departments, Designations, or Vehicle Types once here — every Registration form, Self-Registration, Vehicle modal, Sticker Studio &amp; Filter updates automatically.</p>
+                <h3>Cascading Master Tree (Single Source of Truth)</h3>
+                <p class="muted-sm">Build Category &rarr; Sub-field &rarr; Items &rarr; Nested Sub-fields. Registration, Self-Reg, Stickers &amp; Approvers strictly use only this tree.</p>
               </div>
-              <button type="button" class="btn-secondary emerald" onclick="saveMasterLists()">Save All Master Lists</button>
+              <button type="button" class="btn-secondary emerald" onclick="saveMasterTaxonomy()">Save &amp; Sync Everywhere</button>
             </div>
-            <div id="master-lists-host" class="grid-2" style="gap:1rem;"></div>
+            <div id="master-lists-host"></div>
           </div>
         </div>
 

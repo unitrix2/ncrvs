@@ -82,11 +82,162 @@ async function encodeCompactIdToken(vehId, secret) {
 }
 
 const DEFAULT_MASTER_LISTS = {
-  categories: ["Railway Staff", "Contractor Staff", "Officer", "Visitor", "Vendor"],
+  categories: ["Railway Staff", "Contractual Staff", "Visitor"],
   departments: ["C&W", "Electrical", "AC", "Mechanical", "Operating", "S&T", "Safety", "Security"],
-  designations: ["SSE", "JE", "Technician", "Helper", "Supervisor", "Guard", "Driver", "Contractor Staff", "Vendor"],
+  designations: ["SSE", "JE", "Technician-I", "Technician-II", "Helper", "Skilled", "Unskilled", "Supervisor"],
   vehicle_types: ["2W", "4W", "EV", "Commercial"]
 };
+
+const DEFAULT_MASTER_TAXONOMY = {
+  version: 2,
+  root_field_label: "Category",
+  root_field_key: "category",
+  nodes: [
+    {
+      id: "cat_railway_staff",
+      label: "Railway Staff",
+      behavior: "railway",
+      sub_fields: [
+        {
+          id: "sf_rs_dept",
+          key: "department",
+          label: "Department / Section",
+          type: "select",
+          items: [
+            { id: "dept_cw", label: "C&W", sub_fields: [] },
+            { id: "dept_elec", label: "Electrical", sub_fields: [] },
+            { id: "dept_ac", label: "AC", sub_fields: [] },
+            { id: "dept_mech", label: "Mechanical", sub_fields: [] },
+            { id: "dept_op", label: "Operating", sub_fields: [] },
+            { id: "dept_st", label: "S&T", sub_fields: [] }
+          ]
+        },
+        {
+          id: "sf_rs_desig",
+          key: "designation",
+          label: "Designation",
+          type: "select",
+          items: [
+            { id: "desig_sse", label: "SSE", sub_fields: [] },
+            { id: "desig_je", label: "JE", sub_fields: [] },
+            { id: "desig_t1", label: "Technician-I", sub_fields: [] },
+            { id: "desig_t2", label: "Technician-II", sub_fields: [] },
+            { id: "desig_hlp", label: "Helper", sub_fields: [] }
+          ]
+        }
+      ]
+    },
+    {
+      id: "cat_contractual_staff",
+      label: "Contractual Staff",
+      behavior: "contractor",
+      sub_fields: [
+        {
+          id: "sf_cs_firm",
+          key: "firm_id",
+          label: "Contractor Firm",
+          type: "firm_select",
+          items: []
+        },
+        {
+          id: "sf_cs_desig",
+          key: "designation",
+          label: "Designation",
+          type: "select",
+          items: [
+            { id: "cs_sk", label: "Skilled", sub_fields: [] },
+            { id: "cs_ssk", label: "Semi-Skilled", sub_fields: [] },
+            { id: "cs_usk", label: "Unskilled", sub_fields: [] },
+            { id: "cs_sup", label: "Supervisor", sub_fields: [] }
+          ]
+        }
+      ]
+    },
+    {
+      id: "cat_visitor",
+      label: "Visitor",
+      behavior: "visitor",
+      sub_fields: [
+        {
+          id: "sf_vis_purpose",
+          key: "visit_purpose",
+          label: "Purpose of Visit",
+          type: "select",
+          items: [
+            { id: "vp_meet", label: "Official Meeting", sub_fields: [] },
+            { id: "vp_insp", label: "Inspection", sub_fields: [] },
+            { id: "vp_del", label: "Material Delivery", sub_fields: [] }
+          ]
+        },
+        {
+          id: "sf_vis_dept",
+          key: "department",
+          label: "Visiting Department",
+          type: "select",
+          items: [
+            { id: "vd_cw", label: "C&W", sub_fields: [] },
+            { id: "vd_elec", label: "Electrical", sub_fields: [] },
+            { id: "vd_cmd", label: "Depot Command", sub_fields: [] }
+          ]
+        }
+      ]
+    }
+  ],
+  vehicle_types: ["2W", "4W", "EV", "Commercial"]
+};
+
+function deriveMasterListsFromTaxonomy(tax, fallbackMap = {}) {
+  const cats = (tax.nodes || []).map((n) => n.label).filter(Boolean);
+  const depts = new Set();
+  const desigs = new Set();
+  const walk = (subFields) => {
+    for (const sf of subFields || []) {
+      const k = String(sf.key || "").toLowerCase();
+      for (const it of sf.items || []) {
+        if (k === "department" || k === "dept" || k === "section") depts.add(it.label);
+        if (k === "designation") desigs.add(it.label);
+        if (Array.isArray(it.sub_fields) && it.sub_fields.length) walk(it.sub_fields);
+      }
+    }
+  };
+  for (const n of tax.nodes || []) walk(n.sub_fields);
+  return {
+    categories: cats.length ? cats : parseMasterListArr(fallbackMap.master_categories_json, DEFAULT_MASTER_LISTS.categories),
+    departments: depts.size ? [...depts] : parseMasterListArr(fallbackMap.master_departments_json, DEFAULT_MASTER_LISTS.departments),
+    designations: desigs.size ? [...desigs] : parseMasterListArr(fallbackMap.master_designations_json, DEFAULT_MASTER_LISTS.designations),
+    vehicle_types: Array.isArray(tax.vehicle_types) && tax.vehicle_types.length
+      ? tax.vehicle_types
+      : parseMasterListArr(fallbackMap.master_vehicle_types_json, DEFAULT_MASTER_LISTS.vehicle_types)
+  };
+}
+
+async function getMasterTaxonomyFromSettings(settingsObj) {
+  let tax = null;
+  try {
+    if (settingsObj.master_taxonomy_json) {
+      const parsed = JSON.parse(settingsObj.master_taxonomy_json);
+      if (parsed && Array.isArray(parsed.nodes)) tax = parsed;
+    }
+  } catch {}
+  if (!tax) {
+    tax = JSON.parse(JSON.stringify(DEFAULT_MASTER_TAXONOMY));
+    if (settingsObj.master_vehicle_types_json) {
+      tax.vehicle_types = parseMasterListArr(settingsObj.master_vehicle_types_json, DEFAULT_MASTER_LISTS.vehicle_types);
+    }
+  }
+  return tax;
+}
+
+async function getMasterData(db) {
+  const map = {};
+  try {
+    const { results } = await db.prepare("SELECT key, value FROM app_settings WHERE key LIKE 'master_%'").all();
+    for (const r of results || []) map[r.key] = r.value;
+  } catch {}
+  const master_taxonomy = await getMasterTaxonomyFromSettings(map);
+  const master_lists = deriveMasterListsFromTaxonomy(master_taxonomy, map);
+  return { master_lists, master_taxonomy };
+}
 
 function parseMasterListArr(raw, fallback) {
   try {
@@ -153,7 +304,13 @@ async function ensureGateLogExtensions(db) {
     "ALTER TABLE gate_logs ADD COLUMN gps_lng REAL",
     "ALTER TABLE gate_logs ADD COLUMN gps_distance_m INTEGER",
     "ALTER TABLE gate_logs ADD COLUMN gps_info TEXT DEFAULT ''",
-    "ALTER TABLE gate_logs ADD COLUMN verification_flag TEXT DEFAULT 'NORMAL'"
+    "ALTER TABLE gate_logs ADD COLUMN verification_flag TEXT DEFAULT 'NORMAL'",
+    "CREATE INDEX IF NOT EXISTS idx_vehicles_user_id ON vehicles(user_id)",
+    "CREATE INDEX IF NOT EXISTS idx_gate_logs_veh_open ON gate_logs(vehicle_no, movement_type, exit_time)",
+    "CREATE INDEX IF NOT EXISTS idx_gate_logs_user_id ON gate_logs(user_id, id DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_gate_logs_entry_time ON gate_logs(entry_time DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_users_mobile ON users(mobile)",
+    "CREATE INDEX IF NOT EXISTS idx_self_reg_status ON self_registration_requests(status, id DESC)"
   ];
   for (const sql of alters) {
     try { await db.prepare(sql).run(); } catch {}
@@ -397,7 +554,8 @@ export default {
             id, full_name, designation, department, firm_id, role
           }));
 
-        const masterLists = await getMasterListsFromSettings(settings);
+        const master_taxonomy = await getMasterTaxonomyFromSettings(settings);
+        const masterLists = deriveMasterListsFromTaxonomy(master_taxonomy, settings);
         return jsonResponse({
           ok: true,
           settings: {
@@ -410,6 +568,7 @@ export default {
           fields: fields || [],
           firms: firms || [],
           master_lists: masterLists,
+          master_taxonomy,
           approvers,
           supervisors: approvers
         });
@@ -1092,17 +1251,18 @@ export default {
         const { results: vehicles } = await env.DB.prepare(
           "SELECT * FROM vehicles WHERE user_id = ? ORDER BY is_primary DESC, id ASC"
         ).bind(u.id).all();
-        const vehList = [];
-        for (const v of vehicles || []) {
-          const openEntry = await env.DB.prepare(
-            "SELECT id, entry_time, gate_name FROM gate_logs WHERE upper(vehicle_no) = ? AND movement_type = 'ENTRY' AND exit_time IS NULL ORDER BY id DESC LIMIT 1"
-          ).bind(String(v.vehicle_no || "").toUpperCase()).first();
-          vehList.push({
-            ...v,
-            inside: !!openEntry,
-            open_entry: openEntry || null
-          });
+        const { results: openEntries } = await env.DB.prepare(
+          "SELECT id, vehicle_no, entry_time, gate_name FROM gate_logs WHERE user_id = ? AND movement_type = 'ENTRY' AND exit_time IS NULL ORDER BY id DESC"
+        ).bind(u.id).all();
+        const openByVeh = {};
+        for (const oe of openEntries || []) {
+          const vn = String(oe.vehicle_no || "").toUpperCase();
+          if (vn && !openByVeh[vn]) openByVeh[vn] = oe;
         }
+        const vehList = (vehicles || []).map((v) => {
+          const oe = openByVeh[String(v.vehicle_no || "").toUpperCase()] || null;
+          return { ...v, inside: !!oe, open_entry: oe };
+        });
         const { results: logs } = await env.DB.prepare(
           "SELECT id, vehicle_no, movement_type, gate_name, guard_name, entry_time, exit_time, duration_minutes, entry_source, gps_info, gps_distance_m, verification_flag FROM gate_logs WHERE user_id = ? ORDER BY id DESC LIMIT 15"
         ).bind(u.id).all();
@@ -1441,14 +1601,25 @@ export default {
       if (path === "/api/master-lists" && request.method === "GET") {
         const auth = await requireAuth(request, env, secret);
         if (auth.error) return auth.error;
-        const master_lists = await getMasterLists(env.DB);
-        return jsonResponse({ ok: true, master_lists });
+        const { master_lists, master_taxonomy } = await getMasterData(env.DB);
+        return jsonResponse({ ok: true, master_lists, master_taxonomy });
       }
 
       if (path === "/api/admin/master-lists" && request.method === "PUT") {
         const auth = await requireSuperAdmin(request, env, secret);
         if (auth.error) return auth.error;
         const body = await request.json().catch(() => ({}));
+        if (body.master_taxonomy && Array.isArray(body.master_taxonomy.nodes)) {
+          await env.DB.prepare(
+            "INSERT INTO app_settings (key, value, updated_at) VALUES ('master_taxonomy_json', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')"
+          ).bind(JSON.stringify(body.master_taxonomy)).run();
+          if (Array.isArray(body.master_taxonomy.vehicle_types)) {
+            const cleanVt = [...new Set(body.master_taxonomy.vehicle_types.map((x) => String(x || "").trim()).filter(Boolean))];
+            await env.DB.prepare(
+              "INSERT INTO app_settings (key, value, updated_at) VALUES ('master_vehicle_types_json', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')"
+            ).bind(JSON.stringify(cleanVt)).run();
+          }
+        }
         const keyMap = {
           categories: "master_categories_json",
           departments: "master_departments_json",
@@ -1479,8 +1650,8 @@ export default {
             await env.DB.prepare("UPDATE gate_logs SET vehicle_type = ? WHERE vehicle_type = ?").bind(toVal, fromVal).run();
           }
         }
-        const master_lists = await getMasterLists(env.DB);
-        return jsonResponse({ ok: true, master_lists });
+        const { master_lists, master_taxonomy } = await getMasterData(env.DB);
+        return jsonResponse({ ok: true, master_lists, master_taxonomy });
       }
 
       if (path === "/api/admin/master-lists/learn" && request.method === "POST") {
