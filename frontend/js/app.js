@@ -4014,8 +4014,12 @@ function getCategoryTheme(cat) {
   if (($("stk-color-mode")?.value || "COLOR") === "BW") {
     return { bg: "#ffffff", ink: "#0f172a" };
   }
-  const key = Object.keys(stickerCatColors).find((k) => k.toLowerCase() === String(cat || "").trim().toLowerCase());
-  return normalizeCatTheme(key ? stickerCatColors[key] : stickerCatColors.Default);
+  const norm = String(cat || "").trim().toLowerCase();
+  const keys = Object.keys(stickerCatColors);
+  const exact = keys.find((k) => k.toLowerCase() === norm);
+  if (exact) return normalizeCatTheme(stickerCatColors[exact]);
+  const partial = keys.find((k) => k !== "Default" && (norm.includes(k.toLowerCase()) || k.toLowerCase().includes(norm)));
+  return normalizeCatTheme(partial ? stickerCatColors[partial] : stickerCatColors.Default);
 }
 
 function getCategoryColor(cat) {
@@ -4220,11 +4224,12 @@ async function loadStickersStudio() {
       let extra = {};
       try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
       for (const v of u.vehicles || []) {
+        const resolvedCat = v.category || extra.category || (u.firm_id || u.firm_name ? "Contractor" : "Staff");
         list.push({
           vehicle_id: v.id,
           vehicle_no: v.vehicle_no,
           vehicle_type: v.vehicle_type || "2W",
-          category: v.category || extra.category || "Staff",
+          category: resolvedCat,
           pass_status: v.pass_status || "ACTIVE",
           user_id: u.id,
           full_name: u.full_name || "Rider",
