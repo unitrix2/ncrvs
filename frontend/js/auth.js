@@ -68,22 +68,52 @@ function buildFilteredApproverOptions(prefix) {
   const deptVal = ((beh === "contractor" && firmEl ? getFieldValue(firmEl) : "") || (deptEl ? getFieldValue(deptEl) : "")).trim();
 
   const allApprovers = getApproversList();
-  let filtered = [];
+  const approverMatchesScope = (a, catRaw, behType, dVal, firmIdVal) => {
+    let scope = a.approval_scope || null;
+    if (!scope && a.extra_data_json) {
+      try { scope = JSON.parse(a.extra_data_json).approval_scope || null; } catch {}
+    }
+    if (scope && scope.enabled) {
+      const cats = Array.isArray(scope.categories) ? scope.categories.map((c) => String(c).toLowerCase()) : [];
+      const depts = Array.isArray(scope.departments) ? scope.departments.map((d) => String(d).toLowerCase()) : [];
+      const firms = Array.isArray(scope.firm_ids) ? scope.firm_ids : [];
+      const catOk = !cats.length || cats.includes("all") || (catRaw && cats.includes(catRaw.toLowerCase()));
+      if (!catOk) return false;
+      if (behType === "contractor") {
+        if (firms.includes("all")) return true;
+        if (firmIdVal && firms.map(Number).includes(Number(firmIdVal))) return true;
+        if (!firms.length && depts.includes("all")) return true;
+        return false;
+      }
+      if (behType === "railway") {
+        if (depts.includes("all")) return true;
+        return !!(dVal && depts.some((d) => d === dVal.toLowerCase() || d.includes(dVal.toLowerCase()) || dVal.toLowerCase().includes(d)));
+      }
+      return true;
+    }
+    if (behType === "contractor") {
+      return !!(firmIdVal && Number(a.firm_id) === Number(firmIdVal));
+    }
+    if (behType === "railway") {
+      return !a.firm_id && !!(dVal && String(a.department || "").toLowerCase().includes(dVal.toLowerCase()));
+    }
+    return true;
+  };
 
+  let filtered = [];
   if (beh === "contractor") {
     if (deptVal) {
       const firmObj = getFirmsList().find((f) => f.firm_name.toLowerCase() === deptVal.toLowerCase() || String(f.id) === deptVal);
       if (firmObj) {
-        filtered = allApprovers.filter((a) => Number(a.firm_id) === Number(firmObj.id));
+        filtered = allApprovers.filter((a) => approverMatchesScope(a, catValRaw, "contractor", deptVal, firmObj.id));
       }
     }
   } else if (beh === "railway") {
     if (deptVal) {
-      const railApprovers = allApprovers.filter((a) => !a.firm_id);
-      filtered = railApprovers.filter((a) => String(a.department || "").toLowerCase().includes(deptVal.toLowerCase()));
+      filtered = allApprovers.filter((a) => approverMatchesScope(a, catValRaw, "railway", deptVal, null));
     }
   } else if (catValRaw) {
-    filtered = allApprovers;
+    filtered = allApprovers.filter((a) => approverMatchesScope(a, catValRaw, beh, deptVal, null));
   }
 
   const adminMode = selfRegApproverAdminMode || "none";

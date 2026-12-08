@@ -227,25 +227,44 @@ export async function handleAdminRoutes({ request, env, url, path, secret }) {
           where.push("r.status = ?");
           params.push(statusFilter);
         }
-        if (!isSuper) {
-          const fullUser = await env.DB.prepare("SELECT firm_id, department FROM users WHERE id = ?").bind(u.id).first();
-          const scopeConds = ["r.supervisor_id = ?"];
-          params.push(u.id);
-          if (fullUser?.firm_id) {
-            scopeConds.push("r.firm_id = ?");
-            params.push(fullUser.firm_id);
-          } else if (fullUser?.department) {
-            scopeConds.push("lower(r.department) = lower(?)");
-            params.push(fullUser.department);
-          }
-          where.push(`(${scopeConds.join(" OR ")})`);
-        }
         if (where.length) sql += " WHERE " + where.join(" AND ");
         sql += " ORDER BY CASE r.status WHEN 'PENDING' THEN 0 ELSE 1 END, r.id DESC";
 
         const stmt = env.DB.prepare(sql);
         const { results } = params.length ? await stmt.bind(...params).all() : await stmt.all();
-        return jsonResponse({ ok: true, requests: results || [] });
+        let rows = results || [];
+
+        if (!isSuper) {
+          const fullUser = await env.DB.prepare("SELECT firm_id, department, extra_data_json FROM users WHERE id = ?").bind(u.id).first();
+          const uExtra = safeJsonParse(fullUser?.extra_data_json, {});
+          const scope = uExtra.approval_scope || null;
+
+          rows = rows.filter((r) => {
+            if (Number(r.supervisor_id) === Number(u.id)) return true;
+            if (scope && scope.enabled) {
+              const rExtra = safeJsonParse(r.extra_data_json, {});
+              const rCat = String(rExtra.category || "").trim().toLowerCase();
+              const rDept = String(r.department || "").trim().toLowerCase();
+              const rFirmId = r.firm_id ? Number(r.firm_id) : null;
+
+              const cats = Array.isArray(scope.categories) ? scope.categories.map((c) => String(c).toLowerCase()) : [];
+              const depts = Array.isArray(scope.departments) ? scope.departments.map((d) => String(d).toLowerCase()) : [];
+              const firms = Array.isArray(scope.firm_ids) ? scope.firm_ids : [];
+
+              const catOk = !cats.length || cats.includes("all") || (rCat && cats.includes(rCat));
+              const deptOk = depts.includes("all") || (rDept && depts.includes(rDept));
+              const firmOk = firms.includes("all") || (rFirmId && firms.map(Number).includes(rFirmId));
+
+              if (rFirmId) return catOk && (firmOk || (!firms.length && deptOk));
+              return catOk && deptOk;
+            }
+            if (fullUser?.firm_id && Number(r.firm_id) === Number(fullUser.firm_id)) return true;
+            if (!fullUser?.firm_id && fullUser?.department && String(r.department || "").toLowerCase() === String(fullUser.department).toLowerCase()) return true;
+            return false;
+          });
+        }
+
+        return jsonResponse({ ok: true, requests: rows });
       }
 
       const reviewMatch = path.match(/^\/api\/approvals\/(\d+)\/review$/);
@@ -807,7 +826,12 @@ export async function handleAdminRoutes({ request, env, url, path, secret }) {
         }
         const nextDesig = body.designation !== undefined ? String(body.designation).trim() : existing.designation;
         const nextDept = body.department !== undefined ? String(body.department).trim() : existing.department;
-        const nextFirmId = body.firm_id !== undefined ? (body.firm_id ? Number(body.firm_id) : null) : existing.firm_id;
+        let nextFirmId = body.firm_id !== undefined ? (body.firm_id ? Number(body.firm_id) : null) : existing.firm_id;
+        if (body.firm_id !== undefined && body.firm_id && isNaN(Number(body.firm_id))) {
+          const firmByName = await env.DB.prepare("SELECT id FROM firms WHERE lower(firm_name) = lower(?) LIMIT 1")
+            .bind(String(body.firm_id).trim()).first();
+          nextFirmId = firmByName ? firmByName.id : null;
+        }
 
         let nextUsername = existing.username;
         if (existing.username !== "admin" && body.username !== undefined && String(body.username).trim() !== "") {
@@ -835,19 +859,72 @@ export async function handleAdminRoutes({ request, env, url, path, secret }) {
         }
 
         let nextExtraJson = existing.extra_data_json || "{}";
+        const ex = safeJsonParse(nextExtraJson, {});
+        if (body.extra_data && typeof body.extra_data === "object") {
+          for (const [ek, ev] of Object.entries(body.extra_data)) {
+            if (ev === null || ev === undefined || String(ev).trim() === "") {
+              delete ex[ek];
+            } else {
+              ex[ek] = typeof ev === "string" ? ev.trim() : ev;
+            }
+          }
+        }
         if (body.category !== undefined) {
-          const ex = safeJsonParse(nextExtraJson, {});
           const cleanCat = String(body.category || "").trim();
           if (cleanCat) ex.category = cleanCat;
           else delete ex.category;
-          nextExtraJson = JSON.stringify(ex);
         }
+        if (body.approval_scope && typeof body.approval_scope === "object") {
+          ex.approval_scope = body.approval_scope;
+          const permsObj = safeJsonParse(nextPermsJson, {});
+          if (body.approval_scope.enabled) {
+            permsObj.approve_requests = true;
+          } else if (!permsObj.all) {
+            permsObj.approve_requests = false;
+          }
+          nextPermsJson = JSON.stringify(permsObj);
+          if (!nextFirmId && Array.isArray(body.approval_scope.firm_ids)) {
+            const firstNumFirm = body.approval_scope.firm_ids.find((fid) => /^\d+$/.test(String(fid)));
+            if (firstNumFirm) nextFirmId = Number(firstNumFirm);
+          }
+        }
+        nextExtraJson = JSON.stringify(ex);
 
         await env.DB.prepare(
           "UPDATE users SET is_active = ?, role = ?, username = ?, full_name = ?, mobile = ?, designation = ?, department = ?, firm_id = ?, password_hash = ?, admin_plain_pass = ?, permissions_json = ?, extra_data_json = ?, updated_at = datetime('now') WHERE id = ?"
         )
           .bind(nextActive, nextRole, nextUsername, nextFullName, nextMobile, nextDesig, nextDept, nextFirmId, nextPassHash, nextPlainPass, nextPermsJson, nextExtraJson, userId)
           .run();
+
+        if (body.vehicle && typeof body.vehicle === "object") {
+          const vNo = String(body.vehicle.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
+          const vType = String(body.vehicle.vehicle_type || "2W").trim() || "2W";
+          const vModel = String(body.vehicle.vehicle_model || "").trim();
+          const vDl = String(body.vehicle.dl_no || "").trim();
+          const vPhoto = String(body.vehicle.vehicle_photo || "").trim();
+          const vCat = String(body.category || ex.category || "").trim();
+          if (vNo) {
+            const dupVeh = await env.DB.prepare("SELECT id, user_id FROM vehicles WHERE vehicle_no = ? AND user_id != ? LIMIT 1").bind(vNo, userId).first();
+            if (dupVeh) {
+              return jsonResponse({ ok: false, error: `Vehicle '${vNo}' is already registered to another user.` }, 409);
+            }
+            const existingVeh = await env.DB.prepare("SELECT id, vehicle_photo FROM vehicles WHERE user_id = ? ORDER BY is_primary DESC, id ASC LIMIT 1").bind(userId).first();
+            if (existingVeh) {
+              await env.DB.prepare(
+                "UPDATE vehicles SET vehicle_no = ?, vehicle_type = ?, vehicle_model = ?, category = ?, dl_no = ?, vehicle_photo = ? WHERE id = ?"
+              )
+                .bind(vNo, vType, vModel, vCat, vDl, vPhoto || existingVeh.vehicle_photo || "", existingVeh.id)
+                .run();
+            } else {
+              await env.DB.prepare(
+                `INSERT INTO vehicles (user_id, vehicle_no, vehicle_type, vehicle_model, category, dl_no, vehicle_photo, pass_status, is_primary)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', 1)`
+              )
+                .bind(userId, vNo, vType, vModel, vCat, vDl, vPhoto)
+                .run();
+            }
+          }
+        }
 
         if (body.role !== undefined && nextRole !== existing.role) {
           await env.DB.prepare(

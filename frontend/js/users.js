@@ -527,26 +527,227 @@ function populateModalMasterDropdowns(prefix, user) {
   populateSelectWithMasterOptions(desigEl, master.designations, curDesig, "Select Designation");
 }
 
+let euApprovalScope = {
+  enabled: false,
+  categories: [],
+  departments: [],
+  firm_ids: []
+};
+
+function toggleEditApprovalScopeUI() {
+  const checked = !!$("eu-approval-enabled")?.checked;
+  euApprovalScope.enabled = checked;
+  const body = $("eu-approval-body");
+  if (body) {
+    body.classList.toggle("hidden", !checked);
+    if (checked) renderEditApprovalScopeChips();
+  }
+}
+
+function toggleScopeChip(group, value) {
+  const arr = euApprovalScope[group] || [];
+  if (value === "ALL") {
+    euApprovalScope[group] = arr.includes("ALL") ? [] : ["ALL"];
+  } else {
+    const clean = arr.filter((x) => x !== "ALL");
+    const idx = clean.findIndex((x) => String(x) === String(value));
+    if (idx >= 0) clean.splice(idx, 1);
+    else clean.push(value);
+    euApprovalScope[group] = clean;
+  }
+  renderEditApprovalScopeChips();
+}
+
+function renderEditApprovalScopeChips() {
+  const catHost = $("eu-scope-categories");
+  const deptHost = $("eu-scope-departments");
+  const firmHost = $("eu-scope-firms");
+  const master = getMasterOptionsForCategory("");
+  const checkSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>`;
+
+  if (catHost) {
+    const selCats = euApprovalScope.categories || [];
+    const allOn = selCats.includes("ALL");
+    catHost.innerHTML =
+      `<button type="button" class="scope-chip all-chip ${allOn ? "selected" : ""}" onclick="toggleScopeChip('categories', 'ALL')">${allOn ? checkSvg : ""}<span>All Categories</span></button>` +
+      master.categories.map((c) => {
+        const on = !allOn && selCats.some((x) => String(x).toLowerCase() === c.toLowerCase());
+        return `<button type="button" class="scope-chip ${on ? "selected" : ""}" onclick="toggleScopeChip('categories', '${esc(c)}')">${on ? checkSvg : ""}<span>${esc(c)}</span></button>`;
+      }).join("");
+  }
+
+  if (deptHost) {
+    const selDepts = euApprovalScope.departments || [];
+    const allOn = selDepts.includes("ALL");
+    deptHost.innerHTML =
+      `<button type="button" class="scope-chip all-chip ${allOn ? "selected" : ""}" onclick="toggleScopeChip('departments', 'ALL')">${allOn ? checkSvg : ""}<span>All Departments</span></button>` +
+      master.departments.map((d) => {
+        const on = !allOn && selDepts.some((x) => String(x).toLowerCase() === d.toLowerCase());
+        return `<button type="button" class="scope-chip ${on ? "selected" : ""}" onclick="toggleScopeChip('departments', '${esc(d)}')">${on ? checkSvg : ""}<span>${esc(d)}</span></button>`;
+      }).join("");
+  }
+
+  if (firmHost) {
+    const selFirms = euApprovalScope.firm_ids || [];
+    const allOn = selFirms.includes("ALL");
+    firmHost.innerHTML =
+      `<button type="button" class="scope-chip all-chip ${allOn ? "selected" : ""}" onclick="toggleScopeChip('firm_ids', 'ALL')">${allOn ? checkSvg : ""}<span>All Firms</span></button>` +
+      (state.firms || []).map((fm) => {
+        const on = !allOn && selFirms.some((x) => String(x) === String(fm.id));
+        return `<button type="button" class="scope-chip firm-chip ${on ? "selected" : ""}" onclick="toggleScopeChip('firm_ids', '${fm.id}')">${on ? checkSvg : ""}<span>${esc(fm.firm_name)}</span></button>`;
+      }).join("");
+  }
+}
+
+function setEditModalPhotoPreview(fieldId, src) {
+  const inp = $(fieldId);
+  const thumb = $(`${fieldId}_thumb`);
+  const card = $(`${fieldId}_card`);
+  const clearBtn = $(`${fieldId}_clear`);
+  if (!inp || !thumb || !src) return;
+  inp.value = src;
+  thumb.innerHTML = `<img src="${esc(src)}" alt="Preview" onclick="openPhotoLightbox('${esc(src)}', 'Photo Preview')" />`;
+  if (card) card.classList.add("has-photo");
+  if (clearBtn) clearBtn.classList.remove("hidden");
+}
+
 function openEditUserModal(userId) {
   const u = state.users.find((x) => x.id === userId);
   if (!u) return;
   $("edit-user-id").value = u.id;
-  $("edit-user-lbl").textContent = `@${u.username} (${u.role})`;
-  $("edit-user-name").value = u.full_name || "";
-  $("edit-user-mobile").value = u.mobile || "";
-  populateModalMasterDropdowns("edit-user", u);
+  $("edit-user-lbl").textContent = `${u.full_name} (@${u.username}) · ${u.role}`;
   $("edit-user-username").value = u.username || "";
   $("edit-user-username").disabled = u.username === "admin";
   $("edit-user-pass").value = u.admin_plain_pass || "";
-  const efSel = $("edit-user-firm");
-  if (efSel) {
-    const firmWrap = efSel.closest(".field");
-    if (firmWrap) firmWrap.classList.remove("hidden");
-    efSel.innerHTML = `<option value="">None (No Firm Linked)</option>` +
-      state.firms.map((fm) => `<option value="${fm.id}">${esc(fm.firm_name)}</option>`).join("");
-    efSel.value = u.firm_id ? String(u.firm_id) : "";
-    syncCustomSelect(efSel);
+
+  let extra = {};
+  try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
+  const primaryVeh = (u.vehicles && u.vehicles[0]) || {};
+
+  // Render full registration fields inside #edit-user-dyn-grid
+  const grid = $("edit-user-dyn-grid");
+  if (grid) {
+    const allFields = (typeof getUnifiedRegFields === "function"
+      ? getUnifiedRegFields()
+      : (state.fieldsByRole.RIDER || []).filter((f) => Number(f.is_enabled) === 1)
+    ).filter((f) => f.field_key !== "username" && f.field_key !== "password");
+
+    const regularFields = allFields.filter((f) => f.field_type !== "photo");
+    const photoFields = allFields.filter((f) => f.field_type === "photo");
+
+    const renderEuField = (f) => {
+      const id = `eu_dyn_${f.field_key}`;
+      const isPermFull = f.field_type === "textarea";
+      const spanClass = isPermFull ? "full-span" : "";
+      const permAttr = isPermFull ? ' data-perm-full="1"' : "";
+      let controlHtml = "";
+      if (f.field_type === "select" || f.field_type === "firm_select" || f.field_type === "approver") {
+        controlHtml = buildDynamicControlHtml(f, null, null, null, false, "eu_dyn_");
+      } else if (f.field_type === "textarea") {
+        controlHtml = `<div class="input-wrap no-icon"><textarea id="${esc(id)}" data-field-key="${esc(f.field_key)}" placeholder="${esc(f.placeholder || "")}"></textarea></div>`;
+      } else if (f.field_type === "aadhaar") {
+        controlHtml = `<div class="input-wrap no-icon"><input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="text" maxlength="12" inputmode="numeric" placeholder="${esc(f.placeholder || "12-digit Aadhaar")}" oninput="handleAadhaarLive(this)" /><span class="aadhaar-status-icon hidden" id="${esc(id)}_icon"></span></div>`;
+      } else if (f.field_type === "photo") {
+        controlHtml = buildPhotoControlHtml(id, f, "");
+      } else if (f.field_type === "vehicle_no") {
+        controlHtml = `<div class="input-wrap no-icon"><input id="${esc(id)}" data-field-key="${esc(f.field_key)}" class="mono uppercase" type="text" placeholder="${esc(f.placeholder || "UP78AB1234")}" oninput="this.value=this.value.replace(/\\s+/g,'').toUpperCase()" /></div>`;
+      } else if (f.field_type === "tel") {
+        controlHtml = `<div class="input-wrap no-icon"><input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="tel" maxlength="10" inputmode="numeric" placeholder="${esc(f.placeholder || "10-digit mobile")}" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,10)" /></div>`;
+      } else {
+        const inputType = ["number", "date"].includes(f.field_type) ? f.field_type : "text";
+        controlHtml = `<div class="input-wrap no-icon"><input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="${inputType}" placeholder="${esc(f.placeholder || "")}" /></div>`;
+      }
+      return `<div class="field ${spanClass}" id="eu_wrap_${esc(f.field_key)}"${permAttr}>
+        <label for="${esc(id)}">${esc(f.label)}</label>
+        <div class="dyn-control-host">${controlHtml}</div>
+      </div>`;
+    };
+
+    grid.innerHTML = regularFields.map(renderEuField).join("") +
+      (photoFields.length ? `<div class="photo-fields-row full-span">${photoFields.map(renderEuField).join("")}</div>` : "");
+    enhanceAllSelects(grid);
+
+    const resolveFieldVal = (key) => {
+      if (key === "full_name") return u.full_name || "";
+      if (key === "mobile") return u.mobile || "";
+      if (key === "department" || key === "dept" || key === "section") return u.department || extra.department || "";
+      if (key === "designation") return u.designation || extra.designation || "";
+      if (key === "firm_id") {
+        if (u.firm_id) {
+          const fObj = state.firms.find((fm) => Number(fm.id) === Number(u.firm_id));
+          return fObj ? fObj.firm_name : String(u.firm_id);
+        }
+        return extra.firm_id || "";
+      }
+      if (key === "vehicle_no") return primaryVeh.vehicle_no || extra.vehicle_no || "";
+      if (key === "vehicle_type") return primaryVeh.vehicle_type || extra.vehicle_type || "";
+      if (key === "vehicle_model") return primaryVeh.vehicle_model || extra.vehicle_model || "";
+      if (key === "dl_no") return primaryVeh.dl_no || extra.dl_no || "";
+      return extra[key] ?? "";
+    };
+
+    // First set category so taxonomy cascade builds matching options
+    const catEl = $("eu_dyn_category");
+    if (catEl) {
+      catEl.value = resolveFieldVal("category");
+      if (catEl.tagName === "SELECT") syncCustomSelect(catEl);
+    }
+    if (typeof applyTaxonomyCascade === "function") applyTaxonomyCascade("eu_dyn_", grid);
+
+    allFields.forEach((f) => {
+      const el = $(`eu_dyn_${f.field_key}`);
+      if (!el) return;
+      const val = resolveFieldVal(f.field_key);
+      if (f.field_type === "photo") {
+        if (val) setEditModalPhotoPreview(el.id, val);
+        return;
+      }
+      if (val !== "" && val !== null && val !== undefined) {
+        if (el.tagName === "SELECT" && ![...el.options].some((o) => o.value === String(val))) {
+          const opt = document.createElement("option");
+          opt.value = String(val);
+          opt.textContent = String(val);
+          el.appendChild(opt);
+        }
+        el.value = String(val);
+        if (el.tagName === "SELECT") syncCustomSelect(el);
+      }
+    });
+
+    grid.querySelectorAll("input, select, textarea").forEach((inp) => {
+      inp.addEventListener("change", () => {
+        if (typeof applyTaxonomyCascade === "function") applyTaxonomyCascade("eu_dyn_", grid);
+        if (typeof balanceGridColumns === "function") balanceGridColumns(grid);
+      });
+    });
+    if (typeof balanceGridColumns === "function") balanceGridColumns(grid);
+
+    // Lazy-load photos if stored on server but stripped from initial list
+    if ((u.has_rider_photo && !extra.rider_photo) || (u.has_vehicle_photo && !extra.vehicle_photo)) {
+      apiFetch(`/api/users/${u.id}/photos`).then((pRes) => {
+        userPhotoCache[u.id] = pRes;
+        if (pRes.rider_photo && $("eu_dyn_rider_photo")) setEditModalPhotoPreview("eu_dyn_rider_photo", pRes.rider_photo);
+        if (pRes.vehicle_photo && $("eu_dyn_vehicle_photo")) setEditModalPhotoPreview("eu_dyn_vehicle_photo", pRes.vehicle_photo);
+      }).catch(() => {});
+    }
   }
+
+  // Populate Multi-Scope Approval Authority
+  let permsObj = {};
+  try { permsObj = JSON.parse(u.permissions_json || "{}"); } catch { permsObj = {}; }
+  const savedScope = extra.approval_scope || null;
+  const isEnabled = savedScope ? !!savedScope.enabled : (u.role === "SUPERVISOR" || !!permsObj.approve_requests);
+  euApprovalScope = {
+    enabled: isEnabled,
+    categories: savedScope?.categories ? [...savedScope.categories] : (isEnabled ? ["ALL"] : []),
+    departments: savedScope?.departments ? [...savedScope.departments] : (u.department ? [u.department] : []),
+    firm_ids: savedScope?.firm_ids ? [...savedScope.firm_ids] : (u.firm_id ? [String(u.firm_id)] : [])
+  };
+  if ($("eu-approval-enabled")) $("eu-approval-enabled").checked = isEnabled;
+  const apSection = $("eu-approval-section");
+  if (apSection) apSection.classList.toggle("hidden", u.username === "admin");
+  toggleEditApprovalScopeUI();
+
   const delBtn = $("edit-user-delete-btn");
   if (delBtn) delBtn.classList.toggle("hidden", u.username === "admin");
   $("edit-user-modal").classList.remove("hidden");
@@ -558,7 +759,7 @@ function closeEditUserModal() {
 
 async function deleteUserFromModal() {
   const userId = Number($("edit-user-id").value);
-  const name = $("edit-user-name").value || "this user";
+  const name = $("eu_dyn_full_name")?.value || "this user";
   closeEditUserModal();
   await deleteUser(userId, name);
 }
@@ -566,23 +767,52 @@ async function deleteUserFromModal() {
 async function handleSaveEditUser(e) {
   e.preventDefault();
   const userId = $("edit-user-id").value;
+  const grid = $("edit-user-dyn-grid");
+  const allValues = {};
+  if (grid) {
+    grid.querySelectorAll("[data-field-key]").forEach((el) => {
+      const k = el.dataset.fieldKey;
+      if (k) allValues[k] = getFieldValue(el);
+    });
+  }
+
+  const coreKeys = new Set(["full_name", "mobile", "designation", "department", "firm_id", "category", "vehicle_no", "vehicle_type", "vehicle_model", "dl_no", "vehicle_photo"]);
+  const extraData = {};
+  for (const [k, v] of Object.entries(allValues)) {
+    if (!coreKeys.has(k)) extraData[k] = v;
+  }
+
   const payload = {
-    full_name: $("edit-user-name").value.trim(),
-    mobile: $("edit-user-mobile").value.trim(),
-    category: $("edit-user-category")?.value.trim() || "",
-    designation: $("edit-user-desig").value.trim(),
-    department: $("edit-user-dept").value.trim(),
-    firm_id: $("edit-user-firm")?.value || null,
+    full_name: (allValues.full_name || "").trim(),
+    mobile: (allValues.mobile || "").trim(),
+    category: (allValues.category || "").trim(),
+    designation: (allValues.designation || "").trim(),
+    department: (allValues.department || "").trim(),
+    firm_id: allValues.firm_id || null,
     username: $("edit-user-username").value.trim(),
-    password: $("edit-user-pass").value.trim()
+    password: $("edit-user-pass").value.trim(),
+    extra_data: extraData,
+    approval_scope: euApprovalScope
   };
+
+  if (allValues.vehicle_no) {
+    payload.vehicle = {
+      vehicle_no: allValues.vehicle_no,
+      vehicle_type: allValues.vehicle_type || "2W",
+      vehicle_model: allValues.vehicle_model || "",
+      dl_no: allValues.dl_no || "",
+      vehicle_photo: allValues.vehicle_photo || ""
+    };
+  }
+
   try {
     await apiFetch(`/api/admin/users/${userId}`, {
       method: "PATCH",
       body: JSON.stringify(payload)
     });
+    delete userPhotoCache[userId];
     closeEditUserModal();
-    showToast("User updated successfully!", "success");
+    showToast("User details & approval scope updated!", "success");
     await loadAdminWorkspace();
   } catch (err) {
     showToast(err.message, "error");

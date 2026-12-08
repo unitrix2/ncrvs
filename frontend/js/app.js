@@ -87,6 +87,8 @@ async function init() {
   closeEditUserModal,
   deleteUserFromModal,
   handleSaveEditUser,
+  toggleEditApprovalScopeUI,
+  toggleScopeChip,
   selectPermRole,
   saveRolePermissions,
   moveNavOrderItem,

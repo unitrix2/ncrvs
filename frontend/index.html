@@ -3115,61 +3115,20 @@
 
   <!-- ==================== MODAL: EDIT USER & PASSWORD ==================== -->
   <div id="edit-user-modal" class="modal-backdrop hidden">
-    <div class="modal-card">
+    <div class="modal-card modal-lg" style="max-width:780px;">
       <div class="modal-head">
         <div>
-          <h3>Edit User &amp; Password</h3>
-          <span class="muted-sm" id="edit-user-lbl">Super Admin Full Control</span>
+          <h3>Edit User Details &amp; Approval Authority</h3>
+          <span class="muted-sm" id="edit-user-lbl">Complete profile, vehicle, photos &amp; approval scope</span>
         </div>
         <button type="button" class="btn-close" onclick="closeEditUserModal()">&times;</button>
       </div>
-      <form onsubmit="handleSaveEditUser(event)">
+      <form onsubmit="handleSaveEditUser(event)" novalidate>
         <input type="hidden" id="edit-user-id" value="" />
-        <div class="grid-2">
+        <div id="edit-user-dyn-grid" class="dyn-grid"></div>
+        <div class="grid-2" style="margin-top:0.95rem;">
           <div class="field">
-            <label for="edit-user-name">Full Name</label>
-            <div class="input-wrap no-icon">
-              <input id="edit-user-name" type="text" placeholder="Full Name" />
-            </div>
-          </div>
-          <div class="field">
-            <label for="edit-user-mobile">Mobile Number</label>
-            <div class="input-wrap no-icon">
-              <input id="edit-user-mobile" type="tel" maxlength="10" placeholder="10-digit mobile" />
-            </div>
-          </div>
-        </div>
-        <div class="field">
-          <label for="edit-user-category">Category (Master List)</label>
-          <div class="input-wrap no-icon">
-            <select id="edit-user-category" onchange="onModalCategoryChange('edit-user')"></select>
-          </div>
-        </div>
-        <div class="grid-2">
-          <div class="field">
-            <label for="edit-user-dept">Section / Department</label>
-            <div class="input-wrap no-icon">
-              <select id="edit-user-dept"></select>
-            </div>
-          </div>
-          <div class="field">
-            <label for="edit-user-desig">Designation</label>
-            <div class="input-wrap no-icon">
-              <select id="edit-user-desig"></select>
-            </div>
-          </div>
-        </div>
-        <div class="field">
-          <label for="edit-user-firm">Assigned Contractor Firm (Optional &mdash; for Verification Authority)</label>
-          <div class="input-wrap no-icon">
-            <select id="edit-user-firm">
-              <option value="">None (No Firm Linked)</option>
-            </select>
-          </div>
-        </div>
-        <div class="grid-2">
-          <div class="field">
-            <label for="edit-user-username">Username</label>
+            <label for="edit-user-username">Login Username</label>
             <div class="input-wrap no-icon">
               <input id="edit-user-username" type="text" placeholder="Username" />
             </div>
@@ -3181,7 +3140,41 @@
             </div>
           </div>
         </div>
-        <div class="modal-actions" style="justify-content: space-between;">
+
+        <div class="eu-approval-section" id="eu-approval-section">
+          <div class="eu-approval-head">
+            <div class="eu-approval-title-wrap">
+              <span class="eu-approval-ico">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+              </span>
+              <div>
+                <h4>Approval Authority &amp; Scope</h4>
+                <p>Assign multi-category, cross-department &amp; multi-firm approval rights to this user.</p>
+              </div>
+            </div>
+            <label class="switch-toggle" title="Enable / Disable Approval Authority">
+              <input type="checkbox" id="eu-approval-enabled" onchange="toggleEditApprovalScopeUI()" />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div id="eu-approval-body" class="eu-approval-body hidden">
+            <div class="eu-scope-group">
+              <div class="eu-scope-lbl">1. Approve Categories <small>(Multi-select)</small></div>
+              <div id="eu-scope-categories" class="eu-scope-chips"></div>
+            </div>
+            <div class="eu-scope-group">
+              <div class="eu-scope-lbl">2. Approve Departments / Sections <small>(Multi-select · e.g. C&amp;W + Electrical)</small></div>
+              <div id="eu-scope-departments" class="eu-scope-chips"></div>
+            </div>
+            <div class="eu-scope-group">
+              <div class="eu-scope-lbl">3. Approve Contractor Firms <small>(Multi-select · Optional)</small></div>
+              <div id="eu-scope-firms" class="eu-scope-chips"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions" style="justify-content: space-between; margin-top: 1.15rem;">
           <button type="button" id="edit-user-delete-btn" class="btn-secondary"
             style="background:rgba(244,63,94,0.14);border-color:rgba(244,63,94,0.35);color:#fda4af;"
             onclick="deleteUserFromModal()">Delete User</button>

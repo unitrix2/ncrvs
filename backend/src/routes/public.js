@@ -48,9 +48,26 @@ export async function handlePublicRoutes({ request, env, url, path, secret }) {
 
       if (path === "/api/public/supervisors" && request.method === "GET") {
         const { results } = await env.DB.prepare(
-          "SELECT id, full_name, designation, department FROM users WHERE role = 'SUPERVISOR' AND is_active = 1 ORDER BY full_name ASC"
+          "SELECT id, full_name, role, designation, department, firm_id, permissions_json, extra_data_json FROM users WHERE is_active = 1 ORDER BY full_name ASC"
         ).all();
-        return jsonResponse({ ok: true, supervisors: results || [] });
+        const supervisors = (results || [])
+          .map((u) => {
+            const perms = safeJsonParse(u.permissions_json, {});
+            const extra = safeJsonParse(u.extra_data_json, {});
+            const scope = extra.approval_scope || null;
+            const isApprover = u.role === "SUPERVISOR" || !!perms.approve_requests || !!(scope && scope.enabled);
+            if (!isApprover || u.role === "SUPER_ADMIN") return null;
+            return {
+              id: u.id,
+              full_name: u.full_name,
+              designation: u.designation,
+              department: u.department,
+              firm_id: u.firm_id,
+              approval_scope: scope
+            };
+          })
+          .filter(Boolean);
+        return jsonResponse({ ok: true, supervisors });
       }
 
       if (path === "/api/public/self-reg-config" && request.method === "GET") {
