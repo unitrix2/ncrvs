@@ -147,12 +147,13 @@ function renderSelfRegFormFields() {
   const regularFields = visibleFields.filter((f) => f.field_type !== "photo");
   const photoFields = visibleFields.filter((f) => f.field_type === "photo");
 
-  const renderSrField = (f, idx, list) => {
+  const renderSrField = (f) => {
     const reqStar = Number(f.is_required) === 1 ? " *" : "";
     const reqAttr = Number(f.is_required) === 1 ? "required" : "";
     const id = `sr_dyn_${f.field_key}`;
-    const isOddLast = f.field_type !== "photo" && (list.length % 2 === 1) && (idx === list.length - 1);
-    const spanClass = (f.field_type === "textarea" || isOddLast) ? "full-span" : "";
+    const isPermFull = f.field_type === "textarea";
+    const spanClass = isPermFull ? "full-span" : "";
+    const permAttr = isPermFull ? ' data-perm-full="1"' : "";
     let opts = [];
     try { opts = JSON.parse(f.options_json || "[]"); } catch { opts = []; }
 
@@ -197,21 +198,22 @@ function renderSelfRegFormFields() {
       </div>`;
     }
 
-    return `<div class="field ${spanClass}" id="sr_wrap_${esc(f.field_key)}">
+    return `<div class="field ${spanClass}" id="sr_wrap_${esc(f.field_key)}"${permAttr}>
       <label for="${esc(id)}">${esc(f.label)}${reqStar}</label>
       <div class="dyn-control-host">${controlHtml}</div>
     </div>`;
   };
 
-  const regHtml = regularFields.map((f, i) => renderSrField(f, i, regularFields)).join("");
+  const regHtml = regularFields.map(renderSrField).join("");
   const photoHtml = photoFields.length
-    ? `<div class="photo-fields-row full-span">${photoFields.map((f, i) => renderSrField(f, i, photoFields)).join("")}</div>`
+    ? `<div class="photo-fields-row full-span">${photoFields.map(renderSrField).join("")}</div>`
     : "";
   grid.innerHTML = regHtml + photoHtml;
 
   enhanceAllSelects(grid);
   applySelfRegConditionalRules();
   applyTaxonomyCascade("sr_dyn_", grid);
+  balanceGridColumns(grid);
   grid.querySelectorAll("input, select, textarea").forEach((inp) => {
     inp.addEventListener("change", () => {
       applySelfRegConditionalRules();
@@ -299,6 +301,7 @@ function applySelfRegConditionalRules() {
       inp.addEventListener("change", applySelfRegConditionalRules);
     });
   }
+  balanceGridColumns($("sr-fields-grid"));
 }
 
 async function handleSignUp(e) {

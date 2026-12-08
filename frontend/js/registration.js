@@ -122,6 +122,7 @@ function renderDynamicRegForm() {
     const reqAttr = isNameField ? "required" : "";
     const id = `dyn_${f.field_key}`;
     const spanClass = f.field_type === "textarea" ? "full-span" : "";
+    const permAttr = f.field_type === "textarea" ? ' data-perm-full="1"' : "";
     let opts = [];
     try { opts = JSON.parse(f.options_json || "[]"); } catch { opts = []; }
 
@@ -170,7 +171,7 @@ function renderDynamicRegForm() {
       </div>`;
     }
 
-    return `<div class="field ${spanClass}" id="field_wrap_${esc(f.field_key)}">
+    return `<div class="field ${spanClass}" id="field_wrap_${esc(f.field_key)}"${permAttr}>
       <label for="${esc(id)}">${esc(f.label)}${reqStar}</label>
       <div class="dyn-control-host">${controlHtml}</div>
     </div>`;
@@ -184,6 +185,7 @@ function renderDynamicRegForm() {
   enhanceAllSelects(grid);
   applyConditionalRules();
   applyTaxonomyCascade("dyn_", grid);
+  balanceGridColumns(grid);
 
   // Bind conditional rules evaluation on any field change
   grid.querySelectorAll("input, select, textarea").forEach((inp) => {
@@ -345,4 +347,5 @@ function applyConditionalRules() {
       inp.addEventListener("change", applyConditionalRules);
     });
   }
+  balanceGridColumns($("dynamic-fields-grid"));
 }

@@ -196,6 +196,7 @@ function applyTaxonomyCascade(prefix, grid) {
     cascadeHost.dataset.taxSig = extraSig;
   }
   triggerApproverRefresh();
+  if (typeof balanceGridColumns === "function") balanceGridColumns(grid);
 }
 
 let masterTreePath = []; // array of { type: 'node'|'item', id, label }

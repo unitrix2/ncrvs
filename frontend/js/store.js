@@ -46,3 +46,37 @@ const ncrvsStore = {
     });
   }
 };
+
+// Smart 2-column form balancer: fills both columns cleanly and stretches any trailing orphan field
+function balanceGridColumns(grid) {
+  if (!grid) return;
+  const items = Array.from(grid.children).filter(
+    (el) => !el.classList.contains("hidden") && !el.classList.contains("photo-fields-row")
+  );
+  items.forEach((el) => {
+    if (el.dataset.permFull !== "1") el.classList.remove("full-span");
+  });
+
+  let col = 0;
+  for (let i = 0; i < items.length; i++) {
+    const el = items[i];
+    if (el.classList.contains("full-span")) {
+      if (col === 1 && i > 0) {
+        items[i - 1].classList.add("full-span");
+      }
+      col = 0;
+    } else {
+      col = (col + 1) % 2;
+    }
+  }
+  if (col === 1 && items.length > 0) {
+    items[items.length - 1].classList.add("full-span");
+  }
+
+  const photoRow = grid.querySelector(".photo-fields-row");
+  if (photoRow) {
+    const visiblePhotos = Array.from(photoRow.children).filter((el) => !el.classList.contains("hidden"));
+    visiblePhotos.forEach((el) => el.classList.remove("full-span"));
+    if (visiblePhotos.length === 1) visiblePhotos[0].classList.add("full-span");
+  }
+}
