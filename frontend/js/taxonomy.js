@@ -21,10 +21,11 @@ function applyTaxonomyCascade(prefix, grid) {
   if (!grid || !state.masterTaxonomy?.nodes) return;
   const catSel = $(`${prefix}category`);
   const isSelfReg = prefix === "sr_dyn_";
-  const wrapPrefix = isSelfReg ? "sr_wrap_" : "field_wrap_";
+  const isEditModal = prefix === "eu_dyn_";
+  const wrapPrefix = isSelfReg ? "sr_wrap_" : isEditModal ? "eu_wrap_" : "field_wrap_";
   const triggerApproverRefresh = () => {
     if (isSelfReg) applySelfRegConditionalRules();
-    else applyConditionalRules();
+    else if (!isEditModal) applyConditionalRules();
   };
 
   // If this role's form has no Category selector (e.g. GUARD / SUPERVISOR), use Railway Staff options for dept/desig
@@ -129,6 +130,7 @@ function applyTaxonomyCascade(prefix, grid) {
     cascadeHost = document.createElement("div");
     cascadeHost.id = `${prefix}cascade_extra_host`;
     cascadeHost.className = "full-span";
+    cascadeHost.dataset.permFull = "1";
     cascadeHost.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0.85rem;";
     const catWrap = $(`${wrapPrefix}category`);
     if (catWrap && catWrap.parentNode === grid) {
@@ -143,6 +145,7 @@ function applyTaxonomyCascade(prefix, grid) {
     cascadeHost.dataset.taxSig = "";
     cascadeHost.classList.add("hidden");
     triggerApproverRefresh();
+    if (typeof balanceGridColumns === "function") balanceGridColumns(grid);
     return;
   }
 

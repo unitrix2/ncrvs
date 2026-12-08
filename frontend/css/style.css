@@ -1942,6 +1942,7 @@ html, body {
 .modal-card.modal-lg {
   display: flex;
   flex-direction: column;
+  max-height: min(88vh, 88dvh);
   padding: 0;
   overflow: hidden;
 }

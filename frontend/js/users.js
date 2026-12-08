@@ -714,6 +714,25 @@ function openEditUserModal(userId) {
       }
     });
 
+    // Re-run cascade once department/other parent values are populated so nested sub-fields (e.g. Dept -> Designation) also sync
+    if (typeof applyTaxonomyCascade === "function") {
+      applyTaxonomyCascade("eu_dyn_", grid);
+      ["department", "designation", "firm_id"].forEach((k) => {
+        const el = $(`eu_dyn_${k}`);
+        const val = resolveFieldVal(k);
+        if (el && val) {
+          if (el.tagName === "SELECT" && ![...el.options].some((o) => o.value === String(val))) {
+            const opt = document.createElement("option");
+            opt.value = String(val);
+            opt.textContent = String(val);
+            el.appendChild(opt);
+          }
+          el.value = String(val);
+          if (el.tagName === "SELECT") syncCustomSelect(el);
+        }
+      });
+    }
+
     grid.querySelectorAll("input, select, textarea").forEach((inp) => {
       inp.addEventListener("change", () => {
         if (typeof applyTaxonomyCascade === "function") applyTaxonomyCascade("eu_dyn_", grid);
