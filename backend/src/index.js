@@ -1085,11 +1085,33 @@ export default {
           );
         }
 
+        const aadhaarNo = String(data.aadhaar_no || "").replace(/\D/g, "");
+        if (mobile) {
+          const dupMobUser = await env.DB.prepare("SELECT id, full_name FROM users WHERE mobile = ? LIMIT 1").bind(mobile).first();
+          if (dupMobUser) {
+            return jsonResponse({ ok: false, error: `Mobile number '${mobile}' is already registered.` }, 409);
+          }
+          const dupMobReq = await env.DB.prepare("SELECT request_code FROM self_registration_requests WHERE mobile = ? AND status = 'PENDING' LIMIT 1").bind(mobile).first();
+          if (dupMobReq) {
+            return jsonResponse({ ok: false, error: `A pending request (${dupMobReq.request_code}) already exists for mobile ${mobile}.` }, 409);
+          }
+        }
+        if (aadhaarNo) {
+          const dupAadUser = await env.DB.prepare("SELECT id FROM users WHERE json_extract(extra_data_json, '$.aadhaar_no') = ? LIMIT 1").bind(aadhaarNo).first();
+          if (dupAadUser) {
+            return jsonResponse({ ok: false, error: `Aadhaar number is already registered with another user.` }, 409);
+          }
+          const dupAadReq = await env.DB.prepare("SELECT request_code FROM self_registration_requests WHERE status = 'PENDING' AND json_extract(extra_data_json, '$.aadhaar_no') = ? LIMIT 1").bind(aadhaarNo).first();
+          if (dupAadReq) {
+            return jsonResponse({ ok: false, error: `A pending request (${dupAadReq.request_code}) already exists for this Aadhaar number.` }, 409);
+          }
+        }
+
         const coreKeys = new Set(["full_name", "mobile", "vehicle_no", "vehicle_type", "department", "designation", "password"]);
         const extraData = {};
         for (const [k, v] of Object.entries(data)) {
           if (!coreKeys.has(k) && v !== undefined && v !== null && String(v).trim() !== "") {
-            extraData[k] = String(v).trim();
+            extraData[k] = k === "aadhaar_no" ? aadhaarNo : String(v).trim();
           }
         }
         if (isDefaultPass) extraData._must_change_password = 1;
@@ -1553,6 +1575,21 @@ export default {
           return jsonResponse({ ok: false, error: `Username '${username}' already exists.` }, 409);
         }
 
+        if (mobile) {
+          const dupMob = await env.DB.prepare("SELECT id, full_name FROM users WHERE mobile = ? LIMIT 1").bind(mobile).first();
+          if (dupMob) {
+            return jsonResponse({ ok: false, error: `Mobile number '${mobile}' is already registered to ${dupMob.full_name}.` }, 409);
+          }
+        }
+
+        const aadhaarNo = String(data.aadhaar_no || "").replace(/\D/g, "");
+        if (aadhaarNo) {
+          const dupAad = await env.DB.prepare("SELECT id, full_name FROM users WHERE json_extract(extra_data_json, '$.aadhaar_no') = ? LIMIT 1").bind(aadhaarNo).first();
+          if (dupAad) {
+            return jsonResponse({ ok: false, error: `Aadhaar number '${aadhaarNo}' is already registered to ${dupAad.full_name}.` }, 409);
+          }
+        }
+
         if (vehicleNo) {
           const dupVeh = await env.DB.prepare("SELECT id FROM vehicles WHERE vehicle_no = ?").bind(vehicleNo).first();
           if (dupVeh) {
@@ -1564,7 +1601,7 @@ export default {
         const extraData = {};
         for (const [k, v] of Object.entries(data)) {
           if (!coreKeys.has(k) && v !== undefined && v !== null && String(v).trim() !== "") {
-            extraData[k] = k === "vehicle_no" ? vehicleNo : String(v).trim();
+            extraData[k] = k === "vehicle_no" ? vehicleNo : (k === "aadhaar_no" ? aadhaarNo : String(v).trim());
           }
         }
 
@@ -1668,6 +1705,10 @@ export default {
         const nextRole = body.role !== undefined ? String(body.role).trim().toUpperCase() : existing.role;
         const nextFullName = body.full_name !== undefined ? String(body.full_name).trim() || existing.full_name : existing.full_name;
         const nextMobile = body.mobile !== undefined ? String(body.mobile).replace(/\D/g, "") : existing.mobile;
+        if (body.mobile !== undefined && nextMobile !== "" && nextMobile !== existing.mobile) {
+          const dupMob = await env.DB.prepare("SELECT id, full_name FROM users WHERE mobile = ? AND id != ? LIMIT 1").bind(nextMobile, userId).first();
+          if (dupMob) return jsonResponse({ ok: false, error: `Mobile number '${nextMobile}' is already registered to ${dupMob.full_name}.` }, 409);
+        }
         const nextDesig = body.designation !== undefined ? String(body.designation).trim() : existing.designation;
         const nextDept = body.department !== undefined ? String(body.department).trim() : existing.department;
         const nextFirmId = body.firm_id !== undefined ? (body.firm_id ? Number(body.firm_id) : null) : existing.firm_id;
