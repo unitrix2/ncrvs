@@ -8,6 +8,12 @@ const state = {
   user: null,
   roles: [],
   firms: [],
+  masterLists: {
+    categories: ["Railway Staff", "Contractor Staff", "Officer", "Visitor", "Vendor"],
+    departments: ["C&W", "Electrical", "AC", "Mechanical", "Operating", "S&T", "Safety", "Security"],
+    designations: ["SSE", "JE", "Technician", "Helper", "Supervisor", "Guard", "Driver", "Contractor Staff", "Vendor"],
+    vehicle_types: ["2W", "4W", "EV", "Commercial"]
+  },
   activeRegRole: "GUARD",
   activeBuilderRole: "GUARD",
   fieldsByRole: {},
@@ -176,7 +182,7 @@ function showDashboard(user) {
   const canStickers = isSuper || !!perms.print_stickers;
   const canAuditLogs = isSuper || !!perms.view_audit_logs;
   const canReports = canGateLogs || canAuditLogs;
-  const canRiderScan = user.role === "RIDER" || isSuper || !!perms.rider_self_scan || !canGateControl;
+  const canRiderScan = isSuper || (perms.rider_self_scan !== false);
 
   const setTabVis = (tab, show) => {
     const btn = document.querySelector(`.sb-item[data-tab="${tab}"]`);
@@ -193,6 +199,9 @@ function showDashboard(user) {
   setTabVis("builder", canBuilder);
   applySidebarNavOrder(perms.nav_order);
 
+  $("rider-switch-gate-btn")?.classList.toggle("hidden", !canGateControl);
+  $("gate-switch-self-btn")?.classList.toggle("hidden", !canRiderScan);
+
   const auditBtn = document.querySelector('.cp-tab[data-rep="audit"]');
   if (auditBtn) auditBtn.classList.toggle("hidden", !canAuditLogs);
   const gateBtn = document.querySelector('.cp-tab[data-rep="gate"]');
@@ -206,7 +215,7 @@ function showDashboard(user) {
   }
 
   const savedCp = localStorage.getItem("ncrvs_active_cp_tab");
-  if (savedCp && ["roles", "fields", "permissions", "selfreg", "firms", "export", "gatepolicy"].includes(savedCp)) {
+  if (savedCp && ["roles", "fields", "permissions", "selfreg", "firms", "masterlists", "export", "gatepolicy"].includes(savedCp)) {
     switchControlPanelTab(savedCp);
   }
   const savedStk = localStorage.getItem("ncrvs_active_stk_tab");
@@ -218,13 +227,13 @@ function showDashboard(user) {
   const savedBtn = savedTab ? document.querySelector(`.sb-item[data-tab="${savedTab}"]`) : null;
   const savedScrollY = Number(sessionStorage.getItem("ncrvs_scroll_y") || 0);
 
-  const bootJobs = [];
+  const bootJobs = [loadMasterLists()];
   if (isSuper) bootJobs.push(loadAdminWorkspace());
   if (canApprove) bootJobs.push(loadApprovals());
   if (canReports) bootJobs.push(loadReportExportSettings());
   if (canGateControl) bootJobs.push(loadGateDashboard());
 
-  const defaultTab = perms.default_tab || (user.role === "GUARD" ? "gate" : user.role === "RIDER" ? "rider-scan" : "");
+  const defaultTab = perms.default_tab || (user.role === "GUARD" ? "gate" : "rider-scan");
   if (savedTab && savedBtn && !savedBtn.classList.contains("hidden")) {
     switchDashTab(savedTab);
   } else if (defaultTab) {
@@ -361,7 +370,7 @@ function switchControlPanelTab(cpTab) {
   document.querySelectorAll(".cp-tab[data-cp]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.cp === cpTab);
   });
-  ["roles", "fields", "permissions", "selfreg", "firms", "export", "gatepolicy"].forEach((t) => {
+  ["roles", "fields", "permissions", "selfreg", "firms", "masterlists", "export", "gatepolicy"].forEach((t) => {
     const el = $(`cp-pane-${t}`);
     if (el) el.classList.toggle("hidden", t !== cpTab);
   });
@@ -372,6 +381,8 @@ function switchControlPanelTab(cpTab) {
     loadSelfRegAdminSettings();
   } else if (cpTab === "firms") {
     renderFirmsGrid();
+  } else if (cpTab === "masterlists") {
+    renderMasterListsUI();
   } else if (cpTab === "export") {
     loadExportAdminSettings();
   } else if (cpTab === "gatepolicy") {
@@ -597,6 +608,36 @@ function renderDynamicRegForm() {
   applyConditionalRules();
 }
 
+function getMasterListKeyForField(fieldKey) {
+  const k = String(fieldKey || "").toLowerCase();
+  if (k === "category" || k === "staff_category") return "categories";
+  if (k === "department" || k === "dept" || k === "section") return "departments";
+  if (k === "designation") return "designations";
+  if (k === "vehicle_type") return "vehicle_types";
+  return null;
+}
+
+function getMergedMasterOptions(fieldKey, rawOpts = []) {
+  const mk = getMasterListKeyForField(fieldKey);
+  if (!mk) return rawOpts;
+  const master = state.masterLists?.[mk] || [];
+  const merged = [];
+  const seen = new Set();
+  let hasOther = false;
+  [...master, ...rawOpts].forEach((item) => {
+    const val = String(item || "").trim();
+    if (!val) return;
+    if (/^other$/i.test(val)) { hasOther = true; return; }
+    const low = val.toLowerCase();
+    if (!seen.has(low)) {
+      seen.add(low);
+      merged.push(val);
+    }
+  });
+  if (hasOther || mk !== "vehicle_types") merged.push("Other");
+  return merged;
+}
+
 function buildDynamicControlHtml(f, overrideMode = null, overrideOptions = null, overridePlaceholder = null, overrideReq = null, prefix = "dyn_") {
   const id = `${prefix}${f.field_key}`;
   const mode = overrideMode || f.field_type;
@@ -607,6 +648,7 @@ function buildDynamicControlHtml(f, overrideMode = null, overrideOptions = null,
   if (!Array.isArray(opts)) {
     try { opts = JSON.parse(f.options_json || "[]"); } catch { opts = []; }
   }
+  opts = getMergedMasterOptions(f.field_key, opts);
 
   if (mode === "select") {
     return `<div class="input-wrap no-icon">
@@ -793,6 +835,7 @@ async function handleCreateUser(e) {
       body: JSON.stringify({ role: state.activeRegRole, data: payload })
     });
     showToast(`Registered ${res.user.full_name} (@${res.user.username})`, "success");
+    autoLearnMasterValues(payload);
     renderDynamicRegForm();
     await loadAdminWorkspace();
   } catch (err) {
@@ -1088,7 +1131,7 @@ function isContractorUser(u) {
   if (u.firm_id) return true;
   try {
     const extra = JSON.parse(u.extra_data_json || "{}");
-    return String(extra.category || "").toLowerCase() === "contractor";
+    return /contractor/i.test(String(extra.category || ""));
   } catch {
     return false;
   }
@@ -1798,14 +1841,14 @@ function buildFilteredApproverOptions(prefix) {
   const allApprovers = getApproversList();
   let filtered = [];
 
-  if (catVal === "contractor") {
+  if (/contractor/i.test(catVal)) {
     if (deptVal) {
       const firmObj = getFirmsList().find((f) => f.firm_name.toLowerCase() === deptVal.toLowerCase() || String(f.id) === deptVal);
       if (firmObj) {
         filtered = allApprovers.filter((a) => Number(a.firm_id) === Number(firmObj.id));
       }
     }
-  } else if (catVal === "railway staff" || catVal === "officer") {
+  } else if (/railway|officer/i.test(catVal)) {
     if (deptVal) {
       const railApprovers = allApprovers.filter((a) => !a.firm_id);
       filtered = railApprovers.filter((a) => String(a.department || "").toLowerCase().includes(deptVal.toLowerCase()));
@@ -1817,8 +1860,8 @@ function buildFilteredApproverOptions(prefix) {
 
   let placeholder = "Select Approver";
   if (!catVal) placeholder = "Select Category first";
-  else if (!deptVal && (catVal === "contractor" || catVal === "railway staff" || catVal === "officer")) {
-    placeholder = catVal === "contractor" ? "Select Firm first" : "Select Department first";
+  else if (!deptVal && (/contractor|railway|officer/i.test(catVal))) {
+    placeholder = /contractor/i.test(catVal) ? "Select Firm first" : "Select Department first";
   }
 
   let html = `<option value="">${placeholder}</option>`;
@@ -1837,6 +1880,9 @@ async function loadSelfRegConfig() {
     const s = res.settings || {};
     selfRegFieldsCache = res.fields || [];
     selfRegFirmsCache = res.firms || [];
+    if (res.master_lists && typeof res.master_lists === "object") {
+      state.masterLists = { ...state.masterLists, ...res.master_lists };
+    }
     selfRegApproversCache = res.approvers || res.supervisors || [];
     selfRegShowApprover = s.self_reg_show_supervisor !== false;
     selfRegApproverAdminMode = s.self_reg_approver_admin_mode || "none";
@@ -3823,6 +3869,7 @@ async function exportAllReportsWorkbook() {
 
 // ==================== GRANULAR PERMISSIONS SYSTEM ====================
 const PERMISSION_CATALOG = [
+  { key: "rider_self_scan", group: "tabs", label: "My Pass & Self Gate Scan", desc: "Scan Gate QR with GPS for own vehicle Entry/Exit" },
   { key: "view_overview", group: "tabs", label: "Overview Dashboard", desc: "Access summary home & quick stats" },
   { key: "gate_scan", group: "tabs", label: "Gate Control & QR Scanner", desc: "Scan QR passes, mark Entry/Exit & view Inside Depot / Live Feed" },
   { key: "register_users", group: "tabs", label: "User Registration", desc: "Create new users and attach vehicles" },
@@ -4538,6 +4585,7 @@ function renderCategorySwatches() {
   const host = $("stk-cat-swatches");
   const editor = $("stk-cat-editor");
   const cats = new Set(Object.keys(stickerCatColors).filter((k) => k !== "Default"));
+  (state.masterLists?.categories || []).forEach((c) => { if (c && !/^other$/i.test(c)) cats.add(c); });
   stickerVehiclesCache.forEach((v) => { if (v.category) cats.add(v.category); });
   const list = [...cats, "Default"];
   const isBW = ($("stk-color-mode")?.value || "COLOR") === "BW";
@@ -4583,6 +4631,7 @@ function populateSheetInkCategories() {
   if (!sel) return;
   const prev = sel.value;
   const cats = new Set(Object.keys(stickerCatColors).filter((k) => k !== "Default"));
+  (state.masterLists?.categories || []).forEach((c) => { if (c && !/^other$/i.test(c)) cats.add(c); });
   stickerVehiclesCache.forEach((v) => { if (v.category) cats.add(v.category); });
   const list = [...cats, "Default"];
   sel.innerHTML = list.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
@@ -6724,6 +6773,135 @@ async function handleSaveGatePolicy(e) {
   }
 }
 
+// ==================== UNIFIED MASTER LISTS (SINGLE SOURCE OF TRUTH) ====================
+async function loadMasterLists() {
+  try {
+    const res = await apiFetch("/api/master-lists");
+    if (res.master_lists && typeof res.master_lists === "object") {
+      state.masterLists = { ...state.masterLists, ...res.master_lists };
+      renderMasterListsUI();
+      renderCategorySwatches();
+      populateSheetInkCategories();
+    }
+  } catch {}
+}
+
+function renderMasterListsUI() {
+  const host = $("master-lists-host");
+  if (!host) return;
+  const sections = [
+    { key: "categories", title: "Staff / Vehicle Categories", hint: "Syncs with Registration, Self-Reg, Approvals, Gate & Sticker Colors" },
+    { key: "departments", title: "Departments / Sections", hint: "Syncs with Railway Staff / Supervisor / Registration forms & filters" },
+    { key: "designations", title: "Designations / Posts", hint: "Syncs with Registration, Self-Reg & Directory cards" },
+    { key: "vehicle_types", title: "Vehicle Types", hint: "Syncs with Vehicle registration & Sticker Print Studio" }
+  ];
+  host.innerHTML = sections.map((sec) => {
+    const items = state.masterLists?.[sec.key] || [];
+    return `<div class="cp-role-card" style="padding:1rem;">
+      <div style="margin-bottom:0.65rem;">
+        <h4 style="margin:0 0 0.2rem;font-size:0.95rem;">${esc(sec.title)}</h4>
+        <p class="muted-sm" style="margin:0;">${esc(sec.hint)}</p>
+      </div>
+      <div style="display:flex;gap:0.45rem;margin-bottom:0.7rem;">
+        <input id="ml-add-${sec.key}" type="text" placeholder="Add new item..." style="flex:1;padding:0.42rem 0.65rem;border-radius:9px;border:1px solid var(--border-strong);background:var(--bg-input);color:var(--text);font-size:0.82rem;" onkeydown="if(event.key==='Enter'){event.preventDefault();addMasterListItem('${sec.key}');}" />
+        <button type="button" class="btn-secondary emerald" onclick="addMasterListItem('${sec.key}')">+ Add</button>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
+        ${items.map((it, idx) => `<span class="pass-pill" style="display:inline-flex;align-items:center;gap:0.35rem;padding:0.25rem 0.55rem;">
+          <span>${esc(it)}</span>
+          <button type="button" title="Rename & Sync" style="background:none;border:none;color:var(--amber);cursor:pointer;font-size:0.75rem;padding:0 2px;" onclick="renameMasterListItem('${sec.key}', ${idx})">&#9998;</button>
+          <button type="button" title="Remove" style="background:none;border:none;color:#f87171;cursor:pointer;font-size:0.85rem;padding:0 2px;" onclick="removeMasterListItem('${sec.key}', ${idx})">&times;</button>
+        </span>`).join("")}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function addMasterListItem(listKey) {
+  const inp = $(`ml-add-${listKey}`);
+  const val = (inp?.value || "").trim();
+  if (!val) return;
+  const arr = state.masterLists[listKey] || [];
+  if (arr.some((x) => x.toLowerCase() === val.toLowerCase())) {
+    showToast(`'${val}' already exists in this list.`, "info");
+    return;
+  }
+  arr.push(val);
+  state.masterLists[listKey] = arr;
+  if (inp) inp.value = "";
+  renderMasterListsUI();
+  saveMasterLists();
+}
+
+async function renameMasterListItem(listKey, idx) {
+  const arr = state.masterLists[listKey] || [];
+  const oldVal = arr[idx];
+  if (!oldVal) return;
+  const newVal = await showInAppPrompt({
+    title: "Rename & Sync Everywhere",
+    message: `Rename '${oldVal}' across all dropdowns and existing records:`,
+    defaultValue: oldVal,
+    confirmText: "Rename & Sync"
+  });
+  if (!newVal || !newVal.trim() || newVal.trim() === oldVal) return;
+  const clean = newVal.trim();
+  arr[idx] = clean;
+  state.masterLists[listKey] = arr;
+  if (listKey === "categories" && stickerCatColors[oldVal]) {
+    stickerCatColors[clean] = stickerCatColors[oldVal];
+    delete stickerCatColors[oldVal];
+  }
+  renderMasterListsUI();
+  await saveMasterLists({ list_type: listKey, from: oldVal, to: clean });
+}
+
+function removeMasterListItem(listKey, idx) {
+  const arr = state.masterLists[listKey] || [];
+  arr.splice(idx, 1);
+  state.masterLists[listKey] = arr;
+  renderMasterListsUI();
+  saveMasterLists();
+}
+
+async function autoLearnMasterValues(dataObj) {
+  if (!dataObj || typeof dataObj !== "object") return;
+  for (const [k, v] of Object.entries(dataObj)) {
+    const mk = getMasterListKeyForField(k);
+    const val = String(v || "").trim();
+    if (!mk || !val || /^other$/i.test(val)) continue;
+    const arr = state.masterLists?.[mk] || [];
+    if (!arr.some((x) => x.toLowerCase() === val.toLowerCase())) {
+      try {
+        const res = await apiFetch("/api/admin/master-lists/learn", {
+          method: "POST",
+          body: JSON.stringify({ list_type: mk, value: val })
+        });
+        if (res.master_lists) state.masterLists = res.master_lists;
+      } catch {}
+    }
+  }
+}
+
+async function saveMasterLists(renameObj = null) {
+  try {
+    const body = { ...state.masterLists };
+    if (renameObj) body.rename = renameObj;
+    const res = await apiFetch("/api/admin/master-lists", {
+      method: "PUT",
+      body: JSON.stringify(body)
+    });
+    if (res.master_lists) state.masterLists = res.master_lists;
+    renderMasterListsUI();
+    renderCategorySwatches();
+    populateSheetInkCategories();
+    renderDynamicRegForm();
+    loadSelfRegConfig();
+    showToast(renameObj ? "Renamed & synced across entire app!" : "Master Lists saved & synced everywhere!", "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
   Object.assign(window, {
   setAuthMode,
   togglePassword,
@@ -6832,6 +7010,12 @@ async function handleSaveGatePolicy(e) {
   rotateGateQrSecret,
   fillCurrentGpsForGate,
   handleSaveGatePolicy,
+  loadMasterLists,
+  renderMasterListsUI,
+  addMasterListItem,
+  renameMasterListItem,
+  removeMasterListItem,
+  saveMasterLists,
   loadStickersStudio,
   switchStickerStudioMode,
   setStickerColorMode,

@@ -81,6 +81,41 @@ async function encodeCompactIdToken(vehId, secret) {
   return `${bytesToBase64Url(cipher)}_${bytesToBase64Url(sigFull.slice(0, 4))}`;
 }
 
+const DEFAULT_MASTER_LISTS = {
+  categories: ["Railway Staff", "Contractor Staff", "Officer", "Visitor", "Vendor"],
+  departments: ["C&W", "Electrical", "AC", "Mechanical", "Operating", "S&T", "Safety", "Security"],
+  designations: ["SSE", "JE", "Technician", "Helper", "Supervisor", "Guard", "Driver", "Contractor Staff", "Vendor"],
+  vehicle_types: ["2W", "4W", "EV", "Commercial"]
+};
+
+function parseMasterListArr(raw, fallback) {
+  try {
+    const arr = JSON.parse(raw || "[]");
+    if (Array.isArray(arr) && arr.length) {
+      return [...new Set(arr.map((x) => String(x || "").trim()).filter(Boolean))];
+    }
+  } catch {}
+  return [...fallback];
+}
+
+async function getMasterListsFromSettings(settingsObj) {
+  return {
+    categories: parseMasterListArr(settingsObj.master_categories_json, DEFAULT_MASTER_LISTS.categories),
+    departments: parseMasterListArr(settingsObj.master_departments_json, DEFAULT_MASTER_LISTS.departments),
+    designations: parseMasterListArr(settingsObj.master_designations_json, DEFAULT_MASTER_LISTS.designations),
+    vehicle_types: parseMasterListArr(settingsObj.master_vehicle_types_json, DEFAULT_MASTER_LISTS.vehicle_types)
+  };
+}
+
+async function getMasterLists(db) {
+  const map = {};
+  try {
+    const { results } = await db.prepare("SELECT key, value FROM app_settings WHERE key LIKE 'master_%'").all();
+    for (const r of results || []) map[r.key] = r.value;
+  } catch {}
+  return getMasterListsFromSettings(map);
+}
+
 function haversineMeters(lat1, lon1, lat2, lon2) {
   const R = 6371e3;
   const toRad = (deg) => (deg * Math.PI) / 180;
@@ -362,6 +397,7 @@ export default {
             id, full_name, designation, department, firm_id, role
           }));
 
+        const masterLists = await getMasterListsFromSettings(settings);
         return jsonResponse({
           ok: true,
           settings: {
@@ -373,6 +409,7 @@ export default {
           },
           fields: fields || [],
           firms: firms || [],
+          master_lists: masterLists,
           approvers,
           supervisors: approvers
         });
@@ -1399,6 +1436,78 @@ export default {
         await env.DB.prepare("UPDATE users SET firm_id = NULL WHERE firm_id = ?").bind(firmId).run();
         await env.DB.prepare("DELETE FROM firms WHERE id = ?").bind(firmId).run();
         return jsonResponse({ ok: true });
+      }
+
+      if (path === "/api/master-lists" && request.method === "GET") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const master_lists = await getMasterLists(env.DB);
+        return jsonResponse({ ok: true, master_lists });
+      }
+
+      if (path === "/api/admin/master-lists" && request.method === "PUT") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        const body = await request.json().catch(() => ({}));
+        const keyMap = {
+          categories: "master_categories_json",
+          departments: "master_departments_json",
+          designations: "master_designations_json",
+          vehicle_types: "master_vehicle_types_json"
+        };
+        for (const [prop, dbKey] of Object.entries(keyMap)) {
+          if (Array.isArray(body[prop])) {
+            const clean = [...new Set(body[prop].map((x) => String(x || "").trim()).filter(Boolean))];
+            await env.DB.prepare(
+              "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')"
+            ).bind(dbKey, JSON.stringify(clean)).run();
+          }
+        }
+        if (body.rename && body.rename.list_type && body.rename.from && body.rename.to && body.rename.from !== body.rename.to) {
+          const fromVal = String(body.rename.from).trim();
+          const toVal = String(body.rename.to).trim();
+          if (body.rename.list_type === "categories") {
+            await env.DB.prepare("UPDATE vehicles SET category = ? WHERE category = ?").bind(toVal, fromVal).run();
+            await env.DB.prepare("UPDATE gate_logs SET category = ? WHERE category = ?").bind(toVal, fromVal).run();
+          } else if (body.rename.list_type === "departments") {
+            await env.DB.prepare("UPDATE users SET department = ? WHERE department = ?").bind(toVal, fromVal).run();
+            await env.DB.prepare("UPDATE gate_logs SET department = ? WHERE department = ?").bind(toVal, fromVal).run();
+          } else if (body.rename.list_type === "designations") {
+            await env.DB.prepare("UPDATE users SET designation = ? WHERE designation = ?").bind(toVal, fromVal).run();
+          } else if (body.rename.list_type === "vehicle_types") {
+            await env.DB.prepare("UPDATE vehicles SET vehicle_type = ? WHERE vehicle_type = ?").bind(toVal, fromVal).run();
+            await env.DB.prepare("UPDATE gate_logs SET vehicle_type = ? WHERE vehicle_type = ?").bind(toVal, fromVal).run();
+          }
+        }
+        const master_lists = await getMasterLists(env.DB);
+        return jsonResponse({ ok: true, master_lists });
+      }
+
+      if (path === "/api/admin/master-lists/learn" && request.method === "POST") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const body = await request.json().catch(() => ({}));
+        const listType = String(body.list_type || "");
+        const value = String(body.value || "").trim();
+        const keyMap = {
+          categories: "master_categories_json",
+          departments: "master_departments_json",
+          designations: "master_designations_json",
+          vehicle_types: "master_vehicle_types_json"
+        };
+        if (!keyMap[listType] || !value || /^other$/i.test(value)) {
+          return jsonResponse({ ok: false, error: "Valid list_type and value required." }, 400);
+        }
+        const cur = await getMasterLists(env.DB);
+        const arr = cur[listType] || [];
+        if (!arr.some((x) => x.toLowerCase() === value.toLowerCase())) {
+          arr.push(value);
+          await env.DB.prepare(
+            "INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')"
+          ).bind(keyMap[listType], JSON.stringify(arr)).run();
+        }
+        const master_lists = await getMasterLists(env.DB);
+        return jsonResponse({ ok: true, master_lists });
       }
 
       if (path === "/api/admin/settings" && request.method === "GET") {

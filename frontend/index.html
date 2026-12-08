@@ -784,6 +784,7 @@
             <p>Scan Digital QR Vehicle Passes or lookup Vehicle Number for instant Entry / Exit &amp; Safety verification.</p>
           </div>
           <div class="gate-header-actions">
+            <button type="button" id="gate-switch-self-btn" class="btn-ghost-sm hidden" onclick="switchDashTab('rider-scan')">My Self Scan &rarr;</button>
             <span class="status-pill ok" id="gate-inside-badge">Inside Depot: 0</span>
             <button type="button" class="btn-secondary amber" onclick="openDynamicGateQrModal()">Show Dynamic Gate QR</button>
             <button type="button" class="btn-ghost-sm" onclick="loadGateDashboard()">Refresh</button>
@@ -892,7 +893,10 @@
               <div id="rider-gps-pill" class="pass-pill" style="margin-top:1.15rem;">Checking GPS...</div>
               <button type="button" class="btn-ghost-sm" style="margin-top:1.15rem;" onclick="refreshRiderGps(true)">Refresh GPS</button>
             </div>
-            <button type="button" class="btn-secondary emerald" onclick="openMyDigitalPass()">View My Digital QR Pass</button>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+              <button type="button" id="rider-switch-gate-btn" class="btn-secondary amber hidden" onclick="switchDashTab('gate')">Open Gate Console (Scan Others) &rarr;</button>
+              <button type="button" class="btn-secondary emerald" onclick="openMyDigitalPass()">View My Digital QR Pass</button>
+            </div>
           </div>
         </div>
 
@@ -1684,6 +1688,10 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
               Firms &amp; Contractors
             </button>
+            <button type="button" class="cp-tab" data-cp="masterlists" onclick="switchControlPanelTab('masterlists')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              Master Lists
+            </button>
             <button type="button" class="cp-tab" data-cp="export" onclick="switchControlPanelTab('export')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               Export Settings
@@ -1763,7 +1771,8 @@
                   <label for="perm-default-tab">Default Landing Page (After Login)</label>
                   <div class="input-wrap no-icon">
                     <select id="perm-default-tab">
-                      <option value="">Auto (First Allowed Page)</option>
+                      <option value="">Auto (Self-Scan / Guard Gate)</option>
+                      <option value="rider-scan">My Pass &amp; Gate Self-Scan</option>
                       <option value="gate">Gate Control &amp; QR Scanner</option>
                       <option value="overview">Overview Dashboard</option>
                       <option value="registration">User Registration</option>
@@ -1864,6 +1873,20 @@
               </button>
             </div>
             <div id="firms-grid" class="cp-roles-grid"></div>
+          </div>
+        </div>
+
+        <!-- Control Panel Sub-Tab 5B: Unified Master Lists (Categories, Departments, Designations, Vehicle Types) -->
+        <div id="cp-pane-masterlists" class="cp-pane hidden">
+          <div class="glass-panel">
+            <div class="panel-head">
+              <div>
+                <h3>Unified Master Lists (Single Source of Truth)</h3>
+                <p class="muted-sm">Update Categories, Departments, Designations, or Vehicle Types once here — every Registration form, Self-Registration, Vehicle modal, Sticker Studio &amp; Filter updates automatically.</p>
+              </div>
+              <button type="button" class="btn-secondary emerald" onclick="saveMasterLists()">Save All Master Lists</button>
+            </div>
+            <div id="master-lists-host" class="grid-2" style="gap:1rem;"></div>
           </div>
         </div>
 
