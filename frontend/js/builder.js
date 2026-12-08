@@ -2,23 +2,31 @@
 function renderBuilderRoles() {
   const host = $("builder-roles-list");
   if (!host) return;
-  const roles = state.roles.filter((r) => r.role_key !== "SUPER_ADMIN");
-  const allItems = [
-    ...roles,
-    { role_key: "SELF_REG", role_name: "Self-Registration (Public)", field_count: (state.fieldsByRole.SELF_REG || []).length, user_count: "Public", is_virtual: true }
+  if (state.activeBuilderRole !== "RIDER" && state.activeBuilderRole !== "SELF_REG") {
+    state.activeBuilderRole = "RIDER";
+  }
+  const riderFieldCnt = (state.fieldsByRole.RIDER || []).length || (state.roles.find((r) => r.role_key === "RIDER")?.field_count || 0);
+  const selfRegFieldCnt = (state.fieldsByRole.SELF_REG || []).length;
+  const templates = [
+    {
+      role_key: "RIDER",
+      role_name: "Unified Registration Form",
+      meta: `Rider, Guard, Admin • ${riderFieldCnt} fields • ${state.users.length} users`
+    },
+    {
+      role_key: "SELF_REG",
+      role_name: "Public Self-Registration",
+      meta: `Public Sign-up & Approvals • ${selfRegFieldCnt} fields`
+    }
   ];
-  host.innerHTML = allItems
-    .map((r) => {
-      const active = r.role_key === state.activeBuilderRole ? "active" : "";
-      return `<div class="b-role-card ${active}" onclick="selectBuilderRole('${esc(r.role_key)}')">
+  host.innerHTML = templates
+    .map((t) => {
+      const active = t.role_key === state.activeBuilderRole ? "active" : "";
+      return `<div class="b-role-card ${active}" onclick="selectBuilderRole('${esc(t.role_key)}')">
         <div>
-          <strong>${esc(r.role_name)}</strong>
-          <span>${esc(r.role_key)} &bull; ${r.field_count || 0} fields${r.is_virtual ? "" : ` &bull; ${r.user_count || 0} users`}</span>
+          <strong>${esc(t.role_name)}</strong>
+          <span>${esc(t.meta)}</span>
         </div>
-        ${r.is_virtual ? "" : `<div class="b-field-actions" onclick="event.stopPropagation()">
-          <button type="button" class="btn-icon" title="Edit User Type" onclick="openRoleModal('${esc(r.role_key)}')">&#9998;</button>
-          <button type="button" class="btn-icon danger" title="Delete User Type" onclick="deleteRole('${esc(r.role_key)}', '${esc(r.role_name)}')">&times;</button>
-        </div>`}
       </div>`;
     })
     .join("");
@@ -33,8 +41,9 @@ async function selectBuilderRole(roleKey) {
 function renderBuilderFields() {
   const host = $("builder-fields-list");
   if (!host) return;
-  const roleObj = state.roles.find((r) => r.role_key === state.activeBuilderRole);
-  $("builder-role-title").textContent = roleObj ? `${roleObj.role_name} — Form Fields` : "Form Fields";
+  $("builder-role-title").textContent = state.activeBuilderRole === "SELF_REG"
+    ? "Public Self-Registration — Form Fields"
+    : "Unified User Registration — Form Fields";
 
   const fields = state.fieldsByRole[state.activeBuilderRole] || [];
   if (!fields.length) {
@@ -74,7 +83,7 @@ async function moveField(index, direction) {
   [fields[index], fields[target]] = [fields[target], fields[index]];
   state.fieldsByRole[state.activeBuilderRole] = fields;
   renderBuilderFields();
-  if (state.activeRegRole === state.activeBuilderRole) renderDynamicRegForm();
+  if (state.activeBuilderRole === "RIDER" || state.activeRegRole === state.activeBuilderRole) renderDynamicRegForm();
 
   try {
     await apiFetch(`/api/admin/roles/${encodeURIComponent(state.activeBuilderRole)}/fields/reorder`, {
@@ -95,7 +104,7 @@ async function quickToggleField(fieldId, key, val) {
       body: JSON.stringify({ [key]: val })
     });
     await loadFieldsForRole(state.activeBuilderRole);
-    if (state.activeRegRole === state.activeBuilderRole) renderDynamicRegForm();
+    if (state.activeBuilderRole === "RIDER" || state.activeRegRole === state.activeBuilderRole) renderDynamicRegForm();
   } catch (err) {
     showToast(err.message, "error");
   }
