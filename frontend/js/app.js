@@ -189,6 +189,7 @@ function showDashboard(user) {
   setTabVis("gate", canGateControl);
   setTabVis("stickers", canStickers);
   setTabVis("builder", canBuilder);
+  applySidebarNavOrder(perms.nav_order);
 
   const auditBtn = document.querySelector('.cp-tab[data-rep="audit"]');
   if (auditBtn) auditBtn.classList.toggle("hidden", !canAuditLogs);
@@ -5956,6 +5957,85 @@ function selectPermRole(roleKey) {
   renderRolePermsGrid();
 }
 
+const NAV_ORDER_CATALOG = [
+  { key: "overview", label: "Overview" },
+  { key: "gate", label: "Gate Control & QR" },
+  { key: "registration", label: "Registration" },
+  { key: "approvals", label: "Approvals" },
+  { key: "users", label: "Users & Directory" },
+  { key: "reports", label: "Reports & Logs" },
+  { key: "stickers", label: "Sticker Print Studio" },
+  { key: "builder", label: "Control Panel" }
+];
+
+function normalizeNavOrder(orderArr) {
+  const validKeys = new Set(NAV_ORDER_CATALOG.map((x) => x.key));
+  const out = [];
+  if (Array.isArray(orderArr)) {
+    for (const k of orderArr) {
+      if (validKeys.has(k) && !out.includes(k)) out.push(k);
+    }
+  }
+  for (const item of NAV_ORDER_CATALOG) {
+    if (!out.includes(item.key)) out.push(item.key);
+  }
+  return out;
+}
+
+function applySidebarNavOrder(orderArr) {
+  const nav = document.querySelector(".sb-scroll .sb-nav");
+  if (!nav) return;
+  const order = normalizeNavOrder(orderArr);
+  for (const k of order) {
+    const btn = nav.querySelector(`.sb-item[data-tab="${k}"]`);
+    if (btn) nav.appendChild(btn);
+  }
+}
+
+function renderNavOrderBlockHtml(orderArr) {
+  const order = normalizeNavOrder(orderArr);
+  const labelMap = Object.fromEntries(NAV_ORDER_CATALOG.map((x) => [x.key, x.label]));
+  return `
+    <div class="perm-group-block">
+      <div class="perm-group-head">Sidebar Menu Order (Top to Bottom)</div>
+      <div class="nav-order-list">
+        ${order.map((k, idx) => `
+          <div class="nav-order-row" data-nav-key="${esc(k)}">
+            <span class="nav-order-left">
+              <span class="nav-order-pos mono">${idx + 1}</span>
+              <strong>${esc(labelMap[k] || k)}</strong>
+            </span>
+            <span class="nav-order-btns">
+              <button type="button" class="btn-ghost-sm" onclick="moveNavOrderItem(this, -1)" title="Move Up">&uarr;</button>
+              <button type="button" class="btn-ghost-sm" onclick="moveNavOrderItem(this, 1)" title="Move Down">&darr;</button>
+            </span>
+          </div>
+        `).join("")}
+      </div>
+    </div>`;
+}
+
+function moveNavOrderItem(btn, dir) {
+  const row = btn.closest(".nav-order-row");
+  const list = row?.parentElement;
+  if (!row || !list) return;
+  if (dir < 0 && row.previousElementSibling) {
+    list.insertBefore(row, row.previousElementSibling);
+  } else if (dir > 0 && row.nextElementSibling) {
+    list.insertBefore(row.nextElementSibling, row);
+  }
+  Array.from(list.querySelectorAll(".nav-order-row")).forEach((el, i) => {
+    const pos = el.querySelector(".nav-order-pos");
+    if (pos) pos.textContent = String(i + 1);
+  });
+}
+
+function readNavOrderFromHost(hostEl) {
+  if (!hostEl) return normalizeNavOrder([]);
+  const rows = Array.from(hostEl.querySelectorAll(".nav-order-row[data-nav-key]"));
+  return rows.length ? rows.map((r) => r.dataset.navKey) : normalizeNavOrder([]);
+}
+
 function renderGroupedPermsHtml(permsObj, attrName, isAll = false) {
   const renderGroup = (title, items) => `
     <div class="perm-group-block">
@@ -5994,7 +6074,7 @@ function renderRolePermsGrid() {
     $("perm-default-tab").value = perms.default_tab || (activePermRole === "GUARD" ? "gate" : "");
     enhanceAllSelects($("cp-pane-permissions") || document);
   }
-  grid.innerHTML = renderGroupedPermsHtml(perms, "data-perm-key", activePermRole === "SUPER_ADMIN");
+  grid.innerHTML = renderNavOrderBlockHtml(perms.nav_order) + renderGroupedPermsHtml(perms, "data-perm-key", activePermRole === "SUPER_ADMIN");
 }
 
 async function saveRolePermissions() {
@@ -6004,6 +6084,7 @@ async function saveRolePermissions() {
   });
   const defTab = $("perm-default-tab")?.value || "";
   if (defTab) perms.default_tab = defTab;
+  perms.nav_order = readNavOrderFromHost($("perm-role-grid"));
   const applyToExisting = !!$("perm-apply-existing")?.checked;
   try {
     await apiFetch(`/api/admin/roles/${encodeURIComponent(activePermRole)}`, {
@@ -6049,7 +6130,7 @@ function openUserPermsModal(userId) {
   const host = $("uperm-grid");
   host.classList.remove("perm-grid");
   host.classList.add("perm-groups-host");
-  host.innerHTML = defTabHtml + renderGroupedPermsHtml(perms, "data-uperm-key", !!perms.all);
+  host.innerHTML = defTabHtml + renderNavOrderBlockHtml(perms.nav_order) + renderGroupedPermsHtml(perms, "data-uperm-key", !!perms.all);
   enhanceAllSelects($("user-perms-modal"));
   $("user-perms-modal").classList.remove("hidden");
 }
@@ -6067,6 +6148,7 @@ async function handleSaveUserPerms(e) {
   });
   const defTab = $("uperm-default-tab")?.value || "";
   if (defTab) perms.default_tab = defTab;
+  perms.nav_order = readNavOrderFromHost($("uperm-grid"));
   try {
     await apiFetch(`/api/admin/users/${userId}`, {
       method: "PATCH",
@@ -6152,6 +6234,7 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   handleSaveEditUser,
   selectPermRole,
   saveRolePermissions,
+  moveNavOrderItem,
   openUserPermsModal,
   closeUserPermsModal,
   handleSaveUserPerms,
