@@ -4166,6 +4166,152 @@ html, body {
   cursor: pointer;
 }
 
+.u-meta-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.76rem;
+  color: var(--text-soft);
+  min-width: 0;
+}
+
+.u-meta-item svg {
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.u-card.danger::before,
+.ap-card.danger::before {
+  background: linear-gradient(90deg, #f43f5e, #fb7185);
+}
+
+.u-card-avatar.danger {
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.22), rgba(244, 63, 94, 0.08));
+  border-color: rgba(244, 63, 94, 0.36);
+  color: #fda4af;
+}
+
+.ap-sub-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.24rem;
+}
+
+.ap-req-code {
+  font-size: 0.69rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.ap-veh-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.48rem;
+  border-radius: 6px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.32);
+  color: #34d399;
+}
+
+.ap-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ap-status-pill svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+.ap-status-pill.admin {
+  background: rgba(245, 158, 11, 0.15);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  color: #fbbf24;
+}
+
+.ap-status-pill.rider {
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid rgba(16, 185, 129, 0.38);
+  color: #34d399;
+}
+
+.ap-status-pill.danger {
+  background: rgba(244, 63, 94, 0.15);
+  border: 1px solid rgba(244, 63, 94, 0.38);
+  color: #fb7185;
+}
+
+.ap-remarks-box {
+  margin: 0 1.15rem 0.85rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.22);
+  font-size: 0.74rem;
+  color: var(--text-soft);
+}
+
+.ap-card-outcome {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 1.15rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.1);
+  background: rgba(6, 11, 22, 0.45);
+  font-size: 0.73rem;
+  font-weight: 700;
+}
+
+.ap-card-outcome svg { width: 14px; height: 14px; flex-shrink: 0; }
+.ap-card-outcome.rider { color: #34d399; }
+.ap-card-outcome.danger { color: #fb7185; }
+
+.ap-empty-state {
+  text-align: center;
+  padding: 2.5rem 1.5rem;
+}
+
+.ap-empty-icon {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 0.85rem;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.26);
+  color: #38bdf8;
+}
+
+.ap-empty-icon svg { width: 24px; height: 24px; }
+
+[data-theme="light"] .ap-card-outcome {
+  background: #f3efe7;
+  border-top-color: rgba(120, 83, 25, 0.12);
+}
+
+[data-theme="light"] .ap-veh-badge {
+  background: rgba(5, 150, 105, 0.1);
+  border-color: rgba(5, 150, 105, 0.28);
+  color: #047857;
+}
+
 .ap-photo-strip {
   display: flex;
   flex-wrap: wrap;
