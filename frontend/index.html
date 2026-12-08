@@ -864,42 +864,38 @@
             <div class="stk-left-col">
               <div class="glass-panel" style="padding:1.1rem 1.2rem;margin-bottom:1rem;">
             <!-- Row 1: Dimensions, Preset, Slip Mode & QR Data Mode -->
-            <div class="stk-dim-row" style="margin-bottom:0.85rem;">
+            <div class="stk-dim-row" style="margin-bottom:0.65rem;">
               <div class="field" style="margin:0;">
                 <label for="stk-size-preset">Size Preset</label>
                 <div class="input-wrap no-icon">
                   <select id="stk-size-preset" onchange="applyStickerSizePreset(this.value)">
-                    <option value="50x75">50 &times; 75 mm (Std)</option>
+                    <option value="100x75" selected>100 &times; 75 mm (TVS Trio Roll)</option>
+                    <option value="50x75">50 &times; 75 mm (Half Slip)</option>
                     <option value="50x50">50 &times; 50 mm (Square)</option>
                     <option value="50x25">50 &times; 25 mm (Mini)</option>
-                    <option value="100x50">100 &times; 50 mm (Pair)</option>
-                    <option value="100x75">100 &times; 75 mm (2-Up)</option>
+                    <option value="100x50">100 &times; 50 mm (Wide Pair)</option>
                     <option value="86x54">86 &times; 54 mm (I-Card)</option>
-                    <option value="75x100">75 &times; 100 mm (Large)</option>
+                    <option value="75x100">75 &times; 100 mm (Vertical)</option>
                     <option value="CUSTOM">Custom Size</option>
                   </select>
                 </div>
               </div>
               <div class="field" style="margin:0;">
                 <label for="stk-width">Width (mm)</label>
-                <div class="input-wrap no-icon"><input id="stk-width" type="number" min="15" max="300" value="50" oninput="onStickerDimInput()" /></div>
+                <div class="input-wrap no-icon"><input id="stk-width" type="number" min="15" max="300" value="100" oninput="onStickerDimInput()" /></div>
               </div>
               <div class="field" style="margin:0;">
                 <label for="stk-height">Height (mm)</label>
                 <div class="input-wrap no-icon"><input id="stk-height" type="number" min="15" max="300" value="75" oninput="onStickerDimInput()" /></div>
               </div>
               <div class="field" style="margin:0;">
-                <label for="stk-margin">Margin (mm)</label>
-                <div class="input-wrap no-icon"><input id="stk-margin" type="number" min="0" max="25" value="4" oninput="updateStickerPreview()" /></div>
-              </div>
-              <div class="field" style="margin:0;">
                 <label for="stk-cols">Slip / Print Mode</label>
                 <div class="input-wrap no-icon">
                   <select id="stk-cols" onchange="onSlipModeChange()">
-                    <option value="SINGLE">1-Up Standard Slip</option>
-                    <option value="ROLL_2UP">2-Up Thermal Roll</option>
-                    <option value="PAIR_SIDE">Dual Pair: Vehicle + Rider (Left | Right Tear)</option>
-                    <option value="PAIR_STACK">Dual Pair: Vehicle + Rider (Top / Bottom Tear)</option>
+                    <option value="PAIR_SIDE" selected>Dual Pair: Vehicle + Rider (Left | Right)</option>
+                    <option value="CLUB_2UP">2-in-1 Space Saver (2 Vehicles / Label)</option>
+                    <option value="SINGLE">1-Up Full Label (Single Vehicle)</option>
+                    <option value="PAIR_STACK">Dual Pair: Vehicle + Rider (Top / Bottom)</option>
                   </select>
                 </div>
               </div>
@@ -915,12 +911,31 @@
               </div>
             </div>
 
-            <!-- Dual Pair Bar -->
-            <div id="stk-pair-opts" class="stk-pair-opts hidden" style="margin-bottom:0.85rem;">
+            <!-- Safe Thermal Margin Bar (Uniform OR 4-Side Independent) -->
+            <div class="stk-margin-bar" style="margin-bottom:0.85rem;">
+              <label class="exp-field-chk" style="flex-shrink:0;">
+                <input id="stk-margin-uniform" type="checkbox" checked onchange="toggleMarginMode()" />
+                <span>Uniform Safe Margin (All 4 Sides)</span>
+              </label>
+              <div id="stk-margin-uni-wrap" class="stk-m-inputs">
+                <span class="muted-sm">Margin (mm):</span>
+                <input id="stk-margin" type="number" min="0" max="25" step="0.5" value="3" oninput="updateStickerPreview()" />
+              </div>
+              <div id="stk-margin-4-wrap" class="stk-m-inputs hidden">
+                <label>Top <input id="stk-mt" type="number" min="0" max="25" step="0.5" value="3" oninput="updateStickerPreview()" /></label>
+                <label>Right <input id="stk-mr" type="number" min="0" max="25" step="0.5" value="3" oninput="updateStickerPreview()" /></label>
+                <label>Bottom <input id="stk-mb" type="number" min="0" max="25" step="0.5" value="3" oninput="updateStickerPreview()" /></label>
+                <label>Left <input id="stk-ml" type="number" min="0" max="25" step="0.5" value="3" oninput="updateStickerPreview()" /></label>
+                <span class="muted-sm">mm</span>
+              </div>
+            </div>
+
+            <!-- Dual Pair / Tear Line Bar -->
+            <div id="stk-pair-opts" class="stk-pair-opts" style="margin-bottom:0.85rem;">
               <div class="flex-between" style="flex-wrap:wrap;gap:0.75rem;">
                 <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
-                  <strong style="font-size:0.78rem;color:var(--emerald);">DUAL PAIR COPY SETTINGS:</strong>
-                  <div class="input-wrap no-icon" style="min-width:250px;">
+                  <strong style="font-size:0.78rem;color:var(--emerald);">SPLIT &amp; TEAR SETTINGS:</strong>
+                  <div class="input-wrap no-icon" style="min-width:250px;" id="stk-rider-copy-wrap">
                     <select id="stk-rider-copy-mode" onchange="updateStickerPreview()">
                       <option value="SAME">Rider / I-Card Half: Same Details as Vehicle Slip</option>
                       <option value="COMPACT_ICARD">Rider / I-Card Half: Compact I-Card Copy</option>
@@ -928,7 +943,7 @@
                   </div>
                   <label class="exp-field-chk"><input id="stk-tear-line" type="checkbox" checked onchange="updateStickerPreview()" /><span>Show Dotted Tear / Cut Line</span></label>
                 </div>
-                <span class="muted-sm">Both halves carry the same scannable QR (Left: Vehicle Sticker | Right: Rider / I-Card Copy).</span>
+                <span class="muted-sm">Physical roll stays 100 &times; 75 mm with center cut line.</span>
               </div>
             </div>
 
@@ -1208,15 +1223,18 @@
         <div id="stk-pane-sheet" class="stk-pane hidden">
           <div class="sticker-studio-grid">
             <div class="glass-panel" style="padding:1rem 1.1rem;">
-              <h3 style="margin-bottom:0.75rem;">Big Sheet Grid Settings</h3>
+              <h3 style="margin-bottom:0.75rem;">UHD Vinyl / Digital Press Big Sheet</h3>
               <div class="grid-2" style="gap:0.55rem;margin-bottom:0.65rem;">
                 <div class="field" style="margin:0;">
-                  <label for="sh-page-size">Paper Size</label>
+                  <label for="sh-page-size">Paper / Vinyl Roll Size</label>
                   <div class="input-wrap no-icon">
-                    <select id="sh-page-size" onchange="renderBigSheetPreview()">
+                    <select id="sh-page-size" onchange="onSheetSizeChange()">
                       <option value="A4" selected>A4 (210 &times; 297 mm)</option>
                       <option value="A3">A3 (297 &times; 420 mm)</option>
+                      <option value="12x18">12 &times; 18 in (305 &times; 457 mm Press)</option>
+                      <option value="13x19">13 &times; 19 in (330 &times; 483 mm)</option>
                       <option value="LETTER">Letter (216 &times; 279 mm)</option>
+                      <option value="CUSTOM">Custom Size (mm)</option>
                     </select>
                   </div>
                 </div>
@@ -1231,7 +1249,18 @@
                 </div>
               </div>
 
-              <div class="grid-2" style="gap:0.55rem;margin-bottom:0.65rem;">
+              <div id="sh-custom-dims" class="grid-2 hidden" style="gap:0.55rem;margin-bottom:0.65rem;">
+                <div class="field" style="margin:0;">
+                  <label for="sh-custom-w">Custom Page W (mm)</label>
+                  <div class="input-wrap no-icon"><input id="sh-custom-w" type="number" min="50" max="1500" value="305" oninput="renderBigSheetPreview()" /></div>
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="sh-custom-h">Custom Page H (mm)</label>
+                  <div class="input-wrap no-icon"><input id="sh-custom-h" type="number" min="50" max="2000" value="457" oninput="renderBigSheetPreview()" /></div>
+                </div>
+              </div>
+
+              <div class="grid-3" style="gap:0.55rem;margin-bottom:0.65rem;">
                 <div class="field" style="margin:0;">
                   <label for="sh-margin">Page Margin (mm)</label>
                   <div class="input-wrap no-icon"><input id="sh-margin" type="number" min="0" max="50" step="0.5" value="6" oninput="renderBigSheetPreview()" /></div>
@@ -1239,6 +1268,16 @@
                 <div class="field" style="margin:0;">
                   <label for="sh-gap">Item Gap (mm)</label>
                   <div class="input-wrap no-icon"><input id="sh-gap" type="number" min="0" max="40" step="0.5" value="3" oninput="renderBigSheetPreview()" /></div>
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="sh-dpi">Export DPI (UHD)</label>
+                  <div class="input-wrap no-icon">
+                    <select id="sh-dpi">
+                      <option value="300" selected>300 DPI (Standard)</option>
+                      <option value="600">600 DPI (UHD Vinyl)</option>
+                      <option value="1200">1200 DPI (Ultra-HD)</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
@@ -1264,8 +1303,9 @@
 
               <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">
                 <button type="button" class="btn-secondary emerald" onclick="downloadSheetExport('pdf')">Download PDF</button>
-                <button type="button" class="btn-secondary amber" onclick="downloadSheetExport('png')">PNG (300 DPI)</button>
+                <button type="button" class="btn-secondary amber" onclick="downloadSheetExport('png')">UHD PNG</button>
                 <button type="button" class="btn-ghost-sm" onclick="downloadSheetExport('jpg')">JPG</button>
+                <button type="button" class="btn-ghost-sm" onclick="downloadSheetExport('svg')">Vector SVG</button>
                 <button type="button" class="btn-primary sm-btn" onclick="printBigSheet()">Print Sheet</button>
               </div>
             </div>

@@ -3962,12 +3962,12 @@ let selectedStickerVehNos = new Set();
 let activeStickerPane = "thermal";
 let activeStyleTarget = "header";
 let stickerCatColors = {
-  "Railway Staff": "#0284c7",
-  "Supervisor": "#7c3aed",
-  "Officer": "#b45309",
-  "Contractor": "#059669",
-  "Vendor": "#db2777",
-  "Default": "#0f172a"
+  "Railway Staff": { bg: "#eff6ff", ink: "#0369a1" },
+  "Supervisor": { bg: "#f5f3ff", ink: "#6d28d9" },
+  "Officer": { bg: "#fffbeb", ink: "#b45309" },
+  "Contractor": { bg: "#ecfdf5", ink: "#047857" },
+  "Vendor": { bg: "#fdf2f8", ink: "#be185d" },
+  "Default": { bg: "#ffffff", ink: "#0f172a" }
 };
 
 const DEFAULT_ELEMENT_STYLES = {
@@ -4004,10 +4004,77 @@ function setStickerColorMode(mode) {
   else updateStickerPreview();
 }
 
-function getCategoryColor(cat) {
-  if (($("stk-color-mode")?.value || "COLOR") === "BW") return "#0f172a";
+function normalizeCatTheme(val) {
+  if (!val) return { bg: "#ffffff", ink: "#0f172a" };
+  if (typeof val === "string") return { bg: "#ffffff", ink: val };
+  return { bg: val.bg || "#ffffff", ink: val.ink || "#0f172a" };
+}
+
+function getCategoryTheme(cat) {
+  if (($("stk-color-mode")?.value || "COLOR") === "BW") {
+    return { bg: "#ffffff", ink: "#0f172a" };
+  }
   const key = Object.keys(stickerCatColors).find((k) => k.toLowerCase() === String(cat || "").trim().toLowerCase());
-  return key ? stickerCatColors[key] : stickerCatColors.Default;
+  return normalizeCatTheme(key ? stickerCatColors[key] : stickerCatColors.Default);
+}
+
+function getCategoryColor(cat) {
+  return getCategoryTheme(cat).ink;
+}
+
+function parseAnyColorInput(raw) {
+  const s = String(raw || "").trim();
+  if (/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(s)) {
+    return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`.toLowerCase();
+  }
+  const rgbM = s.match(/^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/i);
+  if (rgbM) {
+    const hex = [rgbM[1], rgbM[2], rgbM[3]].map((n) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, "0")).join("");
+    return `#${hex}`;
+  }
+  const cmykM = s.match(/^(?:cmyk\s*\(?\s*)?(\d{1,3}(?:\.\d+)?)\s*%?\s*,\s*(\d{1,3}(?:\.\d+)?)\s*%?\s*,\s*(\d{1,3}(?:\.\d+)?)\s*%?\s*,\s*(\d{1,3}(?:\.\d+)?)\s*%?\s*\)?$/i);
+  if (cmykM) {
+    const c = Math.max(0, Math.min(100, Number(cmykM[1]))) / 100;
+    const m = Math.max(0, Math.min(100, Number(cmykM[2]))) / 100;
+    const y = Math.max(0, Math.min(100, Number(cmykM[3]))) / 100;
+    const k = Math.max(0, Math.min(100, Number(cmykM[4]))) / 100;
+    const r = Math.round(255 * (1 - c) * (1 - k));
+    const g = Math.round(255 * (1 - m) * (1 - k));
+    const b = Math.round(255 * (1 - y) * (1 - k));
+    return `#${[r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+  }
+  return null;
+}
+
+function hexToCmykString(hex) {
+  const m = String(hex || "#000000").match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (!m) return "0,0,0,100";
+  const r = parseInt(m[1], 16) / 255;
+  const g = parseInt(m[2], 16) / 255;
+  const b = parseInt(m[3], 16) / 255;
+  const k = 1 - Math.max(r, g, b);
+  if (k >= 0.999) return "0,0,0,100";
+  const c = Math.round(((1 - r - k) / (1 - k)) * 100);
+  const mg = Math.round(((1 - g - k) / (1 - k)) * 100);
+  const y = Math.round(((1 - b - k) / (1 - k)) * 100);
+  return `${c},${mg},${y},${Math.round(k * 100)}`;
+}
+
+function getColorLuminance(hex) {
+  const m = String(hex || "#ffffff").match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (!m) return 1;
+  const [r, g, b] = [1, 2, 3].map((i) => {
+    const v = parseInt(m[i], 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function getContrastRatio(hex1, hex2) {
+  const l1 = getColorLuminance(hex1);
+  const l2 = getColorLuminance(hex2);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
 function renderCategorySwatches() {
@@ -4020,17 +4087,30 @@ function renderCategorySwatches() {
 
   if (host) {
     host.innerHTML = list.map((c) => {
-      const col = isBW ? "#0f172a" : (stickerCatColors[c] || stickerCatColors.Default);
-      return `<span class="stk-cat-pill"><i style="background:${esc(col)};"></i>${esc(c)}</span>`;
+      const th = isBW ? { bg: "#ffffff", ink: "#0f172a" } : normalizeCatTheme(stickerCatColors[c] || stickerCatColors.Default);
+      return `<span class="stk-cat-pill" style="border-color:${esc(th.ink)};"><i style="background:${esc(th.ink)};box-shadow:inset 0 0 0 2px ${esc(th.bg)};"></i>${esc(c)}</span>`;
     }).join("");
   }
   if (editor) {
-    editor.innerHTML = `<div class="exp-fields-grid" style="margin-top:0.65rem;">${list.map((c) => `
-      <label class="exp-field-chk" style="justify-content:space-between;">
-        <span>${esc(c)}</span>
-        <input type="color" value="${esc(stickerCatColors[c] || "#0f172a")}" onchange="updateCatColor('${esc(c)}', this.value)" />
-      </label>
-    `).join("")}</div>`;
+    editor.innerHTML = `<div class="stk-cat-editor-grid">${list.map((c) => {
+      const th = normalizeCatTheme(stickerCatColors[c] || stickerCatColors.Default);
+      return `<div class="stk-cat-edit-row">
+        <strong style="font-size:0.78rem;">${esc(c)}</strong>
+        <div class="stk-cat-edit-cols">
+          <label class="stk-col-inp">
+            <span>BG</span>
+            <input type="color" value="${esc(th.bg)}" onchange="updateCatColor('${esc(c)}', 'bg', this.value)" />
+            <input type="text" value="${esc(th.bg)}" placeholder="#HEX / CMYK" title="Enter #HEX, rgb(r,g,b) or cmyk(c,m,y,k)" onchange="updateCatColorText('${esc(c)}', 'bg', this)" />
+          </label>
+          <label class="stk-col-inp">
+            <span>Text/QR</span>
+            <input type="color" value="${esc(th.ink)}" onchange="updateCatColor('${esc(c)}', 'ink', this.value)" />
+            <input type="text" value="${esc(th.ink)}" placeholder="#HEX / CMYK" title="Enter #HEX, rgb(r,g,b) or cmyk(c,m,y,k)" onchange="updateCatColorText('${esc(c)}', 'ink', this)" />
+          </label>
+          <span class="muted-sm mono" style="font-size:0.65rem;">CMYK: ${esc(hexToCmykString(th.ink))}</span>
+        </div>
+      </div>`;
+    }).join("")}</div>`;
   }
 }
 
@@ -4038,11 +4118,21 @@ function toggleCatColorEditor() {
   $("stk-cat-editor")?.classList.toggle("hidden");
 }
 
-function updateCatColor(cat, hex) {
-  stickerCatColors[cat] = hex;
+function updateCatColor(cat, part, hex) {
+  const cur = normalizeCatTheme(stickerCatColors[cat] || stickerCatColors.Default);
+  stickerCatColors[cat] = { ...cur, [part]: hex };
   renderCategorySwatches();
   if (activeStickerPane === "sheet") renderBigSheetPreview();
   else updateStickerPreview();
+}
+
+function updateCatColorText(cat, part, inputEl) {
+  const parsed = parseAnyColorInput(inputEl.value);
+  if (!parsed) {
+    showToast("Invalid color! Use #HEX, rgb(r,g,b), or cmyk(c,m,y,k).", "error");
+    return;
+  }
+  updateCatColor(cat, part, parsed);
 }
 
 function updateDigitalPassCountBadge() {
@@ -4169,21 +4259,42 @@ async function loadStickersStudio() {
 
 function applyStickerSizePreset(val) {
   const map = {
+    "100x75": [100, 75],
     "50x75": [50, 75],
     "50x50": [50, 50],
     "50x25": [50, 25],
     "100x50": [100, 50],
-    "100x75": [100, 75],
     "86x54": [86, 54],
     "75x100": [75, 100]
   };
   if (map[val]) {
     if ($("stk-width")) $("stk-width").value = map[val][0];
     if ($("stk-height")) $("stk-height").value = map[val][1];
-    if (val === "100x50" && $("stk-cols")) { $("stk-cols").value = "PAIR_SIDE"; syncCustomSelect($("stk-cols")); }
-    if (val === "100x75" && $("stk-cols")) { $("stk-cols").value = "ROLL_2UP"; syncCustomSelect($("stk-cols")); }
     onSlipModeChange();
   }
+}
+
+function toggleMarginMode() {
+  const uniform = !!$("stk-margin-uniform")?.checked;
+  $("stk-margin-uni-wrap")?.classList.toggle("hidden", !uniform);
+  $("stk-margin-4-wrap")?.classList.toggle("hidden", uniform);
+  updateStickerPreview();
+}
+
+function getSafeMarginsVb(W, H) {
+  const uniform = $("stk-margin-uniform") ? !!$("stk-margin-uniform").checked : true;
+  const maxX = W * 0.35;
+  const maxY = H * 0.35;
+  if (uniform) {
+    const m = Math.max(0, Math.min(25, Number($("stk-margin")?.value ?? 3))) * 10;
+    return { t: Math.min(m, maxY), r: Math.min(m, maxX), b: Math.min(m, maxY), l: Math.min(m, maxX) };
+  }
+  return {
+    t: Math.min(Math.max(0, Number($("stk-mt")?.value ?? 3)) * 10, maxY),
+    r: Math.min(Math.max(0, Number($("stk-mr")?.value ?? 3)) * 10, maxX),
+    b: Math.min(Math.max(0, Number($("stk-mb")?.value ?? 3)) * 10, maxY),
+    l: Math.min(Math.max(0, Number($("stk-ml")?.value ?? 3)) * 10, maxX)
+  };
 }
 
 function onStickerDimInput() {
@@ -4195,8 +4306,9 @@ function onStickerDimInput() {
 }
 
 function onSlipModeChange(skipPreview = false) {
-  const mode = $("stk-cols")?.value || "SINGLE";
-  $("stk-pair-opts")?.classList.toggle("hidden", !mode.startsWith("PAIR_"));
+  const mode = $("stk-cols")?.value || "PAIR_SIDE";
+  $("stk-pair-opts")?.classList.toggle("hidden", mode === "SINGLE");
+  $("stk-rider-copy-wrap")?.classList.toggle("hidden", mode === "CLUB_2UP");
   if (!skipPreview) updateStickerPreview();
 }
 
@@ -4420,12 +4532,16 @@ function selectStickersByCategory(cat) {
 }
 
 function getStickerUnitDimsMm() {
-  const rawW = Math.max(15, Math.min(300, Number($("stk-width")?.value || 50)));
+  const rawW = Math.max(15, Math.min(300, Number($("stk-width")?.value || 100)));
   const rawH = Math.max(15, Math.min(300, Number($("stk-height")?.value || 75)));
-  const mode = $("stk-cols")?.value || "SINGLE";
-  if (mode === "PAIR_SIDE") return { w: rawW * 2, h: rawH, halfW: rawW, halfH: rawH, isPair: true, pairDir: "SIDE" };
-  if (mode === "PAIR_STACK") return { w: rawW, h: rawH * 2, halfW: rawW, halfH: rawH, isPair: true, pairDir: "STACK" };
-  return { w: rawW, h: rawH, halfW: rawW, halfH: rawH, isPair: false, pairDir: "NONE" };
+  const mode = $("stk-cols")?.value || "PAIR_SIDE";
+  if (mode === "PAIR_SIDE" || mode === "CLUB_2UP") {
+    return { w: rawW, h: rawH, halfW: rawW / 2, halfH: rawH, isSplit: true, splitDir: "SIDE", mode };
+  }
+  if (mode === "PAIR_STACK") {
+    return { w: rawW, h: rawH, halfW: rawW, halfH: rawH / 2, isSplit: true, splitDir: "STACK", mode };
+  }
+  return { w: rawW, h: rawH, halfW: rawW, halfH: rawH, isSplit: false, splitDir: "NONE", mode };
 }
 
 function toggleStkAccordion(bodyId, triggerBtn) {
@@ -4445,13 +4561,14 @@ function updateStickerFieldCountBadges() {
 }
 
 function renderStickerHalfSvg(item, W, H, halfRole = "") {
-  const marginMm = Math.max(0, Math.min(25, Number($("stk-margin")?.value || 4)));
-  const PAD = Math.min(marginMm * 10, Math.min(W, H) * 0.35);
-  const innerW = Math.max(60, W - PAD * 2);
-  const cx = W / 2;
+  const m = getSafeMarginsVb(W, H);
+  const innerW = Math.max(60, W - m.l - m.r);
+  const cx = m.l + innerW / 2;
   const st = stickerElementStyles;
   const isColor = ($("stk-color-mode")?.value || "COLOR") !== "BW";
-  const catColor = getCategoryColor(item.category);
+  const catTheme = getCategoryTheme(item.category);
+  const catColor = catTheme.ink;
+  const slipBg = isColor ? catTheme.bg : "#ffffff";
   const headerText = $("stk-header-text")?.value.trim() || "NCRVS • KANPUR DEPOT";
   const riderCopyMode = $("stk-rider-copy-mode")?.value || "SAME";
   const isRiderHalf = halfRole === "RIDER";
@@ -4524,37 +4641,41 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
   };
 
   const gapBase = 10;
-  const availH = Math.max(80, H - PAD * 2 - tagSpace);
+  const availH = Math.max(80, H - m.t - m.b - tagSpace);
   const rawTotal = blocks.reduce((acc, b) => acc + calcBlockH(b, 1), 0) + Math.max(0, blocks.length - 1) * gapBase;
   const scale = rawTotal > availH ? Math.max(0.4, availH / rawTotal) : Math.min(1.12, availH / Math.max(rawTotal, 1));
   const gap = gapBase * scale;
   const scaledTotal = blocks.reduce((acc, b) => acc + calcBlockH(b, scale), 0) + Math.max(0, blocks.length - 1) * gap;
 
-  let y = PAD + tagSpace + Math.max(0, (availH - scaledTotal) / 2);
-  const out = [`<rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>`];
+  let y = m.t + tagSpace + Math.max(0, (availH - scaledTotal) / 2);
+  const out = [`<rect x="0" y="0" width="${W}" height="${H}" fill="${esc(slipBg)}"/>`];
   const frameStroke = isColor ? catColor : "#0f172a";
   out.push(`<rect x="2.5" y="2.5" width="${W - 5}" height="${H - 5}" rx="8" fill="none" stroke="${esc(frameStroke)}" stroke-width="${isColor ? "3.5" : "2.5"}"/>`);
 
   if (copyLabel) {
     const lblSize = Math.min(11, (innerW - 14) / (copyLabel.length * 0.62));
-    out.push(`<rect x="${PAD}" y="${(PAD * 0.35).toFixed(1)}" width="${innerW.toFixed(1)}" height="17" rx="4" fill="${esc(frameStroke)}"/>`);
-    out.push(`<text x="${cx}" y="${(PAD * 0.35 + 12.2).toFixed(1)}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${lblSize.toFixed(1)}" font-weight="bold" fill="#ffffff">${esc(copyLabel)}</text>`);
+    out.push(`<rect x="${m.l}" y="${(m.t * 0.45).toFixed(1)}" width="${innerW.toFixed(1)}" height="17" rx="4" fill="${esc(frameStroke)}"/>`);
+    out.push(`<text x="${cx}" y="${(m.t * 0.45 + 12.2).toFixed(1)}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${lblSize.toFixed(1)}" font-weight="bold" fill="#ffffff">${esc(copyLabel)}</text>`);
   }
 
   const payload = buildStickerQrPayload(item);
-  const ec = st.qr?.ec && st.qr.ec !== "AUTO" ? st.qr.ec : (($("stk-qr-mode")?.value || "RICH_TEXT") === "RICH_TEXT" ? "L" : "M");
-  const qrInk = isColor ? (st.qr?.color || "#000000") : "#000000";
+  const ec = st.qr?.ec && st.qr.ec !== "AUTO" ? st.qr.ec : "L";
+  const qrInk = isColor ? (st.qr?.color && st.qr.color !== "#000000" ? st.qr.color : catColor) : "#000000";
 
   for (const b of blocks) {
     const bh = calcBlockH(b, scale);
     if (b.id === "qr") {
       const qSz = Math.min(innerW * 0.88, b.qrSize * scale);
-      const qx = (W - qSz) / 2;
+      const qx = m.l + (innerW - qSz) / 2;
+      if (isColor && getContrastRatio(qrInk, slipBg) < 3.5) {
+        out.push(`<rect x="${(qx - 5).toFixed(1)}" y="${(y - 5).toFixed(1)}" width="${(qSz + 10).toFixed(1)}" height="${(qSz + 10).toFixed(1)}" rx="6" fill="#ffffff"/>`);
+      }
       out.push(buildQrSvgPath(payload, ec, qx, y, qSz, qrInk));
     } else {
       const fSz = b.fSize * scale;
       const lh = b.lineH * scale;
-      const clr = isColor ? (b.cfg.color || "#0f172a") : "#000000";
+      const rawClr = isColor ? (b.cfg.color && b.cfg.color !== "#0f172a" ? b.cfg.color : catColor) : "#000000";
+      const clr = (isColor && getContrastRatio(rawClr, slipBg) < 3.0) ? "#0f172a" : rawClr;
       const strokeClr = isColor ? catColor : "#000000";
       const fw = b.cfg.bold ? "bold" : "normal";
       const fs = b.cfg.italic ? "italic" : "normal";
@@ -4562,10 +4683,10 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
 
       let textY = y;
       if ((b.id === "vehicle_no" || b.id === "bike_id" || b.id === "rider_name") && b.cfg.border) {
-        out.push(`<rect x="${PAD}" y="${y.toFixed(1)}" width="${innerW.toFixed(1)}" height="${bh.toFixed(1)}" rx="7" fill="none" stroke="${esc(strokeClr)}" stroke-width="2.6"/>`);
+        out.push(`<rect x="${m.l}" y="${y.toFixed(1)}" width="${innerW.toFixed(1)}" height="${bh.toFixed(1)}" rx="7" fill="none" stroke="${esc(strokeClr)}" stroke-width="2.6"/>`);
         textY += 7 * scale;
       } else if (b.id === "details" && b.cfg.border) {
-        out.push(`<line x1="${PAD}" y1="${y.toFixed(1)}" x2="${W - PAD}" y2="${y.toFixed(1)}" stroke="${esc(strokeClr)}" stroke-width="1.8"/>`);
+        out.push(`<line x1="${m.l}" y1="${y.toFixed(1)}" x2="${W - m.r}" y2="${y.toFixed(1)}" stroke="${esc(strokeClr)}" stroke-width="1.8"/>`);
         textY += 7 * scale;
       }
 
@@ -4576,7 +4697,7 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
 
       if (b.id === "header" && b.cfg.border) {
         const lineY = y + bh - 2;
-        out.push(`<line x1="${PAD}" y1="${lineY.toFixed(1)}" x2="${W - PAD}" y2="${lineY.toFixed(1)}" stroke="${esc(strokeClr)}" stroke-width="2.2"/>`);
+        out.push(`<line x1="${m.l}" y1="${lineY.toFixed(1)}" x2="${W - m.r}" y2="${lineY.toFixed(1)}" stroke="${esc(strokeClr)}" stroke-width="2.2"/>`);
       }
     }
     y += bh + gap;
@@ -4585,38 +4706,47 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
   return out.join("");
 }
 
-function buildStickerInnerSvg(item, qrOnly = false) {
+function buildStickerInnerSvg(item, qrOnly = false, secondItem = null) {
   if (qrOnly) {
     const isColor = ($("stk-color-mode")?.value || "COLOR") !== "BW";
-    const qrInk = isColor ? (stickerElementStyles.qr?.color || "#000000") : "#000000";
-    const ec = stickerElementStyles.qr?.ec || "M";
+    const th = getCategoryTheme(item.category);
+    const qrInk = isColor ? (stickerElementStyles.qr?.color && stickerElementStyles.qr.color !== "#000000" ? stickerElementStyles.qr.color : th.ink) : "#000000";
+    const ec = stickerElementStyles.qr?.ec || "L";
     return {
       wMm: 50, hMm: 50, vbW: 500, vbH: 500,
-      inner: `<rect x="0" y="0" width="500" height="500" fill="#ffffff"/>` + buildQrSvgPath(buildStickerQrPayload(item), ec, 35, 35, 430, qrInk)
+      inner: `<rect x="0" y="0" width="500" height="500" fill="${esc(th.bg)}"/>` + buildQrSvgPath(buildStickerQrPayload(item), ec, 35, 35, 430, qrInk)
     };
   }
 
   const dims = getStickerUnitDimsMm();
+  const fullW = Math.round(dims.w * 10);
+  const fullH = Math.round(dims.h * 10);
   const halfW = Math.round(dims.halfW * 10);
   const halfH = Math.round(dims.halfH * 10);
 
-  if (!dims.isPair) {
-    return { wMm: dims.w, hMm: dims.h, vbW: halfW, vbH: halfH, inner: renderStickerHalfSvg(item, halfW, halfH, "") };
+  if (!dims.isSplit) {
+    return { wMm: dims.w, hMm: dims.h, vbW: fullW, vbH: fullH, inner: renderStickerHalfSvg(item, fullW, fullH, "") };
   }
 
-  const leftHalf = renderStickerHalfSvg(item, halfW, halfH, "VEHICLE");
-  const rightHalf = renderStickerHalfSvg(item, halfW, halfH, "RIDER");
+  const isClub = dims.mode === "CLUB_2UP";
+  const leftRole = isClub ? "" : "VEHICLE";
+  const rightRole = isClub ? "" : "RIDER";
+  const leftHalf = renderStickerHalfSvg(item, halfW, halfH, leftRole);
+  const rightTarget = (isClub && secondItem) ? secondItem : (isClub ? null : item);
+  const rightHalf = rightTarget
+    ? renderStickerHalfSvg(rightTarget, halfW, halfH, rightRole)
+    : `<rect x="0" y="0" width="${halfW}" height="${halfH}" fill="#f8fafc"/><text x="${halfW / 2}" y="${halfH / 2}" text-anchor="middle" font-family="Arial, sans-serif" font-size="14" fill="#94a3b8">Empty Slot</text>`;
   const showTear = !!$("stk-tear-line")?.checked;
   const parts = [leftHalf];
 
-  if (dims.pairDir === "SIDE") {
+  if (dims.splitDir === "SIDE") {
     parts.push(`<g transform="translate(${halfW},0)">${rightHalf}</g>`);
     if (showTear) {
       parts.push(`<line x1="${halfW}" y1="12" x2="${halfW}" y2="${halfH - 12}" stroke="#475569" stroke-width="2.4" stroke-dasharray="10,8"/>`);
       parts.push(`<rect x="${halfW - 18}" y="${halfH / 2 - 11}" width="36" height="22" rx="5" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>`);
       parts.push(`<text x="${halfW}" y="${halfH / 2 + 4}" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#334155">CUT</text>`);
     }
-    return { wMm: dims.w, hMm: dims.h, vbW: halfW * 2, vbH: halfH, inner: parts.join("") };
+    return { wMm: dims.w, hMm: dims.h, vbW: fullW, vbH: fullH, inner: parts.join("") };
   } else {
     parts.push(`<g transform="translate(0,${halfH})">${rightHalf}</g>`);
     if (showTear) {
@@ -4624,12 +4754,24 @@ function buildStickerInnerSvg(item, qrOnly = false) {
       parts.push(`<rect x="${halfW / 2 - 22}" y="${halfH - 11}" width="44" height="22" rx="5" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>`);
       parts.push(`<text x="${halfW / 2}" y="${halfH + 4}" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold" fill="#334155">CUT</text>`);
     }
-    return { wMm: dims.w, hMm: dims.h, vbW: halfW, vbH: halfH * 2, inner: parts.join("") };
+    return { wMm: dims.w, hMm: dims.h, vbW: fullW, vbH: fullH, inner: parts.join("") };
   }
 }
 
-function buildStickerStandaloneSvg(item, qrOnly = false) {
-  const u = buildStickerInnerSvg(item, qrOnly);
+function buildStickerUnitsList(items) {
+  const mode = $("stk-cols")?.value || "PAIR_SIDE";
+  if (mode === "CLUB_2UP") {
+    const units = [];
+    for (let i = 0; i < items.length; i += 2) {
+      units.push({ primary: items[i], secondary: items[i + 1] || null, label: items[i + 1] ? `${items[i].vehicle_no} + ${items[i + 1].vehicle_no}` : items[i].vehicle_no });
+    }
+    return units;
+  }
+  return items.map((it) => ({ primary: it, secondary: null, label: it.vehicle_no }));
+}
+
+function buildStickerStandaloneSvg(item, qrOnly = false, secondItem = null) {
+  const u = buildStickerInnerSvg(item, qrOnly, secondItem);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${u.wMm}mm" height="${u.hMm}mm" viewBox="0 0 ${u.vbW} ${u.vbH}">${u.inner}</svg>`;
 }
 
@@ -4646,24 +4788,25 @@ function renderStickerPreviewImmediate() {
   if (!host) return;
   const items = getSelectedStickerItems();
   const dims = getStickerUnitDimsMm();
-  const slipMode = $("stk-cols")?.value || "SINGLE";
+  const slipMode = $("stk-cols")?.value || "PAIR_SIDE";
   const qrOnly = ($("dl-scope")?.value || "SLIP") === "QR_ONLY";
+  const units = qrOnly ? items.map((it) => ({ primary: it, secondary: null, label: it.vehicle_no })) : buildStickerUnitsList(items);
 
-  if (meta) meta.textContent = `${items.length} sticker(s) • ${dims.w} × ${dims.h} mm • ${slipMode}`;
-  if ($("dl-zip-count")) $("dl-zip-count").textContent = items.length;
-  if (!items.length) {
+  if (meta) meta.textContent = `${units.length} physical label(s) (${items.length} vehicle) • ${dims.w} × ${dims.h} mm • ${slipMode}`;
+  if ($("dl-zip-count")) $("dl-zip-count").textContent = units.length;
+  if (!units.length) {
     host.innerHTML = `<div class="muted-sm" style="padding:2rem;text-align:center;">Select one or more vehicles on the left to preview printable QR stickers.</div>`;
     return;
   }
 
-  host.innerHTML = `<div class="sticker-sheet-grid ${slipMode === "ROLL_2UP" ? "roll-2up" : ""}">${items.map((item) => {
-    const svg = buildStickerStandaloneSvg(item, qrOnly);
+  host.innerHTML = `<div class="sticker-sheet-grid">${units.map((u) => {
+    const svg = buildStickerStandaloneSvg(u.primary, qrOnly, u.secondary);
     return `<div class="sticker-card-wrap">
       <div class="sticker-label" style="width:${qrOnly ? 50 : dims.w}mm;height:${qrOnly ? 50 : dims.h}mm;">${svg}</div>
       <div class="sticker-dl-bar">
-        <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(item.vehicle_no)}','png')">PNG</button>
-        <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(item.vehicle_no)}','jpg')">JPG</button>
-        <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(item.vehicle_no)}','svg')">SVG</button>
+        <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(u.primary.vehicle_no)}','png')">PNG</button>
+        <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(u.primary.vehicle_no)}','jpg')">JPG</button>
+        <button type="button" class="btn-ghost-sm" onclick="downloadSingleSticker('${esc(u.primary.vehicle_no)}','svg')">SVG</button>
       </div>
     </div>`;
   }).join("")}</div>`;
@@ -4727,14 +4870,12 @@ function printStickers() {
   const items = getSelectedStickerItems();
   if (!items.length) { showToast("Select at least one vehicle.", "error"); return; }
   const dims = getStickerUnitDimsMm();
-  const slipMode = $("stk-cols")?.value || "SINGLE";
-  const colsPerPage = slipMode === "ROLL_2UP" ? 2 : 1;
+  const units = buildStickerUnitsList(items);
 
   const printArea = $("print-area");
-  printArea.className = colsPerPage === 2 ? "roll-2up" : "";
-  printArea.innerHTML = items.map((item) => {
-    const cls = colsPerPage === 1 ? "print-label page-break-single" : "print-label";
-    return `<div class="${cls}" style="width:${dims.w}mm;height:${dims.h}mm;">${buildStickerStandaloneSvg(item, false)}</div>`;
+  printArea.className = "";
+  printArea.innerHTML = units.map((u) => {
+    return `<div class="print-label page-break-single" style="width:${dims.w}mm;height:${dims.h}mm;">${buildStickerStandaloneSvg(u.primary, false, u.secondary)}</div>`;
   }).join("");
 
   let styleEl = $("stk-dynamic-page-style");
@@ -4743,7 +4884,7 @@ function printStickers() {
     styleEl.id = "stk-dynamic-page-style";
     document.head.appendChild(styleEl);
   }
-  styleEl.textContent = `@page { size: ${dims.w * colsPerPage}mm ${dims.h}mm; margin: 0; }`;
+  styleEl.textContent = `@page { size: ${dims.w}mm ${dims.h}mm; margin: 0; }`;
   setTimeout(() => window.print(), 100);
 }
 
@@ -4755,17 +4896,19 @@ async function downloadBulkZip() {
   const dims = getStickerUnitDimsMm();
   const wMm = qrOnly ? 50 : dims.w;
   const hMm = qrOnly ? 50 : dims.h;
-  const dpiScale = 11.811;
+  const dpi = Number($("sh-dpi")?.value || 300);
+  const dpiScale = dpi / 25.4;
   const wPx = Math.round(wMm * dpiScale);
   const hPx = Math.round(hMm * dpiScale);
+  const units = qrOnly ? items.map((it) => ({ primary: it, secondary: null, label: it.vehicle_no })) : buildStickerUnitsList(items);
 
   if (fmt === "pdf-single") {
     if (!window.jspdf?.jsPDF) { showToast("PDF library loading.", "error"); return; }
     const orient = wMm > hMm ? "l" : "p";
     const doc = new window.jspdf.jsPDF({ orientation: orient, unit: "mm", format: [wMm, hMm] });
-    for (let idx = 0; idx < items.length; idx++) {
+    for (let idx = 0; idx < units.length; idx++) {
       if (idx > 0) doc.addPage([wMm, hMm], orient);
-      const dataUrl = await svgToRasterDataUrl(buildStickerStandaloneSvg(items[idx], qrOnly), wPx, hPx, "png");
+      const dataUrl = await svgToRasterDataUrl(buildStickerStandaloneSvg(units[idx].primary, qrOnly, units[idx].secondary), wPx, hPx, "png");
       doc.addImage(dataUrl, "PNG", 0, 0, wMm, hMm);
     }
     doc.save(`NCRVS_Thermal_Stickers_${getISTParts(new Date()).date}.pdf`);
@@ -4775,11 +4918,11 @@ async function downloadBulkZip() {
 
   if (!window.JSZip) { showToast("ZIP library loading.", "error"); return; }
   const zip = new window.JSZip();
-  for (let idx = 0; idx < items.length; idx++) {
-    const it = items[idx];
-    const svg = buildStickerStandaloneSvg(it, qrOnly);
+  for (let idx = 0; idx < units.length; idx++) {
+    const u = units[idx];
+    const svg = buildStickerStandaloneSvg(u.primary, qrOnly, u.secondary);
     const dataUrl = await svgToRasterDataUrl(svg, wPx, hPx, fmt);
-    zip.file(`${String(idx + 1).padStart(2, "0")}_${it.vehicle_no}.${fmt}`, dataUrl.split(",")[1], { base64: true });
+    zip.file(`${String(idx + 1).padStart(2, "0")}_${u.label.replace(/[^a-zA-Z0-9_-]/g, "_")}.${fmt}`, dataUrl.split(",")[1], { base64: true });
   }
   const blob = await zip.generateAsync({ type: "blob" });
   const url = URL.createObjectURL(blob);
@@ -4793,12 +4936,20 @@ async function downloadBulkZip() {
   showToast(`Bulk ${fmt.toUpperCase()} ZIP downloaded!`, "success");
 }
 
-// ==================== BIG SHEET (A4 / A3) VECTOR SVG STUDIO ====================
+// ==================== BIG SHEET (A4 / A3 / 12x18 / CUSTOM UHD VINYL PRESS) ====================
+function onSheetSizeChange() {
+  const size = $("sh-page-size")?.value || "A4";
+  $("sh-custom-dims")?.classList.toggle("hidden", size !== "CUSTOM");
+  renderBigSheetPreview();
+}
+
 function getBigSheetDims() {
   const size = $("sh-page-size")?.value || "A4";
   const orient = $("sh-orient")?.value || "P";
-  const map = { A4: [210, 297], A3: [297, 420], LETTER: [216, 279] };
-  let [pw, ph] = map[size] || [210, 297];
+  const map = { A4: [210, 297], A3: [297, 420], "12x18": [305, 457], "13x19": [330, 483], LETTER: [216, 279] };
+  let [pw, ph] = size === "CUSTOM"
+    ? [Math.max(50, Number($("sh-custom-w")?.value || 305)), Math.max(50, Number($("sh-custom-h")?.value || 457))]
+    : (map[size] || [210, 297]);
   if (orient === "L") [pw, ph] = [ph, pw];
   return { pw, ph, size, orient };
 }
@@ -4809,8 +4960,8 @@ function renderBigSheetPreview() {
   const info = $("sh-fit-info");
   if (!host) return;
   const { pw, ph } = getBigSheetDims();
-  const margin = Math.max(0, Number($("sh-margin")?.value || 6));
-  const gap = Math.max(0, Number($("sh-gap")?.value || 3));
+  const margin = Math.max(0, Number($("sh-margin")?.value ?? 6));
+  const gap = Math.max(0, Number($("sh-gap")?.value ?? 3));
   const dims = getStickerUnitDimsMm();
   const wMm = dims.w;
   const hMm = dims.h;
@@ -4821,15 +4972,17 @@ function renderBigSheetPreview() {
   const perPage = cols * rows;
 
   let items = getSelectedStickerItems();
-  if ($("sh-repeat-one")?.checked && items.length) {
-    const first = items[0];
-    items = Array.from({ length: perPage }, () => first);
-  } else if ($("sh-group-cat")?.checked) {
+  if ($("sh-group-cat")?.checked) {
     items = [...items].sort((a, b) => a.category.localeCompare(b.category));
   }
+  let units = buildStickerUnitsList(items);
+  if ($("sh-repeat-one")?.checked && units.length) {
+    const first = units[0];
+    units = Array.from({ length: perPage }, () => first);
+  }
 
-  if (info) info.textContent = `Sheet: ${pw}×${ph} mm | Grid: ${cols} Cols × ${rows} Rows (${perPage}/page) | Total: ${items.length} sticker(s)`;
-  if (!items.length) {
+  if (info) info.textContent = `Sheet: ${pw}×${ph} mm | Sticker: ${wMm}×${hMm} mm | Grid: ${cols} Cols × ${rows} Rows (${perPage}/page) | Rendering: ${units.length} unit(s)`;
+  if (!units.length) {
     activeBigSheetSvg = "";
     host.innerHTML = `<div class="muted-sm" style="padding:2rem;">Select vehicles in Thermal tab (or enable Fill 1st Vehicle) to build Big Sheet.</div>`;
     return;
@@ -4839,27 +4992,28 @@ function renderBigSheetPreview() {
   const vbH = ph * 10;
   const showCut = !!$("sh-cut-border")?.checked;
   const newRowPerCat = !!$("sh-cat-row-break")?.checked;
-  const pageItems = items.slice(0, perPage);
+  const pageUnits = units.slice(0, perPage);
   const parts = [`<rect x="0" y="0" width="${vbW}" height="${vbH}" fill="#ffffff"/>`];
 
   let colIdx = 0;
   let rowIdx = 0;
   let lastCat = null;
 
-  for (const item of pageItems) {
-    if (newRowPerCat && lastCat !== null && item.category !== lastCat && colIdx > 0) {
+  for (const u of pageUnits) {
+    const curCat = u.primary.category;
+    if (newRowPerCat && lastCat !== null && curCat !== lastCat && colIdx > 0) {
       colIdx = 0;
       rowIdx++;
     }
     if (rowIdx >= rows) break;
     const x = (margin + colIdx * (wMm + gap)) * 10;
     const y = (margin + rowIdx * (hMm + gap)) * 10;
-    const unit = buildStickerInnerSvg(item, false);
-    parts.push(`<g transform="translate(${x},${y})">${unit.inner}</g>`);
+    const unitSvg = buildStickerInnerSvg(u.primary, false, u.secondary);
+    parts.push(`<g transform="translate(${x},${y})">${unitSvg.inner}</g>`);
     if (showCut) {
       parts.push(`<rect x="${x}" y="${y}" width="${wMm * 10}" height="${hMm * 10}" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="10,8"/>`);
     }
-    lastCat = item.category;
+    lastCat = curCat;
     colIdx++;
     if (colIdx >= cols) {
       colIdx = 0;
@@ -4873,26 +5027,44 @@ function renderBigSheetPreview() {
 
 async function downloadSheetExport(fmt) {
   if (!activeBigSheetSvg) { showToast("Sheet not ready.", "error"); return; }
+  if (fmt === "svg") {
+    const blob = new Blob([activeBigSheetSvg], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `NCRVS_Sheet_Vector_${getISTParts(new Date()).date}.svg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast("Vector SVG Sheet downloaded!", "success");
+    return;
+  }
+
   const { pw, ph, orient } = getBigSheetDims();
-  const dpiScale = 8; // crisp ~200+ DPI sheet
-  const dataUrl = await svgToRasterDataUrl(activeBigSheetSvg, Math.round(pw * dpiScale), Math.round(ph * dpiScale), fmt === "jpg" ? "jpg" : "png");
+  const dpi = Number($("sh-dpi")?.value || 300);
+  const dpiScale = Math.min(dpi / 25.4, 24);
+  const wPx = Math.min(8192, Math.round(pw * dpiScale));
+  const hPx = Math.min(8192, Math.round(ph * dpiScale));
+  showToast(`Rendering ${dpi} DPI ${fmt.toUpperCase()}...`, "success");
+  const dataUrl = await svgToRasterDataUrl(activeBigSheetSvg, wPx, hPx, fmt === "jpg" ? "jpg" : "png");
 
   if (fmt === "pdf") {
     if (!window.jspdf?.jsPDF) { showToast("PDF library loading.", "error"); return; }
     const doc = new window.jspdf.jsPDF({ orientation: orient === "L" ? "l" : "p", unit: "mm", format: [pw, ph] });
     doc.addImage(dataUrl, "PNG", 0, 0, pw, ph);
-    doc.save(`NCRVS_Sheet_${getISTParts(new Date()).date}.pdf`);
+    doc.save(`NCRVS_Sheet_${dpi}DPI_${getISTParts(new Date()).date}.pdf`);
     showToast("Big Sheet PDF downloaded!", "success");
     return;
   }
 
   const a = document.createElement("a");
   a.href = dataUrl;
-  a.download = `NCRVS_Sheet_${getISTParts(new Date()).date}.${fmt}`;
+  a.download = `NCRVS_Sheet_${dpi}DPI_${getISTParts(new Date()).date}.${fmt}`;
   document.body.appendChild(a);
   a.click();
   a.remove();
-  showToast(`Big Sheet ${fmt.toUpperCase()} downloaded!`, "success");
+  showToast(`Big Sheet ${dpi} DPI ${fmt.toUpperCase()} downloaded!`, "success");
 }
 
 function printBigSheet() {
@@ -5191,6 +5363,9 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   setStickerColorMode,
   toggleCatColorEditor,
   updateCatColor,
+  updateCatColorText,
+  toggleMarginMode,
+  onSheetSizeChange,
   saveStickerPolicy,
   applyStickerSizePreset,
   onStickerDimInput,
