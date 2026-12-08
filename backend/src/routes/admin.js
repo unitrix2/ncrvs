@@ -598,7 +598,11 @@ export async function handleAdminRoutes({ request, env, url, path, secret }) {
         if (auth.error) return auth.error;
 
         const body = await request.json().catch(() => ({}));
-        const role = String(body.role || "RIDER").trim().toUpperCase();
+        const rawRoles = Array.isArray(body.roles) && body.roles.length
+          ? [...new Set(body.roles.map((r) => String(r || "").trim().toUpperCase()).filter(Boolean))]
+          : [String(body.role || "RIDER").trim().toUpperCase()];
+        const rolePriority = ["ADMIN", "SUPERVISOR", "GUARD", "RIDER"];
+        const role = rolePriority.find((k) => rawRoles.includes(k)) || rawRoles[0] || "RIDER";
         const data = body.data && typeof body.data === "object" ? body.data : body;
 
         const mobile = String(data.mobile || "").replace(/\D/g, "");
@@ -673,10 +677,18 @@ export async function handleAdminRoutes({ request, env, url, path, secret }) {
             extraData[k] = k === "vehicle_no" ? vehicleNo : (k === "aadhaar_no" ? aadhaarNo : String(v).trim());
           }
         }
+        if (rawRoles.length > 1) extraData.assigned_roles = rawRoles;
 
         const passwordHash = await hashPassword(password);
-        const roleRow = await env.DB.prepare("SELECT default_permissions_json FROM roles WHERE role_key = ?").bind(role).first();
-        const permsJson = roleRow?.default_permissions_json || "{}";
+        const mergedPerms = {};
+        for (const rKey of rawRoles) {
+          const rRow = await env.DB.prepare("SELECT default_permissions_json FROM roles WHERE role_key = ?").bind(rKey).first();
+          const pObj = safeJsonParse(rRow?.default_permissions_json, {});
+          for (const [pk, pv] of Object.entries(pObj)) {
+            if (pv) mergedPerms[pk] = true;
+          }
+        }
+        const permsJson = JSON.stringify(mergedPerms);
 
         let resolvedFirmId = null;
         let finalDepartment = department;

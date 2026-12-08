@@ -1140,39 +1140,279 @@ html, body {
   margin-bottom: 1.25rem;
 }
 
-.reg-role-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.7rem 0.9rem;
-  margin-bottom: 1.15rem;
-  border-radius: 14px;
-  background: rgba(15, 23, 42, 0.55);
+/* ==================== REDESIGNED REGISTRATION FORM & ROLE PICKER CARDS ==================== */
+.reg-form-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.reg-form-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #10b981, #38bdf8, #f59e0b);
+  opacity: 0.9;
+}
+
+.reg-form-card .panel-head {
+  padding-bottom: 1.15rem;
+  margin-bottom: 1.35rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.reg-form-card .panel-head h3 {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.reg-form-card .dyn-grid {
+  gap: 1.05rem 1.25rem;
+}
+
+.reg-form-card .dyn-grid .field label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text-soft);
+  margin-bottom: 0.42rem;
+}
+
+.reg-form-card .input-wrap input,
+.reg-form-card .input-wrap select,
+.reg-form-card .input-wrap textarea,
+.reg-form-card .cselect-trigger {
+  border-radius: 13px;
+  border-color: rgba(148, 163, 184, 0.18);
+  background: rgba(8, 14, 28, 0.65);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.reg-form-card .input-wrap input:focus,
+.reg-form-card .input-wrap select:focus,
+.reg-form-card .input-wrap textarea:focus,
+.reg-form-card .cselect.open .cselect-trigger {
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
+  background: rgba(11, 20, 40, 0.9);
+}
+
+.reg-role-picker-section {
+  margin: 1.5rem 0 1.25rem;
+  padding: 1.15rem;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(15, 23, 42, 0.72), rgba(8, 14, 28, 0.85));
   border: 1px solid rgba(148, 163, 184, 0.14);
 }
 
-.reg-role-label {
-  font-size: 0.75rem;
+.reg-role-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.reg-role-picker-title {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: -0.01em;
+}
+
+.reg-role-picker-sub {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+}
+
+.reg-role-multi-badge {
+  font-size: 0.66rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--text-muted);
+  padding: 0.26rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  color: #7dd3fc;
+  white-space: nowrap;
 }
 
-.role-pills.compact {
-  margin-bottom: 0;
+.reg-role-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.8rem;
+}
+
+.reg-role-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.95rem 1rem;
+  border-radius: 15px;
+  background: rgba(15, 24, 44, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.15);
+  color: var(--text-soft);
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease-butter), border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.reg-role-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(148, 163, 184, 0.35);
+  background: rgba(22, 34, 60, 0.85);
+}
+
+.rrc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rrc-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  color: #7dd3fc;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.rrc-icon svg { width: 18px; height: 18px; }
+
+.reg-role-card.rider .rrc-icon { background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.3); color: #34d399; }
+.reg-role-card.guard .rrc-icon { background: rgba(139, 92, 246, 0.14); border-color: rgba(167, 139, 250, 0.3); color: #c4b5fd; }
+.reg-role-card.admin .rrc-icon { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.3); color: #fbbf24; }
+
+.rrc-check {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(148, 163, 184, 0.3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+  transition: all 0.2s ease;
+}
+
+.rrc-check svg { width: 12px; height: 12px; }
+
+.reg-role-card.selected {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: linear-gradient(155deg, rgba(56, 189, 248, 0.14), rgba(15, 24, 44, 0.92));
+  box-shadow: 0 10px 26px rgba(56, 189, 248, 0.14);
+}
+.reg-role-card.selected .rrc-check { background: #38bdf8; border-color: #38bdf8; color: #061224; }
+
+.reg-role-card.rider.selected {
+  border-color: rgba(16, 185, 129, 0.6);
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.16), rgba(12, 24, 34, 0.92));
+  box-shadow: 0 10px 26px rgba(16, 185, 129, 0.16);
+}
+.reg-role-card.rider.selected .rrc-check { background: #10b981; border-color: #10b981; color: #041d15; }
+
+.reg-role-card.guard.selected {
+  border-color: rgba(167, 139, 250, 0.6);
+  background: linear-gradient(155deg, rgba(139, 92, 246, 0.18), rgba(16, 16, 38, 0.92));
+  box-shadow: 0 10px 26px rgba(139, 92, 246, 0.16);
+}
+.reg-role-card.guard.selected .rrc-check { background: #a78bfa; border-color: #a78bfa; color: #120829; }
+
+.reg-role-card.admin.selected {
+  border-color: rgba(245, 158, 11, 0.65);
+  background: linear-gradient(155deg, rgba(245, 158, 11, 0.18), rgba(24, 18, 14, 0.92));
+  box-shadow: 0 10px 26px rgba(245, 158, 11, 0.18);
+}
+.reg-role-card.admin.selected .rrc-check { background: #f59e0b; border-color: #f59e0b; color: #1c1002; }
+
+.rrc-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 0.45rem;
 }
 
-.role-pills.compact .role-pill {
-  padding: 0.42rem 0.85rem;
-  font-size: 0.78rem;
+.rrc-name-row strong {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #fff;
 }
 
-[data-theme="light"] .reg-role-bar {
-  background: rgba(15, 23, 42, 0.03);
+.rrc-cnt {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 0.1rem 0.48rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+}
+
+.rrc-hint {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-top: 0.22rem;
+  line-height: 1.35;
+}
+
+[data-theme="light"] .reg-form-card .input-wrap input,
+[data-theme="light"] .reg-form-card .input-wrap select,
+[data-theme="light"] .reg-form-card .input-wrap textarea,
+[data-theme="light"] .reg-form-card .cselect-trigger {
+  background: #ffffff;
+  border-color: rgba(120, 83, 25, 0.18);
+}
+
+[data-theme="light"] .reg-role-picker-section {
+  background: rgba(248, 245, 238, 0.9);
   border-color: rgba(120, 83, 25, 0.14);
+}
+
+[data-theme="light"] .reg-role-picker-title,
+[data-theme="light"] .rrc-name-row strong {
+  color: #111827;
+}
+
+[data-theme="light"] .reg-role-card {
+  background: #ffffff;
+  border-color: rgba(120, 83, 25, 0.14);
+}
+
+[data-theme="light"] .reg-role-card.selected {
+  background: #f0f9ff;
+}
+
+[data-theme="light"] .reg-role-card.rider.selected {
+  background: #ecfdf5;
+}
+
+[data-theme="light"] .reg-role-card.guard.selected {
+  background: #f5f3ff;
+}
+
+[data-theme="light"] .reg-role-card.admin.selected {
+  background: #fffbeb;
+}
+
+[data-theme="light"] .rrc-cnt {
+  background: rgba(15, 23, 42, 0.07);
 }
 
 .role-pill {

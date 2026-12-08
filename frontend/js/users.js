@@ -105,11 +105,16 @@ async function handleCreateUser(e) {
 
   setLoading("reg-submit-btn", true);
   try {
+    const rolesToAssign = Array.isArray(state.selectedRegRoles) && state.selectedRegRoles.length
+      ? state.selectedRegRoles
+      : [state.activeRegRole || "RIDER"];
     const res = await apiFetch("/api/admin/users", {
       method: "POST",
-      body: JSON.stringify({ role: state.activeRegRole, data: payload })
+      body: JSON.stringify({ role: state.activeRegRole, roles: rolesToAssign, data: payload })
     });
     showToast(`Registered ${res.user.full_name} (@${res.user.username})`, "success");
+    state.selectedRegRoles = ["RIDER"];
+    state.activeRegRole = "RIDER";
     renderDynamicRegForm();
     await loadAdminWorkspace();
   } catch (err) {
@@ -141,6 +146,10 @@ function matchesUserRoleFilter(u, roleKey) {
   if (!roleKey) return true;
   if (u.role === roleKey) return true;
   if (roleKey === "RIDER" && Array.isArray(u.vehicles) && u.vehicles.length > 0) return true;
+  try {
+    const extra = JSON.parse(u.extra_data_json || "{}");
+    if (Array.isArray(extra.assigned_roles) && extra.assigned_roles.includes(roleKey)) return true;
+  } catch {}
   return false;
 }
 

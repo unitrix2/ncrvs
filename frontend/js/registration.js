@@ -5,30 +5,97 @@ function getUnifiedRegFields() {
   return (state.fieldsByRole[state.activeRegRole] || []).filter((f) => Number(f.is_enabled) === 1);
 }
 
+function getRoleMetaVisual(roleKey) {
+  if (roleKey === "RIDER") {
+    return {
+      accent: "rider",
+      hint: "Depot staff, vehicle pass & QR entry",
+      icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M5 20v-1a7 7 0 0 1 14 0v1"/></svg>`
+    };
+  }
+  if (roleKey === "GUARD") {
+    return {
+      accent: "guard",
+      hint: "Gate QR scanning & entry verification",
+      icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>`
+    };
+  }
+  if (roleKey === "ADMIN") {
+    return {
+      accent: "admin",
+      hint: "Approvals, directory & depot control",
+      icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 7h7l-5.5 4.5 2 7L12 16l-6.5 4.5 2-7L2 9h7z"/></svg>`
+    };
+  }
+  return {
+    accent: "custom",
+    hint: "Custom depot access role",
+    icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>`
+  };
+}
+
 function renderRolePills() {
   const host = $("reg-role-pills");
   if (!host) return;
   const roles = state.roles.filter((r) => r.role_key !== "SUPER_ADMIN");
+  if (!Array.isArray(state.selectedRegRoles) || !state.selectedRegRoles.length) {
+    state.selectedRegRoles = [state.activeRegRole || "RIDER"];
+  }
   host.innerHTML = roles
     .map((r) => {
-      const active = r.role_key === state.activeRegRole ? "active" : "";
-      const cnt = state.users.filter((u) => u.role === r.role_key || (r.role_key === "RIDER" && u.vehicles && u.vehicles.length > 0)).length;
-      return `<button type="button" class="role-pill ${active}" onclick="selectRegRole('${esc(r.role_key)}')">
-        <span>${esc(r.role_name)}</span>
-        <span class="pill-cnt">${cnt}</span>
+      const selected = state.selectedRegRoles.includes(r.role_key);
+      const vis = getRoleMetaVisual(r.role_key);
+      const cnt = state.users.filter((u) => {
+        if (u.role === r.role_key) return true;
+        if (r.role_key === "RIDER" && u.vehicles && u.vehicles.length > 0) return true;
+        try {
+          const ex = JSON.parse(u.extra_data_json || "{}");
+          if (Array.isArray(ex.assigned_roles) && ex.assigned_roles.includes(r.role_key)) return true;
+        } catch {}
+        return false;
+      }).length;
+      return `<button type="button" class="reg-role-card ${vis.accent} ${selected ? "selected" : ""}" onclick="selectRegRole('${esc(r.role_key)}')">
+        <div class="rrc-top">
+          <span class="rrc-icon">${vis.icon}</span>
+          <span class="rrc-check" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+          </span>
+        </div>
+        <div class="rrc-body">
+          <div class="rrc-name-row">
+            <strong>${esc(r.role_name)}</strong>
+            <span class="rrc-cnt">${cnt}</span>
+          </div>
+          <span class="rrc-hint">${esc(r.description || vis.hint)}</span>
+        </div>
       </button>`;
     })
     .join("");
-  const roleObj = state.roles.find((r) => r.role_key === state.activeRegRole);
+
   const submitTxt = $("reg-submit-btn")?.querySelector(".btn-text");
-  if (submitTxt) submitTxt.textContent = roleObj ? `Register as ${roleObj.role_name}` : "Register User";
+  if (submitTxt) {
+    const names = state.selectedRegRoles
+      .map((rk) => state.roles.find((r) => r.role_key === rk)?.role_name || rk)
+      .filter(Boolean);
+    submitTxt.textContent = names.length > 1
+      ? `Register User (${names.join(" + ")})`
+      : `Register as ${names[0] || "User"}`;
+  }
 }
 
 async function selectRegRole(roleKey) {
-  state.activeRegRole = roleKey;
+  if (!Array.isArray(state.selectedRegRoles)) state.selectedRegRoles = ["RIDER"];
+  const idx = state.selectedRegRoles.indexOf(roleKey);
+  if (idx >= 0) {
+    if (state.selectedRegRoles.length > 1) {
+      state.selectedRegRoles.splice(idx, 1);
+    }
+  } else {
+    state.selectedRegRoles.push(roleKey);
+  }
+  const priority = ["ADMIN", "SUPERVISOR", "GUARD", "RIDER"];
+  state.activeRegRole = priority.find((k) => state.selectedRegRoles.includes(k)) || state.selectedRegRoles[0] || "RIDER";
   renderRolePills();
-  const roleObj = state.roles.find((r) => r.role_key === roleKey);
-  if ($("reg-form-title")) $("reg-form-title").textContent = roleObj ? `Register Depot User · ${roleObj.role_name}` : "Register Depot User";
 }
 
 function renderDynamicRegForm() {
@@ -37,9 +104,8 @@ function renderDynamicRegForm() {
   if (errEl) errEl.classList.add("hidden");
   if (!grid) return;
 
-  const roleObj = state.roles.find((r) => r.role_key === state.activeRegRole);
-  if ($("reg-form-title")) $("reg-form-title").textContent = roleObj ? `Register Depot User · ${roleObj.role_name}` : "Register Depot User";
-  if ($("reg-form-sub")) $("reg-form-sub").textContent = "Quick-Create: Only Full Name is mandatory — Mobile, Vehicle, Category & other fields are optional.";
+  if ($("reg-form-title")) $("reg-form-title").textContent = "New User Registration";
+  if ($("reg-form-sub")) $("reg-form-sub").textContent = "Enter personnel & vehicle details below. Only Full Name is mandatory.";
 
   const fields = getUnifiedRegFields();
   if (!fields.length) {

@@ -516,21 +516,29 @@
 
         <div class="reg-layout">
           <!-- Dynamic Registration Form -->
-          <div class="glass-panel">
+          <div class="glass-panel reg-form-card">
             <div class="panel-head">
               <div>
-                <h3 id="reg-form-title">Register Depot User</h3>
-                <p id="reg-form-sub" class="muted-sm">Quick-Create: Only Full Name is mandatory — Mobile, Vehicle, Category &amp; other fields are optional.</p>
+                <h3 id="reg-form-title">New User Registration</h3>
+                <p id="reg-form-sub" class="muted-sm">Enter personnel &amp; vehicle details below. Only Full Name is mandatory.</p>
               </div>
               <button type="button" class="btn-ghost-sm" onclick="renderDynamicRegForm()">Reset</button>
             </div>
 
-            <div class="reg-role-bar">
-              <span class="reg-role-label">Assign Role:</span>
-              <div id="reg-role-pills" class="role-pills compact"></div>
-            </div>
             <form id="dynamic-reg-form" onsubmit="handleCreateUser(event)" novalidate>
               <div id="dynamic-fields-grid" class="dyn-grid"></div>
+
+              <div class="reg-role-picker-section">
+                <div class="reg-role-picker-head">
+                  <div>
+                    <span class="reg-role-picker-title">Access Role &amp; Privileges</span>
+                    <span class="reg-role-picker-sub">Select one or multiple roles · You can also promote users later from the Directory</span>
+                  </div>
+                  <span class="reg-role-multi-badge">Multi-select</span>
+                </div>
+                <div id="reg-role-pills" class="reg-role-cards"></div>
+              </div>
+
               <div id="reg-form-error" class="alert-error hidden"></div>
               <button type="submit" id="reg-submit-btn" class="btn-primary">
                 <span class="btn-text">Register User</span>
@@ -950,7 +958,7 @@
             <div id="rider-scan-result" class="hidden" style="margin-top:0.75rem;"></div>
           </div>
 
-          <div class="glass-panel">
+          <div class="glass-panel reg-form-card">
             <div class="panel-head">
               <div>
                 <h3>My Recent Gate Movements</h3>
@@ -1709,7 +1717,7 @@
 
         <!-- Control Panel Sub-Tab 1: User Types -->
         <div id="cp-pane-roles" class="cp-pane">
-          <div class="glass-panel">
+          <div class="glass-panel reg-form-card">
             <div class="panel-head">
               <div>
                 <h3>Manage User Types</h3>
@@ -1727,7 +1735,7 @@
         <!-- Control Panel Sub-Tab 2: Form Fields -->
         <div id="cp-pane-fields" class="cp-pane hidden">
           <div class="builder-layout">
-            <div class="glass-panel">
+            <div class="glass-panel reg-form-card">
               <div class="panel-head">
                 <h3>Select User Type</h3>
                 <span class="muted-sm">Choose role to edit fields</span>
@@ -1735,7 +1743,7 @@
               <div id="builder-roles-list" class="builder-roles-list"></div>
             </div>
 
-            <div class="glass-panel">
+            <div class="glass-panel reg-form-card">
               <div class="panel-head">
                 <div>
                   <h3 id="builder-role-title">Fields Configuration</h3>
@@ -1754,7 +1762,7 @@
         <!-- Control Panel Sub-Tab 3: Role Permissions -->
         <div id="cp-pane-permissions" class="cp-pane hidden">
           <div class="builder-layout">
-            <div class="glass-panel">
+            <div class="glass-panel reg-form-card">
               <div class="panel-head">
                 <h3>Select User Type</h3>
                 <span class="muted-sm">Set default permissions per role</span>
@@ -1762,7 +1770,7 @@
               <div id="perm-roles-list" class="builder-roles-list"></div>
             </div>
 
-            <div class="glass-panel">
+            <div class="glass-panel reg-form-card">
               <div class="panel-head" style="flex-wrap:wrap;gap:0.75rem;">
                 <div>
                   <h3 id="perm-role-title">Role Permissions</h3>
@@ -1865,7 +1873,7 @@
 
         <!-- Control Panel Sub-Tab 5: Firms & Contractors -->
         <div id="cp-pane-firms" class="cp-pane hidden">
-          <div class="glass-panel">
+          <div class="glass-panel reg-form-card">
             <div class="panel-head">
               <div>
                 <h3>Contractor Firms Master List</h3>
@@ -1882,7 +1890,7 @@
 
         <!-- Control Panel Sub-Tab 5B: Unified Cascading Master Tree -->
         <div id="cp-pane-masterlists" class="cp-pane hidden">
-          <div class="glass-panel">
+          <div class="glass-panel reg-form-card">
             <div class="panel-head" style="flex-wrap:wrap;gap:0.75rem;">
               <div>
                 <h3>Cascading Master Tree (Single Source of Truth)</h3>
