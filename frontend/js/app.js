@@ -3971,12 +3971,12 @@ let stickerCatColors = {
 };
 
 const DEFAULT_ELEMENT_STYLES = {
-  header: { font: "Arial, Helvetica, sans-serif", size_pt: 7.5, bold: true, italic: false, uppercase: true, border: true, color: "#000000" },
-  bike_id: { font: "'Courier New', Courier, monospace", size_pt: 7, bold: true, italic: false, uppercase: true, border: false, color: "#000000" },
-  vehicle_no: { font: "Arial, Helvetica, sans-serif", size_pt: 11, bold: true, italic: false, uppercase: true, border: true, color: "#000000" },
-  rider_name: { font: "Arial, Helvetica, sans-serif", size_pt: 8.5, bold: true, italic: false, uppercase: false, border: false, color: "#000000" },
-  details: { font: "Arial, Helvetica, sans-serif", size_pt: 7, bold: false, italic: false, uppercase: false, border: false, color: "#000000" },
-  qr: { size_mm: 26, ec: "L", color: "#000000" }
+  header: { font: "Arial, Helvetica, sans-serif", size_pt: 7.5, bold: true, italic: false, uppercase: true, border: true, color: "#000000", gap_top_mm: 0.8 },
+  bike_id: { font: "'Courier New', Courier, monospace", size_pt: 7, bold: true, italic: false, uppercase: true, border: false, color: "#000000", gap_top_mm: 1.0 },
+  vehicle_no: { font: "Arial, Helvetica, sans-serif", size_pt: 11, bold: true, italic: false, uppercase: true, border: true, color: "#000000", gap_top_mm: 1.0 },
+  rider_name: { font: "Arial, Helvetica, sans-serif", size_pt: 8.5, bold: true, italic: false, uppercase: false, border: false, color: "#000000", gap_top_mm: 1.0 },
+  details: { font: "Arial, Helvetica, sans-serif", size_pt: 7, bold: false, italic: false, uppercase: false, border: false, color: "#000000", gap_top_mm: 1.2 },
+  qr: { size_mm: 26, ec: "L", color: "#000000", gap_top_mm: 1.2 }
 };
 let stickerElementStyles = JSON.parse(JSON.stringify(DEFAULT_ELEMENT_STYLES));
 let stickerPolicyLoaded = false;
@@ -4406,12 +4406,14 @@ function selectStyleTarget(target) {
   if (isQr) {
     const q = stickerElementStyles.qr;
     if ($("st-qr-size")) $("st-qr-size").value = q.size_mm;
+    if ($("st-qr-gap")) $("st-qr-gap").value = q.gap_top_mm ?? 1.2;
     if ($("st-qr-ec")) $("st-qr-ec").value = q.ec;
     if ($("st-qr-color")) $("st-qr-color").value = q.color;
   } else {
     const s = stickerElementStyles[target] || DEFAULT_ELEMENT_STYLES.header;
     if ($("st-el-font")) $("st-el-font").value = s.font;
     if ($("st-el-size")) $("st-el-size").value = s.size_pt;
+    if ($("st-el-gap")) $("st-el-gap").value = s.gap_top_mm ?? 1.0;
     if ($("st-el-color")) $("st-el-color").value = s.color;
     $("st-btn-bold")?.classList.toggle("active-fx", !!s.bold);
     $("st-btn-italic")?.classList.toggle("active-fx", !!s.italic);
@@ -4431,6 +4433,20 @@ function stepActiveFontSize(delta) {
   const next = Math.max(5, Math.min(28, cur + delta));
   if ($("st-el-size")) $("st-el-size").value = next;
   patchActiveStyle({ size_pt: next });
+}
+
+function stepActiveGap(delta) {
+  const cur = Number(stickerElementStyles[activeStyleTarget]?.gap_top_mm ?? 1.0);
+  const next = Math.round(Math.max(-2, Math.min(15, cur + delta)) * 10) / 10;
+  if ($("st-el-gap")) $("st-el-gap").value = next;
+  patchActiveStyle({ gap_top_mm: next });
+}
+
+function stepQrGap(delta) {
+  const cur = Number(stickerElementStyles.qr?.gap_top_mm ?? 1.2);
+  const next = Math.round(Math.max(-2, Math.min(15, cur + delta)) * 10) / 10;
+  if ($("st-qr-gap")) $("st-qr-gap").value = next;
+  patchQrStyle({ gap_top_mm: next });
 }
 
 function toggleActiveStyleBool(prop) {
@@ -4637,9 +4653,36 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
   const fitTextSize = (lines, desiredPt, isBold, isUpper, padPx = 14) => {
     let f = Math.max(10, desiredPt * 3.4);
     const maxChars = Math.max(...lines.map((l) => String(l || "").length), 1);
-    const factor = (isBold ? 0.65 : 0.56) * (isUpper ? 1.06 : 1.0);
+    const factor = (isBold ? 0.62 : 0.53) * (isUpper ? 1.05 : 1.0);
     const maxByWidth = Math.max(7, (innerW - padPx) / (maxChars * factor));
     return Math.min(f, maxByWidth);
+  };
+
+  const wrapLinesToFit = (rawLines, desiredPt, isBold, isUpper, padPx = 10) => {
+    const factor = (isBold ? 0.62 : 0.53) * (isUpper ? 1.05 : 1.0);
+    const targetF = Math.max(10, desiredPt * 3.4);
+    const maxCharsPerLine = Math.max(10, Math.floor((innerW - padPx) / (targetF * factor)));
+    const outLines = [];
+    for (const ln of rawLines) {
+      const str = String(ln || "").trim();
+      if (!str) continue;
+      if (str.length <= maxCharsPerLine) {
+        outLines.push(str);
+      } else {
+        const words = str.split(/\s+/);
+        let cur = "";
+        for (const w of words) {
+          if ((cur + " " + w).trim().length <= maxCharsPerLine) {
+            cur = (cur + " " + w).trim();
+          } else {
+            if (cur) outLines.push(cur);
+            cur = w;
+          }
+        }
+        if (cur) outLines.push(cur);
+      }
+    }
+    return outLines.length ? outLines : rawLines;
   };
 
   const blocks = [];
@@ -4649,43 +4692,44 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
     const hLines = headerText.includes("•") && W <= 550 ? headerText.split("•").map((x) => x.trim()).filter(Boolean) : [headerText];
     const finalHLines = hLines.map((l) => (s.uppercase ? l.toUpperCase() : l));
     const fSize = fitTextSize(finalHLines, s.size_pt || 7.5, s.bold, s.uppercase, 10);
-    blocks.push({ id: "header", cfg: s, fSize, lineH: fSize * 1.24, lines: finalHLines });
+    blocks.push({ id: "header", cfg: s, fSize, lineH: fSize * 1.24, lines: finalHLines, gapTop: Number(s.gap_top_mm ?? 0.8) * 10 });
   }
 
   const qrPrefVb = Number(st.qr?.size_mm || 26) * 10;
-  blocks.push({ id: "qr", qrSize: Math.min(innerW * 0.84, qrPrefVb) });
+  blocks.push({ id: "qr", qrSize: Math.min(innerW * 0.84, qrPrefVb), gapTop: Number(st.qr?.gap_top_mm ?? 1.2) * 10 });
 
   if ($("pf-bike-id")?.checked) {
     const s = st.bike_id;
     const idLines = [`NCR-${item.vehicle_type}-${String(item.vehicle_id || item.user_id).padStart(3, "0")}`];
     const fSize = fitTextSize(idLines, s.size_pt || 7, s.bold, s.uppercase, 12);
-    blocks.push({ id: "bike_id", cfg: s, fSize, lineH: fSize * 1.2, lines: idLines });
+    blocks.push({ id: "bike_id", cfg: s, fSize, lineH: fSize * 1.2, lines: idLines, gapTop: Number(s.gap_top_mm ?? 1.0) * 10 });
   }
 
   if ($("pf-veh")?.checked) {
     const s = st.vehicle_no;
     const vLines = [s.uppercase ? fmtVeh.toUpperCase() : fmtVeh];
     const fSize = fitTextSize(vLines, s.size_pt || 11, s.bold, s.uppercase, 22);
-    blocks.push({ id: "vehicle_no", cfg: s, fSize, lineH: fSize * 1.25, lines: vLines });
+    blocks.push({ id: "vehicle_no", cfg: s, fSize, lineH: fSize * 1.25, lines: vLines, gapTop: Number(s.gap_top_mm ?? 1.0) * 10 });
   }
 
   if ($("pf-rider")?.checked) {
     const s = st.rider_name;
     const nm = s.uppercase ? (item.full_name || "").toUpperCase() : (item.full_name || "");
-    const rLines = [nm.slice(0, 28)];
+    const rLines = wrapLinesToFit([nm], s.size_pt || 8.5, s.bold, s.uppercase, 12);
     const fSize = fitTextSize(rLines, s.size_pt || 8.5, s.bold, s.uppercase, 12);
-    blocks.push({ id: "rider_name", cfg: s, fSize, lineH: fSize * 1.22, lines: rLines });
+    blocks.push({ id: "rider_name", cfg: s, fSize, lineH: fSize * 1.22, lines: rLines, gapTop: Number(s.gap_top_mm ?? 1.0) * 10 });
   }
 
-  const detLines = [];
-  if ($("pf-dept")?.checked && !compactRider && item.dept) detLines.push(`Dept: ${item.dept.slice(0, 24)}`);
-  if ($("pf-cat")?.checked && item.category) detLines.push(item.category);
-  if ($("pf-mobile")?.checked && !compactRider && item.mobile) detLines.push(`Mob: ${item.mobile}`);
-  if (aadPrint && !compactRider) detLines.push(`UID: ${aadPrint}`);
-  if (detLines.length) {
+  const rawDetLines = [];
+  if ($("pf-dept")?.checked && !compactRider && item.dept) rawDetLines.push(`Dept: ${item.dept}`);
+  if ($("pf-cat")?.checked && item.category) rawDetLines.push(item.category);
+  if ($("pf-mobile")?.checked && !compactRider && item.mobile) rawDetLines.push(`Mob: ${item.mobile}`);
+  if (aadPrint && !compactRider) rawDetLines.push(`UID: ${aadPrint}`);
+  if (rawDetLines.length) {
     const s = { ...st.details, border: true };
+    const detLines = wrapLinesToFit(rawDetLines, s.size_pt || 7, s.bold, s.uppercase, 10);
     const fSize = fitTextSize(detLines, s.size_pt || 7, s.bold, s.uppercase, 10);
-    blocks.push({ id: "details", cfg: s, fSize, lineH: fSize * 1.26, lines: detLines });
+    blocks.push({ id: "details", cfg: s, fSize, lineH: fSize * 1.25, lines: detLines, gapTop: Number(s.gap_top_mm ?? 1.2) * 10 });
   }
 
   const calcBlockH = (b, sc) => {
@@ -4695,12 +4739,12 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
     return h;
   };
 
-  const gapBase = 10;
   const availH = Math.max(80, H - m.t - m.b - tagSpace);
-  const rawTotal = blocks.reduce((acc, b) => acc + calcBlockH(b, 1), 0) + Math.max(0, blocks.length - 1) * gapBase;
-  const scale = rawTotal > availH ? Math.max(0.4, availH / rawTotal) : Math.min(1.12, availH / Math.max(rawTotal, 1));
-  const gap = gapBase * scale;
-  const scaledTotal = blocks.reduce((acc, b) => acc + calcBlockH(b, scale), 0) + Math.max(0, blocks.length - 1) * gap;
+  const totalGapsRaw = blocks.reduce((acc, b, idx) => acc + (idx === 0 && !copyLabel ? 0 : (b.gapTop ?? 10)), 0);
+  const rawContentH = blocks.reduce((acc, b) => acc + calcBlockH(b, 1), 0);
+  const rawTotal = rawContentH + totalGapsRaw;
+  const scale = rawTotal > availH ? Math.max(0.45, (availH - Math.max(0, totalGapsRaw * 0.6)) / Math.max(rawContentH, 1)) : 1.0;
+  const scaledTotal = blocks.reduce((acc, b, idx) => acc + calcBlockH(b, scale) + (idx === 0 && !copyLabel ? 0 : (b.gapTop ?? 10)), 0);
 
   let y = m.t + tagSpace + Math.max(0, (availH - scaledTotal) / 2);
   const out = [`<rect x="0" y="0" width="${W}" height="${H}" fill="${esc(slipBg)}"/>`];
@@ -4708,16 +4752,19 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
   out.push(`<rect x="2.5" y="2.5" width="${W - 5}" height="${H - 5}" rx="8" fill="none" stroke="${esc(frameStroke)}" stroke-width="${isColor ? "3.5" : "2.5"}"/>`);
 
   if (copyLabel) {
+    const tagY = Math.max(8, m.t * 0.45);
     const lblSize = Math.min(11, (innerW - 14) / (copyLabel.length * 0.62));
-    out.push(`<rect x="${m.l}" y="${(m.t * 0.45).toFixed(1)}" width="${innerW.toFixed(1)}" height="17" rx="4" fill="${esc(frameStroke)}"/>`);
-    out.push(`<text x="${cx}" y="${(m.t * 0.45 + 12.2).toFixed(1)}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${lblSize.toFixed(1)}" font-weight="bold" fill="#ffffff">${esc(copyLabel)}</text>`);
+    out.push(`<rect x="${m.l}" y="${tagY.toFixed(1)}" width="${innerW.toFixed(1)}" height="18" rx="4" fill="${esc(frameStroke)}"/>`);
+    out.push(`<text x="${cx}" y="${(tagY + 12.8).toFixed(1)}" text-anchor="middle" font-family="Arial, sans-serif" font-size="${lblSize.toFixed(1)}" font-weight="bold" fill="#ffffff">${esc(copyLabel)}</text>`);
   }
 
   const payload = buildStickerQrPayload(item);
   const ec = st.qr?.ec && st.qr.ec !== "AUTO" ? st.qr.ec : "L";
   const qrInk = isColor ? (st.qr?.color && st.qr.color !== "#000000" ? st.qr.color : catColor) : "#000000";
 
-  for (const b of blocks) {
+  for (let bi = 0; bi < blocks.length; bi++) {
+    const b = blocks[bi];
+    if (bi > 0 || copyLabel) y += (b.gapTop ?? 10);
     const bh = calcBlockH(b, scale);
     if (b.id === "qr") {
       const qSz = Math.min(innerW * 0.88, b.qrSize * scale);
@@ -4755,7 +4802,7 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
         out.push(`<line x1="${m.l}" y1="${lineY.toFixed(1)}" x2="${W - m.r}" y2="${lineY.toFixed(1)}" stroke="${esc(strokeClr)}" stroke-width="2.2"/>`);
       }
     }
-    y += bh + gap;
+    y += bh;
   }
 
   return out.join("");
@@ -5433,6 +5480,8 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   selectStyleTarget,
   patchActiveStyle,
   stepActiveFontSize,
+  stepActiveGap,
+  stepQrGap,
   toggleActiveStyleBool,
   resetActiveStyleElement,
   patchQrStyle,
