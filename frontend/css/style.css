@@ -867,6 +867,7 @@ html, body {
   position: sticky;
   top: 0;
   z-index: 30;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -930,9 +931,16 @@ html, body {
 .btn-logout svg { width: 15px; height: 15px; }
 
 .dash-container {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2rem 1.5rem 2.75rem;
+}
+
+.dash-tab-pane {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 2rem 1.5rem;
 }
 
 .welcome-banner {
@@ -2026,13 +2034,14 @@ html, body {
 /* ==================== COLLAPSIBLE LEFT SIDEBAR ==================== */
 .app-layout {
   display: flex;
-  min-height: 100vh;
+  height: calc(100vh - 30px);
+  height: calc(100dvh - 30px);
+  overflow: hidden;
 }
 
 .sidebar {
-  position: sticky;
-  top: 0;
-  height: 100vh;
+  position: relative;
+  height: 100%;
   width: 264px;
   flex-shrink: 0;
   display: flex;
@@ -2335,8 +2344,10 @@ html, body {
 .main-stage {
   flex: 1;
   min-width: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .mob-menu-btn {
@@ -2368,7 +2379,9 @@ html, body {
     position: fixed;
     left: 0;
     top: 0;
-    bottom: 0;
+    bottom: 30px;
+    height: calc(100vh - 30px);
+    height: calc(100dvh - 30px);
     width: 264px !important;
     transform: translateX(-105%);
   }
@@ -3881,7 +3894,8 @@ html, body {
 
 /* ==================== ADAPTIVE SIDEBAR FOR ANY SCREEN HEIGHT ==================== */
 .sidebar {
-  height: 100dvh;
+  height: 100%;
+  max-height: calc(100dvh - 30px);
   overflow: hidden;
 }
 
