@@ -5422,9 +5422,10 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
 
   const availH = Math.max(80, H - m.t - m.b - tagSpace);
   const totalGapsRaw = blocks.reduce((acc, b) => acc + (b.gapTop ?? 10), 0);
-  const rawContentH = blocks.reduce((acc, b) => acc + calcBlockH(b, 1), 0);
-  const rawTotal = rawContentH + totalGapsRaw;
-  const scale = rawTotal > availH ? Math.max(0.45, (availH - Math.max(0, totalGapsRaw * 0.6)) / Math.max(rawContentH, 1)) : 1.0;
+  const qrBlockH = blocks.filter((b) => b.id === "qr").reduce((acc, b) => acc + calcBlockH(b, 1), 0);
+  const textContentH = blocks.filter((b) => b.id !== "qr").reduce((acc, b) => acc + calcBlockH(b, 1), 0);
+  const availTextH = Math.max(40, availH - qrBlockH - totalGapsRaw);
+  const textScale = textContentH > availTextH ? Math.max(0.55, availTextH / Math.max(textContentH, 1)) : 1.0;
 
   let y = m.t + tagSpace;
   const out = [`<rect x="0" y="0" width="${W}" height="${H}" fill="${esc(slipBg)}"/>`];
@@ -5444,10 +5445,11 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
 
   for (let bi = 0; bi < blocks.length; bi++) {
     const b = blocks[bi];
+    const scale = b.id === "qr" ? 1.0 : textScale;
     y += (b.gapTop ?? 10);
     const bh = calcBlockH(b, scale);
     if (b.id === "qr") {
-      const qSz = Math.min(innerW * 0.88, b.qrSize * scale);
+      const qSz = Math.min(innerW * 0.88, b.qrSize);
       const qx = m.l + (innerW - qSz) / 2;
       if (isColor && getContrastRatio(qrInk, slipBg) < 3.5) {
         out.push(`<rect x="${(qx - 5).toFixed(1)}" y="${(y - 5).toFixed(1)}" width="${(qSz + 10).toFixed(1)}" height="${(qSz + 10).toFixed(1)}" rx="6" fill="#ffffff"/>`);
