@@ -1289,6 +1289,12 @@ export default {
         await env.DB.prepare("UPDATE roles SET role_name = ?, description = ?, default_permissions_json = ? WHERE role_key = ?")
           .bind(roleName, description, permsJson, roleKey)
           .run();
+
+        if (body.apply_to_existing && body.default_permissions !== undefined && roleKey !== "SUPER_ADMIN") {
+          await env.DB.prepare("UPDATE users SET permissions_json = ?, updated_at = datetime('now') WHERE role = ?")
+            .bind(permsJson, roleKey)
+            .run();
+        }
         return jsonResponse({ ok: true });
       }
 

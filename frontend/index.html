@@ -749,6 +749,27 @@
 
       <!-- TAB 2E: GATE CONTROL & QR SCANNER -->
       <div id="tab-gate" class="dash-tab-pane hidden">
+        <div class="welcome-banner gate-welcome-banner">
+          <div>
+            <span class="eyebrow-pill emerald">
+              <span class="dot-pulse emerald"></span>
+              <span id="gate-welcome-badge">GATE CONTROL CONSOLE</span>
+            </span>
+            <h2>Welcome, <span id="gate-welcome-user" class="accent-name">Guard</span></h2>
+            <p>Scan Digital QR Passes, verify rider &amp; vehicle photos, and monitor vehicles inside Depot.</p>
+          </div>
+          <div class="stat-row-mini">
+            <div class="status-card">
+              <div class="sc-label">Inside Depot</div>
+              <div class="sc-val mono" id="gate-stat-inside">0</div>
+            </div>
+            <div class="status-card">
+              <div class="sc-label">Live Feed</div>
+              <div class="sc-val mono" id="gate-stat-recent">0</div>
+            </div>
+          </div>
+        </div>
+
         <div class="section-header">
           <div>
             <h2>Gate Control &amp; QR Scanner</h2>
@@ -1590,14 +1611,36 @@
             </div>
 
             <div class="glass-panel">
-              <div class="panel-head">
+              <div class="panel-head" style="flex-wrap:wrap;gap:0.75rem;">
                 <div>
                   <h3 id="perm-role-title">Role Permissions</h3>
-                  <p class="muted-sm">Control what this User Type (e.g. Promoted Admin / Guard) can access.</p>
+                  <p class="muted-sm">Control which pages, landing screen, and actions this User Type can access.</p>
                 </div>
                 <button type="button" class="btn-primary sm-btn" onclick="saveRolePermissions()">Save Role Permissions</button>
               </div>
-              <div id="perm-role-grid" class="perm-grid"></div>
+              <div class="perm-role-toolbar">
+                <div class="field" style="margin:0;min-width:0;flex:1 1 220px;">
+                  <label for="perm-default-tab">Default Landing Page (After Login)</label>
+                  <div class="input-wrap no-icon">
+                    <select id="perm-default-tab">
+                      <option value="">Auto (First Allowed Page)</option>
+                      <option value="gate">Gate Control &amp; QR Scanner</option>
+                      <option value="overview">Overview Dashboard</option>
+                      <option value="registration">User Registration</option>
+                      <option value="users">Users &amp; Directory</option>
+                      <option value="approvals">Approvals Queue</option>
+                      <option value="reports">Reports &amp; Logs</option>
+                      <option value="stickers">QR Print Studio</option>
+                      <option value="builder">Control Panel</option>
+                    </select>
+                  </div>
+                </div>
+                <label class="perm-sync-chk">
+                  <input type="checkbox" id="perm-apply-existing" checked />
+                  <span>Apply to all existing users of this role</span>
+                </label>
+              </div>
+              <div id="perm-role-grid" class="perm-groups-host"></div>
             </div>
           </div>
         </div>

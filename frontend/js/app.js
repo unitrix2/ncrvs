@@ -158,17 +158,22 @@ function showDashboard(user) {
   const name = user.full_name || user.username;
   $("dash-name").textContent = name;
   $("welcome-user").textContent = name;
+  if ($("gate-welcome-user")) $("gate-welcome-user").textContent = name;
+  if ($("gate-welcome-badge")) $("gate-welcome-badge").textContent = `${user.role || "GATE"} GATE CONSOLE`;
   $("dash-role").textContent = user.role;
   $("dash-avatar").textContent = name.charAt(0).toUpperCase();
 
   const perms = user.permissions || {};
   const isSuper = user.role === "SUPER_ADMIN" || !!perms.all;
-  const canApprove = isSuper || user.role === "SUPERVISOR" || !!perms.approve_requests;
+  const hasExplicitPerms = Object.entries(perms).some(([k, v]) => k !== "default_tab" && typeof v === "boolean");
+  const canOverview = isSuper || !!perms.view_overview;
+  const canApprove = isSuper || !!perms.approve_requests || (!hasExplicitPerms && user.role === "SUPERVISOR");
   const canReg = isSuper || !!perms.register_users;
-  const canUsers = isSuper || !!perms.edit_users || !!perms.register_users;
+  const canUsers = isSuper || !!perms.users_directory || !!perms.edit_users || !!perms.register_users;
   const canBuilder = isSuper || !!perms.manage_roles_fields || !!perms.manage_permissions;
-  const canGateLogs = isSuper || !!perms.view_gate_logs || !!perms.view_logs_reports || user.role === "SUPERVISOR" || user.role === "GUARD";
-  const canGateControl = isSuper || !!perms.gate_scan || !!perms.view_gate_logs || user.role === "SUPERVISOR" || user.role === "GUARD";
+  const canGateLogs = isSuper || !!perms.view_gate_logs || !!perms.view_logs_reports || (!hasExplicitPerms && user.role === "SUPERVISOR");
+  const canGateControl = isSuper || !!perms.gate_scan || (!hasExplicitPerms && (user.role === "GUARD" || user.role === "SUPERVISOR"));
+  const canStickers = isSuper || !!perms.print_stickers;
   const canAuditLogs = isSuper || !!perms.view_audit_logs;
   const canReports = canGateLogs || canAuditLogs;
 
@@ -176,12 +181,13 @@ function showDashboard(user) {
     const btn = document.querySelector(`.sb-item[data-tab="${tab}"]`);
     if (btn) btn.classList.toggle("hidden", !show);
   };
+  setTabVis("overview", canOverview);
   setTabVis("registration", canReg);
   setTabVis("approvals", canApprove);
   setTabVis("users", canUsers);
   setTabVis("reports", canReports);
   setTabVis("gate", canGateControl);
-  setTabVis("stickers", canGateControl || canUsers);
+  setTabVis("stickers", canStickers);
   setTabVis("builder", canBuilder);
 
   const auditBtn = document.querySelector('.cp-tab[data-rep="audit"]');
@@ -217,6 +223,16 @@ function showDashboard(user) {
 
   if (savedTab && savedBtn && !savedBtn.classList.contains("hidden")) {
     switchDashTab(savedTab);
+  } else if (perms.default_tab) {
+    const defBtn = document.querySelector(`.sb-item[data-tab="${perms.default_tab}"]`);
+    if (defBtn && !defBtn.classList.contains("hidden")) switchDashTab(perms.default_tab);
+    else {
+      const firstVis = document.querySelector(".sb-item[data-tab]:not(.hidden)");
+      if (firstVis?.dataset?.tab) switchDashTab(firstVis.dataset.tab);
+    }
+  } else {
+    const firstVis = document.querySelector(".sb-item[data-tab]:not(.hidden)");
+    if (firstVis?.dataset?.tab) switchDashTab(firstVis.dataset.tab);
   }
 
   if (savedScrollY > 0) {
@@ -3795,20 +3811,21 @@ async function exportAllReportsWorkbook() {
 
 // ==================== GRANULAR PERMISSIONS SYSTEM ====================
 const PERMISSION_CATALOG = [
-  { key: "view_overview", label: "View Overview", desc: "Access dashboard summary & live stats" },
-  { key: "register_users", label: "Register Users & Vehicles", desc: "Create new users and attach vehicles" },
-  { key: "edit_users", label: "Edit / Disable / Delete Users", desc: "Modify user details, passwords & status" },
-  { key: "approve_requests", label: "Approve Self-Registrations", desc: "Review & approve pending vehicle requests" },
-  { key: "manage_roles_fields", label: "Control Panel (Roles & Fields)", desc: "Create user types & customize form fields" },
-  { key: "manage_permissions", label: "Assign Permissions", desc: "Promote users & grant/revoke rights" },
-  { key: "gate_scan", label: "Gate Entry / Exit Scan", desc: "Scan QR passes & log vehicle movement" },
-  { key: "safety_check", label: "Safety Checklist Inspection", desc: "Perform pre-entry vehicle safety checks" },
-  { key: "issue_visitor_pass", label: "Issue Visitor Pass", desc: "Create 1-day temporary visitor passes" },
-  { key: "force_exit", label: "Force Mark Exit", desc: "Override & close stuck inside-depot entries" },
-  { key: "print_stickers", label: "Print QR Stickers & Posters", desc: "Generate & print thermal QR labels" },
-  { key: "view_gate_logs", label: "View Gate & Vehicle Logs", desc: "View vehicle entry/exit & safety reports" },
-  { key: "view_audit_logs", label: "View Admin & Audit Logs", desc: "View system security & admin audit trail" },
-  { key: "gate_scan", label: "Gate Control & QR Scanning", desc: "Scan vehicle QR passes & record Entry / Exit" }
+  { key: "view_overview", group: "tabs", label: "Overview Dashboard", desc: "Access summary home & quick stats" },
+  { key: "gate_scan", group: "tabs", label: "Gate Control & QR Scanner", desc: "Scan QR passes, mark Entry/Exit & view Inside Depot / Live Feed" },
+  { key: "register_users", group: "tabs", label: "User Registration", desc: "Create new users and attach vehicles" },
+  { key: "users_directory", group: "tabs", label: "Users & Directory", desc: "View registered users & vehicle directory" },
+  { key: "approvals", group: "tabs", label: "Approvals Queue (Tab)", desc: "View self-registration requests tab" },
+  { key: "view_gate_logs", group: "tabs", label: "Reports: Gate & Vehicle Logs", desc: "View full vehicle movement & safety reports" },
+  { key: "view_audit_logs", group: "tabs", label: "Reports: Admin & Audit Logs", desc: "View system security & admin audit trail" },
+  { key: "print_stickers", group: "tabs", label: "QR Print Studio", desc: "Generate & print thermal QR stickers & posters" },
+  { key: "manage_roles_fields", group: "tabs", label: "Control Panel (Roles & Fields)", desc: "Create user types & customize form fields" },
+  { key: "edit_users", group: "actions", label: "Edit / Disable / Delete Users", desc: "Modify user details, passwords & status" },
+  { key: "approve_requests", group: "actions", label: "Approve Self-Registrations", desc: "Review & approve pending vehicle requests" },
+  { key: "manage_permissions", group: "actions", label: "Assign Permissions & Promote", desc: "Promote users & grant/revoke rights" },
+  { key: "safety_check", group: "actions", label: "Safety Checklist Inspection", desc: "Perform pre-entry vehicle safety checks" },
+  { key: "force_exit", group: "actions", label: "Force Mark Exit", desc: "Override & close stuck inside-depot entries" },
+  { key: "issue_visitor_pass", group: "actions", label: "Issue Visitor Pass", desc: "Create 1-day temporary visitor passes" }
 ];
 
 // ==================== DIGITAL QR GATE PASS & GATE CONTROL SCANNER ====================
@@ -3905,6 +3922,8 @@ async function loadGateDashboard() {
     const recent = res.recent || [];
     if ($("sb-inside-pill")) $("sb-inside-pill").textContent = inside.length;
     if ($("gate-inside-badge")) $("gate-inside-badge").textContent = `Inside Depot: ${inside.length}`;
+    if ($("gate-stat-inside")) $("gate-stat-inside").textContent = inside.length;
+    if ($("gate-stat-recent")) $("gate-stat-recent").textContent = recent.length;
 
     const insideHost = $("gate-inside-host");
     if (insideHost) {
@@ -5900,27 +5919,45 @@ function selectPermRole(roleKey) {
   renderRolePermsGrid();
 }
 
+function renderGroupedPermsHtml(permsObj, attrName, isAll = false) {
+  const renderGroup = (title, items) => `
+    <div class="perm-group-block">
+      <div class="perm-group-head">${esc(title)}</div>
+      <div class="perm-grid">
+        ${items.map((p) => {
+          const checked = permsObj[p.key] || isAll ? "checked" : "";
+          return `<label class="perm-item">
+            <div>
+              <strong>${esc(p.label)}</strong>
+              <span>${esc(p.desc)}</span>
+            </div>
+            <input type="checkbox" class="perm-switch" ${attrName}="${esc(p.key)}" ${checked} />
+          </label>`;
+        }).join("")}
+      </div>
+    </div>`;
+  const tabItems = PERMISSION_CATALOG.filter((p) => p.group === "tabs");
+  const actItems = PERMISSION_CATALOG.filter((p) => p.group === "actions");
+  return renderGroup("Page & Sidebar Visibility (What They See)", tabItems)
+    + renderGroup("Gate & Operational Actions (What They Can Do)", actItems);
+}
+
 function renderRolePermsGrid() {
   const grid = $("perm-role-grid");
   if (!grid) return;
   const roleObj = state.roles.find((r) => r.role_key === activePermRole);
   if ($("perm-role-title")) {
-    $("perm-role-title").textContent = roleObj ? `${roleObj.role_name} — Default Permissions` : "Role Permissions";
+    $("perm-role-title").textContent = roleObj ? `${roleObj.role_name} — Permissions & Visibility` : "Role Permissions";
   }
   let perms = {};
   if (roleObj) {
     try { perms = JSON.parse(roleObj.default_permissions_json || "{}"); } catch { perms = {}; }
   }
-  grid.innerHTML = PERMISSION_CATALOG.map((p) => {
-    const checked = perms[p.key] ? "checked" : "";
-    return `<label class="perm-item">
-      <div>
-        <strong>${esc(p.label)}</strong>
-        <span>${esc(p.desc)}</span>
-      </div>
-      <input type="checkbox" class="perm-switch" data-perm-key="${esc(p.key)}" ${checked} />
-    </label>`;
-  }).join("");
+  if ($("perm-default-tab")) {
+    $("perm-default-tab").value = perms.default_tab || (activePermRole === "GUARD" ? "gate" : "");
+    enhanceAllSelects($("cp-pane-permissions") || document);
+  }
+  grid.innerHTML = renderGroupedPermsHtml(perms, "data-perm-key", activePermRole === "SUPER_ADMIN");
 }
 
 async function saveRolePermissions() {
@@ -5928,12 +5965,15 @@ async function saveRolePermissions() {
   document.querySelectorAll("#perm-role-grid input[data-perm-key]").forEach((cb) => {
     perms[cb.dataset.permKey] = cb.checked;
   });
+  const defTab = $("perm-default-tab")?.value || "";
+  if (defTab) perms.default_tab = defTab;
+  const applyToExisting = !!$("perm-apply-existing")?.checked;
   try {
     await apiFetch(`/api/admin/roles/${encodeURIComponent(activePermRole)}`, {
       method: "PUT",
-      body: JSON.stringify({ default_permissions: perms })
+      body: JSON.stringify({ default_permissions: perms, apply_to_existing: applyToExisting })
     });
-    showToast("Role default permissions saved!", "success");
+    showToast(applyToExisting ? "Role permissions saved & applied to existing users!" : "Role default permissions saved!", "success");
     await loadAdminWorkspace();
   } catch (err) {
     showToast(err.message, "error");
@@ -5950,17 +5990,30 @@ function openUserPermsModal(userId) {
   let perms = {};
   try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
 
-  $("uperm-grid").innerHTML = PERMISSION_CATALOG.map((p) => {
-    const checked = perms[p.key] || perms.all ? "checked" : "";
-    return `<label class="perm-item">
-      <div>
-        <strong>${esc(p.label)}</strong>
-        <span>${esc(p.desc)}</span>
+  const defVal = perms.default_tab || "";
+  const defTabHtml = `
+    <div class="field" style="margin-bottom:0.85rem;">
+      <label for="uperm-default-tab">Default Landing Page (After Login)</label>
+      <div class="input-wrap no-icon">
+        <select id="uperm-default-tab">
+          <option value="" ${!defVal ? "selected" : ""}>Auto (First Allowed Page)</option>
+          <option value="gate" ${defVal === "gate" ? "selected" : ""}>Gate Control &amp; QR Scanner</option>
+          <option value="overview" ${defVal === "overview" ? "selected" : ""}>Overview Dashboard</option>
+          <option value="registration" ${defVal === "registration" ? "selected" : ""}>User Registration</option>
+          <option value="users" ${defVal === "users" ? "selected" : ""}>Users &amp; Directory</option>
+          <option value="approvals" ${defVal === "approvals" ? "selected" : ""}>Approvals Queue</option>
+          <option value="reports" ${defVal === "reports" ? "selected" : ""}>Reports &amp; Logs</option>
+          <option value="stickers" ${defVal === "stickers" ? "selected" : ""}>QR Print Studio</option>
+          <option value="builder" ${defVal === "builder" ? "selected" : ""}>Control Panel</option>
+        </select>
       </div>
-      <input type="checkbox" class="perm-switch" data-uperm-key="${esc(p.key)}" ${checked} />
-    </label>`;
-  }).join("");
+    </div>`;
 
+  const host = $("uperm-grid");
+  host.classList.remove("perm-grid");
+  host.classList.add("perm-groups-host");
+  host.innerHTML = defTabHtml + renderGroupedPermsHtml(perms, "data-uperm-key", !!perms.all);
+  enhanceAllSelects($("user-perms-modal"));
   $("user-perms-modal").classList.remove("hidden");
 }
 
@@ -5975,6 +6028,8 @@ async function handleSaveUserPerms(e) {
   document.querySelectorAll("#uperm-grid input[data-uperm-key]").forEach((cb) => {
     perms[cb.dataset.upermKey] = cb.checked;
   });
+  const defTab = $("uperm-default-tab")?.value || "";
+  if (defTab) perms.default_tab = defTab;
   try {
     await apiFetch(`/api/admin/users/${userId}`, {
       method: "PATCH",
