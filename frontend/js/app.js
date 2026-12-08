@@ -75,6 +75,7 @@ async function init() {
   openPromoteModal,
   closePromoteModal,
   handlePromoteUser,
+  onModalCategoryChange,
   openVehicleModal,
   closeVehicleModal,
   handleAddExtraVehicle,

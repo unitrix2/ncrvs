@@ -834,10 +834,19 @@ export async function handleAdminRoutes({ request, env, url, path, secret }) {
           if (roleRow?.default_permissions_json) nextPermsJson = roleRow.default_permissions_json;
         }
 
+        let nextExtraJson = existing.extra_data_json || "{}";
+        if (body.category !== undefined) {
+          const ex = safeJsonParse(nextExtraJson, {});
+          const cleanCat = String(body.category || "").trim();
+          if (cleanCat) ex.category = cleanCat;
+          else delete ex.category;
+          nextExtraJson = JSON.stringify(ex);
+        }
+
         await env.DB.prepare(
-          "UPDATE users SET is_active = ?, role = ?, username = ?, full_name = ?, mobile = ?, designation = ?, department = ?, firm_id = ?, password_hash = ?, admin_plain_pass = ?, permissions_json = ?, updated_at = datetime('now') WHERE id = ?"
+          "UPDATE users SET is_active = ?, role = ?, username = ?, full_name = ?, mobile = ?, designation = ?, department = ?, firm_id = ?, password_hash = ?, admin_plain_pass = ?, permissions_json = ?, extra_data_json = ?, updated_at = datetime('now') WHERE id = ?"
         )
-          .bind(nextActive, nextRole, nextUsername, nextFullName, nextMobile, nextDesig, nextDept, nextFirmId, nextPassHash, nextPlainPass, nextPermsJson, userId)
+          .bind(nextActive, nextRole, nextUsername, nextFullName, nextMobile, nextDesig, nextDept, nextFirmId, nextPassHash, nextPlainPass, nextPermsJson, nextExtraJson, userId)
           .run();
 
         if (body.role !== undefined && nextRole !== existing.role) {

@@ -443,6 +443,90 @@ function isContractorUser(u) {
   }
 }
 
+function getMasterOptionsForCategory(categoryLabel) {
+  const tax = state.masterTaxonomy || {};
+  const nodes = Array.isArray(tax.nodes) ? tax.nodes : [];
+  const categories = nodes.map((n) => n.label).filter(Boolean);
+  const depts = new Set();
+  const desigs = new Set();
+
+  const collectFromSubFields = (sfs) => {
+    for (const sf of sfs || []) {
+      const k = String(sf.key || "").toLowerCase();
+      for (const it of sf.items || []) {
+        if (k === "department" || k === "dept" || k === "section") depts.add(it.label);
+        if (k === "designation") desigs.add(it.label);
+        if (Array.isArray(it.sub_fields) && it.sub_fields.length) collectFromSubFields(it.sub_fields);
+      }
+    }
+  };
+
+  const matchedNode = categoryLabel
+    ? nodes.find((n) => String(n.label || "").toLowerCase() === String(categoryLabel).toLowerCase())
+    : null;
+
+  if (matchedNode) {
+    collectFromSubFields(matchedNode.sub_fields);
+  } else {
+    nodes.forEach((n) => collectFromSubFields(n.sub_fields));
+    (state.masterLists?.departments || []).forEach((d) => depts.add(d));
+    (state.masterLists?.designations || []).forEach((d) => desigs.add(d));
+  }
+
+  return {
+    categories: categories.length ? categories : (state.masterLists?.categories || []),
+    departments: [...depts],
+    designations: [...desigs]
+  };
+}
+
+function populateSelectWithMasterOptions(selEl, optionsList, currentValue, emptyLabel) {
+  if (!selEl) return;
+  const opts = [...optionsList];
+  const cur = String(currentValue || "").trim();
+  if (cur && !opts.some((x) => x.toLowerCase() === cur.toLowerCase())) {
+    opts.unshift(cur);
+  }
+  selEl.innerHTML = `<option value="">${esc(emptyLabel)}</option>` +
+    opts.map((opt) => `<option value="${esc(opt)}">${esc(opt)}</option>`).join("");
+  if (cur) {
+    const exactMatch = opts.find((x) => x.toLowerCase() === cur.toLowerCase());
+    selEl.value = exactMatch || cur;
+  } else {
+    selEl.value = "";
+  }
+  syncCustomSelect(selEl);
+}
+
+function onModalCategoryChange(prefix) {
+  const catEl = $(`${prefix}-category`);
+  const deptEl = $(prefix === "promote" ? "promote-department" : "edit-user-dept");
+  const desigEl = $(prefix === "promote" ? "promote-designation" : "edit-user-desig");
+  const curCat = catEl?.value || "";
+  const curDept = deptEl?.value || "";
+  const curDesig = desigEl?.value || "";
+  const master = getMasterOptionsForCategory(curCat);
+  populateSelectWithMasterOptions(deptEl, master.departments, curDept, "Select Section / Department");
+  populateSelectWithMasterOptions(desigEl, master.designations, curDesig, "Select Designation");
+}
+
+function populateModalMasterDropdowns(prefix, user) {
+  let extra = {};
+  try { extra = JSON.parse(user.extra_data_json || "{}"); } catch { extra = {}; }
+  const curCat = extra.category || "";
+  const curDept = user.department || extra.department || "";
+  const curDesig = user.designation || extra.designation || "";
+
+  const catEl = $(`${prefix}-category`);
+  const deptEl = $(prefix === "promote" ? "promote-department" : "edit-user-dept");
+  const desigEl = $(prefix === "promote" ? "promote-designation" : "edit-user-desig");
+
+  const master = getMasterOptionsForCategory(curCat);
+  populateSelectWithMasterOptions(catEl, master.categories, curCat, "Select Category (Optional)");
+  populateSelectWithMasterOptions(deptEl, master.departments, curDept, "Select Section / Department");
+  populateSelectWithMasterOptions(desigEl, master.designations, curDesig, "Select Designation");
+}
+
 function openEditUserModal(userId) {
   const u = state.users.find((x) => x.id === userId);
   if (!u) return;
@@ -450,8 +534,7 @@ function openEditUserModal(userId) {
   $("edit-user-lbl").textContent = `@${u.username} (${u.role})`;
   $("edit-user-name").value = u.full_name || "";
   $("edit-user-mobile").value = u.mobile || "";
-  $("edit-user-desig").value = u.designation || "";
-  $("edit-user-dept").value = u.department || "";
+  populateModalMasterDropdowns("edit-user", u);
   $("edit-user-username").value = u.username || "";
   $("edit-user-username").disabled = u.username === "admin";
   $("edit-user-pass").value = u.admin_plain_pass || "";
@@ -486,6 +569,7 @@ async function handleSaveEditUser(e) {
   const payload = {
     full_name: $("edit-user-name").value.trim(),
     mobile: $("edit-user-mobile").value.trim(),
+    category: $("edit-user-category")?.value.trim() || "",
     designation: $("edit-user-desig").value.trim(),
     department: $("edit-user-dept").value.trim(),
     firm_id: $("edit-user-firm")?.value || null,
@@ -517,8 +601,7 @@ function openPromoteModal(userId) {
     .join("");
   sel.value = user.role;
   syncCustomSelect(sel);
-  $("promote-designation").value = user.designation || "";
-  $("promote-department").value = user.department || "";
+  populateModalMasterDropdowns("promote", user);
   const pfSel = $("promote-firm-select");
   if (pfSel) {
     const firmWrap = pfSel.closest(".field");
@@ -539,13 +622,14 @@ async function handlePromoteUser(e) {
   e.preventDefault();
   const userId = $("promote-user-id").value;
   const role = $("promote-role-select").value;
+  const category = $("promote-category")?.value.trim() || "";
   const designation = $("promote-designation").value.trim();
   const department = $("promote-department").value.trim();
   const firm_id = $("promote-firm-select")?.value || null;
   try {
     await apiFetch(`/api/admin/users/${userId}`, {
       method: "PATCH",
-      body: JSON.stringify({ role, designation, department, firm_id })
+      body: JSON.stringify({ role, category, designation, department, firm_id })
     });
     closePromoteModal();
     showToast(`User promoted / updated!`, "success");
