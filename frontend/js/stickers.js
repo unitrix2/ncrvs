@@ -5,12 +5,26 @@ let activeStickerPane = "thermal";
 let activeStyleTarget = "header";
 let stickerCatColors = {
   "Railway Staff": { bg: "#eff6ff", ink: "#0369a1" },
-  "Supervisor": { bg: "#f5f3ff", ink: "#6d28d9" },
-  "Officer": { bg: "#fffbeb", ink: "#b45309" },
-  "Contractor": { bg: "#ecfdf5", ink: "#047857" },
-  "Vendor": { bg: "#fdf2f8", ink: "#be185d" },
+  "Contractual Staff": { bg: "#ecfdf5", ink: "#047857" },
+  "Visitor": { bg: "#fffbeb", ink: "#b45309" },
   "Default": { bg: "#ffffff", ink: "#0f172a" }
 };
+
+function getMasterStickerCategories() {
+  const cats = new Set();
+  const nodes = state.masterTaxonomy?.nodes;
+  if (Array.isArray(nodes) && nodes.length) {
+    nodes.forEach((n) => { if (n.label && !/^other$/i.test(n.label)) cats.add(n.label); });
+  } else {
+    (state.masterLists?.categories || ["Railway Staff", "Contractual Staff", "Visitor"]).forEach((c) => {
+      if (c && !/^other$/i.test(c)) cats.add(c);
+    });
+  }
+  stickerVehiclesCache.forEach((v) => {
+    if (v.category && !/^other$/i.test(v.category)) cats.add(v.category);
+  });
+  return [...cats];
+}
 
 const DEFAULT_ELEMENT_STYLES = {
   header: { font: "Arial, Helvetica, sans-serif", size_pt: 7.5, bold: true, italic: false, uppercase: true, border: true, color: "#000000", gap_top_mm: 0.8 },
@@ -163,10 +177,7 @@ function getContrastRatio(hex1, hex2) {
 function renderCategorySwatches() {
   const host = $("stk-cat-swatches");
   const editor = $("stk-cat-editor");
-  const cats = new Set(Object.keys(stickerCatColors).filter((k) => k !== "Default"));
-  (state.masterLists?.categories || []).forEach((c) => { if (c && !/^other$/i.test(c)) cats.add(c); });
-  stickerVehiclesCache.forEach((v) => { if (v.category) cats.add(v.category); });
-  const list = [...cats, "Default"];
+  const list = [...getMasterStickerCategories(), "Default"];
   const isBW = ($("stk-color-mode")?.value || "COLOR") === "BW";
 
   if (host) {
@@ -209,10 +220,7 @@ function populateSheetInkCategories() {
   const sel = $("sh-ink-cat");
   if (!sel) return;
   const prev = sel.value;
-  const cats = new Set(Object.keys(stickerCatColors).filter((k) => k !== "Default"));
-  (state.masterLists?.categories || []).forEach((c) => { if (c && !/^other$/i.test(c)) cats.add(c); });
-  stickerVehiclesCache.forEach((v) => { if (v.category) cats.add(v.category); });
-  const list = [...cats, "Default"];
+  const list = [...getMasterStickerCategories(), "Default"];
   sel.innerHTML = list.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
   if (prev && list.includes(prev)) sel.value = prev;
   syncCustomSelect(sel);
@@ -544,7 +552,7 @@ async function loadStickersStudio() {
       let extra = {};
       try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
       for (const v of u.vehicles || []) {
-        const resolvedCat = v.category || extra.category || (u.firm_id || u.firm_name ? "Contractor" : "Staff");
+        const resolvedCat = v.category || extra.category || (u.firm_id || u.firm_name ? "Contractual Staff" : "Railway Staff");
         list.push({
           vehicle_id: v.id,
           vehicle_no: v.vehicle_no,
@@ -575,8 +583,9 @@ async function loadStickersStudio() {
 
     const catSel = $("stk-cat-filter");
     if (catSel) {
-      const cats = Array.from(new Set(list.map((i) => i.category).filter(Boolean))).sort();
+      const cats = getMasterStickerCategories();
       catSel.innerHTML = `<option value="">Pick Category...</option>` + cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+      syncCustomSelect(catSel);
     }
     renderCategorySwatches();
     renderStickerVehiclePicker();
@@ -1649,3 +1658,10 @@ async function printGatePoster() {
 }
 
 let activePermRole = "SUPERVISOR";
+
+if (typeof ncrvsStore !== "undefined") {
+  ncrvsStore.subscribe("masterTaxonomy", () => {
+    renderCategorySwatches();
+    populateSheetInkCategories();
+  });
+}
