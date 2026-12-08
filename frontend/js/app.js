@@ -2105,8 +2105,8 @@ function enhanceAllSelects(root = document) {
     trigger.addEventListener("click", (e) => {
       e.stopPropagation();
       const wasOpen = box.classList.contains("open");
-      document.querySelectorAll(".cselect.open").forEach((el) => el.classList.remove("open"));
-      if (!wasOpen) box.classList.add("open");
+      closeAllCustomSelects();
+      if (!wasOpen) openCustomSelect(box, trigger, menu);
     });
 
     if (sel.id) {
@@ -2152,7 +2152,7 @@ function syncCustomSelect(sel) {
       e.stopPropagation();
       sel.selectedIndex = idx;
       sel.dispatchEvent(new Event("change", { bubbles: true }));
-      box.classList.remove("open");
+      closeAllCustomSelects();
     });
     menu.appendChild(btn);
   });
@@ -2176,9 +2176,53 @@ function syncCustomSelect(sel) {
   }
 }
 
-document.addEventListener("click", () => {
+function openCustomSelect(box, trigger, menu) {
+  box._cselectMenu = menu;
+  menu._cselectBox = box;
+  box.classList.add("open");
+  menu.classList.add("cselect-portal");
+  menu.classList.toggle("cselect-emerald", !!box.closest(".form-signup"));
+  if (menu.parentNode !== document.body) document.body.appendChild(menu);
+
+  const rect = trigger.getBoundingClientRect();
+  const spaceBelow = window.innerHeight - rect.bottom - 10;
+  const spaceAbove = rect.top - 10;
+  const openUp = spaceBelow < 170 && spaceAbove > spaceBelow;
+  const maxH = Math.max(110, Math.min(240, openUp ? spaceAbove : spaceBelow));
+
+  menu.style.minWidth = `${Math.max(rect.width, 170)}px`;
+  menu.style.maxHeight = `${maxH}px`;
+  if (openUp) {
+    menu.style.top = "auto";
+    menu.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+  } else {
+    menu.style.bottom = "auto";
+    menu.style.top = `${rect.bottom + 6}px`;
+  }
+  menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 200) - 10))}px`;
+  requestAnimationFrame(() => menu.classList.add("open"));
+}
+
+function closeAllCustomSelects() {
   document.querySelectorAll(".cselect.open").forEach((el) => el.classList.remove("open"));
+  document.querySelectorAll("body > .cselect-menu.cselect-portal").forEach((m) => {
+    m.classList.remove("open", "cselect-portal", "cselect-emerald");
+    m.style.cssText = "";
+    if (m._cselectBox && m._cselectBox.isConnected) {
+      m._cselectBox.appendChild(m);
+    }
+  });
+}
+
+document.addEventListener("click", closeAllCustomSelects);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeAllCustomSelects();
 });
+window.addEventListener("scroll", (e) => {
+  if (e.target && e.target.classList && e.target.classList.contains("cselect-menu")) return;
+  if (document.querySelector("body > .cselect-menu.cselect-portal.open")) closeAllCustomSelects();
+}, true);
+window.addEventListener("resize", closeAllCustomSelects);
 
 // ==================== PHOTO CAPTURE (CAMERA + FLASH + BROWSE) ====================
 const camState = {
@@ -3973,7 +4017,7 @@ let stickerCatColors = {
 const DEFAULT_ELEMENT_STYLES = {
   header: { font: "Arial, Helvetica, sans-serif", size_pt: 7.5, bold: true, italic: false, uppercase: true, border: true, color: "#000000", gap_top_mm: 0.8 },
   bike_id: { font: "'Courier New', Courier, monospace", size_pt: 7, bold: true, italic: false, uppercase: true, border: false, color: "#000000", gap_top_mm: 1.0 },
-  vehicle_no: { font: "Arial, Helvetica, sans-serif", size_pt: 11, bold: true, italic: false, uppercase: true, border: true, color: "#000000", gap_top_mm: 1.0 },
+  vehicle_no: { font: "Arial, Helvetica, sans-serif", size_pt: 11, bold: true, italic: false, uppercase: true, border: true, color: "#000000", gap_top_mm: 1.0, box_w_pct: 100, box_pad_mm: 0.7, border_w: 2.6, border_rx: 7, border_color: "" },
   rider_name: { font: "Arial, Helvetica, sans-serif", size_pt: 8.5, bold: true, italic: false, uppercase: false, border: false, color: "#000000", gap_top_mm: 1.0 },
   details: { font: "Arial, Helvetica, sans-serif", size_pt: 7, bold: false, italic: false, uppercase: false, border: false, color: "#000000", gap_top_mm: 1.2 },
   qr: { size_mm: 26, ec: "L", color: "#000000", gap_top_mm: 1.2 }
@@ -4419,6 +4463,19 @@ function selectStyleTarget(target) {
     $("st-btn-italic")?.classList.toggle("active-fx", !!s.italic);
     $("st-btn-upper")?.classList.toggle("active-fx", !!s.uppercase);
     $("st-btn-border")?.classList.toggle("active-fx", !!s.border);
+    const showBorderCtrl = (target === "vehicle_no" || target === "bike_id" || target === "rider_name") && !!s.border;
+    const bcEl = $("st-border-controls");
+    if (bcEl) {
+      bcEl.classList.toggle("hidden", !showBorderCtrl);
+      bcEl.style.display = showBorderCtrl ? "flex" : "none";
+    }
+    if (showBorderCtrl) {
+      if ($("st-border-wpct")) $("st-border-wpct").value = s.box_w_pct ?? 100;
+      if ($("st-border-pad")) $("st-border-pad").value = s.box_pad_mm ?? 0.7;
+      if ($("st-border-thick")) $("st-border-thick").value = s.border_w ?? 2.6;
+      if ($("st-border-rx")) $("st-border-rx").value = s.border_rx ?? 7;
+      if ($("st-border-color")) $("st-border-color").value = s.border_color || "#000000";
+    }
   }
 }
 
@@ -4447,6 +4504,20 @@ function stepQrGap(delta) {
   const next = Math.round(Math.max(-5, Math.min(40, cur + delta)) * 10) / 10;
   if ($("st-qr-gap")) $("st-qr-gap").value = next;
   patchQrStyle({ gap_top_mm: next });
+}
+
+function stepBorderProp(prop, delta, minV, maxV) {
+  const defaults = { box_w_pct: 100, box_pad_mm: 0.7, border_w: 2.6, border_rx: 7 };
+  const cur = Number(stickerElementStyles[activeStyleTarget]?.[prop] ?? defaults[prop] ?? 1);
+  const next = Math.round(Math.max(minV, Math.min(maxV, cur + delta)) * 10) / 10;
+  const inputMap = {
+    box_w_pct: "st-border-wpct",
+    box_pad_mm: "st-border-pad",
+    border_w: "st-border-thick",
+    border_rx: "st-border-rx"
+  };
+  if ($(inputMap[prop])) $(inputMap[prop]).value = next;
+  patchActiveStyle({ [prop]: next });
 }
 
 function toggleActiveStyleBool(prop) {
@@ -4735,7 +4806,11 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
   const calcBlockH = (b, sc) => {
     if (b.id === "qr") return b.qrSize * sc;
     let h = b.lines.length * b.lineH * sc;
-    if (b.cfg?.border) h += (b.id === "header" ? 8 : b.id === "details" ? 10 : 14) * sc;
+    if (b.cfg?.border) {
+      if (b.id === "header") h += 8 * sc;
+      else if (b.id === "details") h += 10 * sc;
+      else h += (Number(b.cfg.box_pad_mm ?? 0.7) * 10 * 2) * sc;
+    }
     return h;
   };
 
@@ -4784,8 +4859,15 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
 
       let textY = y;
       if ((b.id === "vehicle_no" || b.id === "bike_id" || b.id === "rider_name") && b.cfg.border) {
-        out.push(`<rect x="${m.l}" y="${y.toFixed(1)}" width="${innerW.toFixed(1)}" height="${bh.toFixed(1)}" rx="7" fill="none" stroke="${esc(strokeClr)}" stroke-width="2.6"/>`);
-        textY += 7 * scale;
+        const wPct = Math.max(35, Math.min(100, Number(b.cfg.box_w_pct ?? 100))) / 100;
+        const boxW = innerW * wPct;
+        const boxX = m.l + (innerW - boxW) / 2;
+        const padPx = Number(b.cfg.box_pad_mm ?? 0.7) * 10 * scale;
+        const sw = Math.max(0.4, Number(b.cfg.border_w ?? 2.6)) * scale;
+        const rx = Math.max(0, Number(b.cfg.border_rx ?? 7)) * scale;
+        const bStroke = isColor ? (b.cfg.border_color || strokeClr) : "#000000";
+        out.push(`<rect x="${boxX.toFixed(1)}" y="${y.toFixed(1)}" width="${boxW.toFixed(1)}" height="${bh.toFixed(1)}" rx="${rx.toFixed(1)}" fill="none" stroke="${esc(bStroke)}" stroke-width="${sw.toFixed(2)}"/>`);
+        textY += padPx;
       } else if (b.id === "details" && b.cfg.border) {
         out.push(`<line x1="${m.l}" y1="${y.toFixed(1)}" x2="${W - m.r}" y2="${y.toFixed(1)}" stroke="${esc(strokeClr)}" stroke-width="1.8"/>`);
         textY += 7 * scale;
