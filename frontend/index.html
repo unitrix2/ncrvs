@@ -1884,7 +1884,10 @@
                 <h3>Cascading Master Tree (Single Source of Truth)</h3>
                 <p class="muted-sm">Build Category &rarr; Sub-field &rarr; Items &rarr; Nested Sub-fields. Registration, Self-Reg, Stickers &amp; Approvers strictly use only this tree.</p>
               </div>
-              <button type="button" class="btn-secondary emerald" onclick="saveMasterTaxonomy()">Save &amp; Sync Everywhere</button>
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                <button type="button" class="btn-ghost-sm" onclick="resetMasterTaxonomyDefaults()">Load Railway Defaults</button>
+                <button type="button" class="btn-secondary emerald" onclick="saveMasterTaxonomy()">Save &amp; Sync Everywhere</button>
+              </div>
             </div>
             <div id="master-lists-host"></div>
           </div>

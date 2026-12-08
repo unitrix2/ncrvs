@@ -20,12 +20,15 @@ const DEFAULT_MASTER_TAXONOMY_CLIENT = {
           label: "Department / Section",
           type: "select",
           items: [
-            { id: "dept_cw", label: "C&W", sub_fields: [] },
-            { id: "dept_elec", label: "Electrical", sub_fields: [] },
-            { id: "dept_ac", label: "AC", sub_fields: [] },
+            { id: "dept_cw", label: "C&W (Carriage & Wagon)", sub_fields: [] },
+            { id: "dept_elec", label: "Electrical (TL / AC)", sub_fields: [] },
             { id: "dept_mech", label: "Mechanical", sub_fields: [] },
-            { id: "dept_op", label: "Operating", sub_fields: [] },
-            { id: "dept_st", label: "S&T", sub_fields: [] }
+            { id: "dept_op", label: "Operating / Traffic", sub_fields: [] },
+            { id: "dept_st", label: "S&T (Signal & Telecom)", sub_fields: [] },
+            { id: "dept_eng", label: "Engineering / Works", sub_fields: [] },
+            { id: "dept_rpf", label: "RPF / Security", sub_fields: [] },
+            { id: "dept_store", label: "Store / Depot", sub_fields: [] },
+            { id: "dept_admin", label: "Personnel / Accounts", sub_fields: [] }
           ]
         },
         {
@@ -34,11 +37,16 @@ const DEFAULT_MASTER_TAXONOMY_CLIENT = {
           label: "Designation",
           type: "select",
           items: [
-            { id: "desig_sse", label: "SSE", sub_fields: [] },
-            { id: "desig_je", label: "JE", sub_fields: [] },
+            { id: "desig_cdo", label: "Coaching Depot Officer (CDO)", sub_fields: [] },
+            { id: "desig_sse", label: "Sr. Section Engineer (SSE)", sub_fields: [] },
+            { id: "desig_je", label: "Junior Engineer (JE)", sub_fields: [] },
             { id: "desig_t1", label: "Technician-I", sub_fields: [] },
             { id: "desig_t2", label: "Technician-II", sub_fields: [] },
-            { id: "desig_hlp", label: "Helper", sub_fields: [] }
+            { id: "desig_t3", label: "Technician-III", sub_fields: [] },
+            { id: "desig_hlp", label: "Helper / Khallasi", sub_fields: [] },
+            { id: "desig_safai", label: "Safaiwala / Housekeeping", sub_fields: [] },
+            { id: "desig_os", label: "Office Superintendent (OS)", sub_fields: [] },
+            { id: "desig_rpf", label: "RPF Constable / SI", sub_fields: [] }
           ]
         }
       ]
@@ -50,15 +58,31 @@ const DEFAULT_MASTER_TAXONOMY_CLIENT = {
       sub_fields: [
         { id: "sf_cs_firm", key: "firm_id", label: "Contractor Firm", type: "firm_select", items: [] },
         {
+          id: "sf_cs_dept",
+          key: "department",
+          label: "Work Section",
+          type: "select",
+          items: [
+            { id: "cs_cw", label: "C&W Maintenance", sub_fields: [] },
+            { id: "cs_obhs", label: "OBHS / Linen", sub_fields: [] },
+            { id: "cs_mcc", label: "MCC / Coach Cleaning", sub_fields: [] },
+            { id: "cs_elec", label: "Electrical / AC", sub_fields: [] },
+            { id: "cs_sec", label: "Private Security", sub_fields: [] },
+            { id: "cs_civil", label: "Civil / Works", sub_fields: [] }
+          ]
+        },
+        {
           id: "sf_cs_desig",
           key: "designation",
           label: "Designation",
           type: "select",
           items: [
-            { id: "cs_sk", label: "Skilled", sub_fields: [] },
+            { id: "cs_sup", label: "Site Supervisor / In-charge", sub_fields: [] },
+            { id: "cs_sk", label: "Skilled Technician", sub_fields: [] },
             { id: "cs_ssk", label: "Semi-Skilled", sub_fields: [] },
-            { id: "cs_usk", label: "Unskilled", sub_fields: [] },
-            { id: "cs_sup", label: "Supervisor", sub_fields: [] }
+            { id: "cs_usk", label: "Unskilled / Safai Karmchari", sub_fields: [] },
+            { id: "cs_drv", label: "Driver / Operator", sub_fields: [] },
+            { id: "cs_grd", label: "Security Guard", sub_fields: [] }
           ]
         }
       ]
@@ -75,8 +99,9 @@ const DEFAULT_MASTER_TAXONOMY_CLIENT = {
           type: "select",
           items: [
             { id: "vp_meet", label: "Official Meeting", sub_fields: [] },
-            { id: "vp_insp", label: "Inspection", sub_fields: [] },
-            { id: "vp_del", label: "Material Delivery", sub_fields: [] }
+            { id: "vp_insp", label: "Inspection / Audit", sub_fields: [] },
+            { id: "vp_del", label: "Material / Spare Delivery", sub_fields: [] },
+            { id: "vp_amc", label: "Vendor / AMC Service", sub_fields: [] }
           ]
         },
         {
@@ -85,9 +110,23 @@ const DEFAULT_MASTER_TAXONOMY_CLIENT = {
           label: "Visiting Department",
           type: "select",
           items: [
+            { id: "vd_cmd", label: "Depot Command (CDO Office)", sub_fields: [] },
             { id: "vd_cw", label: "C&W", sub_fields: [] },
-            { id: "vd_elec", label: "Electrical", sub_fields: [] },
-            { id: "vd_cmd", label: "Depot Command", sub_fields: [] }
+            { id: "vd_elec", label: "Electrical / AC", sub_fields: [] },
+            { id: "vd_store", label: "Store", sub_fields: [] },
+            { id: "vd_sec", label: "Security", sub_fields: [] }
+          ]
+        },
+        {
+          id: "sf_vis_desig",
+          key: "designation",
+          label: "Visitor Role / Designation",
+          type: "select",
+          items: [
+            { id: "vd_ven", label: "Vendor / Supplier", sub_fields: [] },
+            { id: "vd_eng", label: "Service Engineer", sub_fields: [] },
+            { id: "vd_aud", label: "Inspector / Auditor", sub_fields: [] },
+            { id: "vd_gst", label: "Official Guest / Visitor", sub_fields: [] }
           ]
         }
       ]
@@ -6947,15 +6986,18 @@ async function loadMasterLists() {
 function applyTaxonomyCascade(prefix, grid) {
   if (!grid || !state.masterTaxonomy?.nodes) return;
   const catSel = $(`${prefix}category`);
-  if (!catSel) return;
-  const selectedCatLabel = (getFieldValue(catSel) || "").trim();
-  const catNode = (state.masterTaxonomy.nodes || []).find((n) => n.label.toLowerCase() === selectedCatLabel.toLowerCase()) || null;
   const isSelfReg = prefix === "sr_dyn_";
   const wrapPrefix = isSelfReg ? "sr_wrap_" : "field_wrap_";
   const triggerApproverRefresh = () => {
     if (isSelfReg) applySelfRegConditionalRules();
     else applyConditionalRules();
   };
+
+  // If this role's form has no Category selector (e.g. GUARD / SUPERVISOR), use Railway Staff options for dept/desig
+  const selectedCatLabel = catSel ? (getFieldValue(catSel) || "").trim() : "";
+  const catNode = catSel
+    ? ((state.masterTaxonomy.nodes || []).find((n) => n.label.toLowerCase() === selectedCatLabel.toLowerCase()) || null)
+    : ((state.masterTaxonomy.nodes || [])[0] || null);
 
   // Collect active sub-fields recursively based on currently selected values
   const activeSubFields = [];
@@ -6978,7 +7020,8 @@ function applyTaxonomyCascade(prefix, grid) {
   const activeByKey = {};
   for (const sf of activeSubFields) activeByKey[sf.key] = sf;
 
-  // Hide or sync all base taxonomy-controlled fields (department, designation, firm_id, etc.)
+  // Sync base taxonomy-controlled fields:
+  // If Category isn't selected yet, keep Department & Designation visible with "Select Category first" so nothing looks missing!
   const handledKeys = new Set();
   const taxKeys = getTaxonomyControlledKeys();
   for (const key of taxKeys) {
@@ -6988,11 +7031,21 @@ function applyTaxonomyCascade(prefix, grid) {
 
     const sf = activeByKey[key];
     if (!sf) {
-      existingWrap.classList.add("hidden");
-      existingWrap.dataset.taxSig = "";
-      if (existingEl.value) {
-        existingEl.value = "";
-        if (existingEl.tagName === "SELECT") syncCustomSelect(existingEl);
+      if (catSel && !selectedCatLabel && (key === "department" || key === "designation")) {
+        existingWrap.classList.remove("hidden");
+        const hostEl = existingWrap.querySelector(".dyn-control-host");
+        if (hostEl && existingWrap.dataset.taxSig !== "WAIT_CAT") {
+          hostEl.innerHTML = `<div class="input-wrap no-icon"><select id="${esc(prefix + key)}" data-field-key="${esc(key)}"><option value="">Select Category first</option></select></div>`;
+          enhanceAllSelects(hostEl);
+          existingWrap.dataset.taxSig = "WAIT_CAT";
+        }
+      } else {
+        existingWrap.classList.add("hidden");
+        existingWrap.dataset.taxSig = "";
+        if (existingEl.value) {
+          existingEl.value = "";
+          if (existingEl.tagName === "SELECT") syncCustomSelect(existingEl);
+        }
       }
       continue;
     }
@@ -7436,6 +7489,19 @@ async function saveMasterTaxonomy(renameObj = null) {
   }
 }
 
+async function resetMasterTaxonomyDefaults() {
+  const ok = await showInAppConfirm({
+    title: "Load Railway Depot Defaults?",
+    message: "This will reset Categories, Departments, Designations & Vehicle Types to the full Coaching Depot Railway / Contractual / Visitor preset.",
+    confirmText: "Load & Save Defaults"
+  });
+  if (!ok) return;
+  state.masterTaxonomy = JSON.parse(JSON.stringify(DEFAULT_MASTER_TAXONOMY_CLIENT));
+  masterTreePath = [];
+  renderMasterListsUI();
+  await saveMasterTaxonomy();
+}
+
 function saveMasterLists(renameObj = null) {
   return saveMasterTaxonomy(renameObj);
 }
@@ -7563,6 +7629,7 @@ function saveMasterLists(renameObj = null) {
   renameGlobalVehicleType,
   removeGlobalVehicleType,
   saveMasterTaxonomy,
+  resetMasterTaxonomyDefaults,
   saveMasterLists,
   loadStickersStudio,
   switchStickerStudioMode,
