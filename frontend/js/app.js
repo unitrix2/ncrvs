@@ -692,17 +692,17 @@ function renderDynamicRegForm() {
     })
     .join("");
   enhanceAllSelects(grid);
+  applyConditionalRules();
   applyTaxonomyCascade("dyn_", grid);
 
   // Bind conditional rules evaluation on any field change
   grid.querySelectorAll("input, select, textarea").forEach((inp) => {
     inp.addEventListener("change", () => {
-      applyTaxonomyCascade("dyn_", grid);
       applyConditionalRules();
+      applyTaxonomyCascade("dyn_", grid);
     });
     if (inp.tagName !== "SELECT") inp.addEventListener("input", applyConditionalRules);
   });
-  applyConditionalRules();
 }
 
 function getMasterListKeyForField(fieldKey) {
@@ -773,8 +773,32 @@ function buildDynamicControlHtml(f, overrideMode = null, overrideOptions = null,
   </div>`;
 }
 
+function getCategoryBehavior(catLabel) {
+  const lbl = String(catLabel || "").trim().toLowerCase();
+  if (!lbl) return "";
+  const node = (state.masterTaxonomy?.nodes || []).find((n) => n.label.toLowerCase() === lbl);
+  if (node?.behavior) return node.behavior;
+  if (/contract|vendor/i.test(lbl)) return "contractor";
+  if (/visitor/i.test(lbl)) return "visitor";
+  return "railway";
+}
+
+function getTaxonomyControlledKeys() {
+  const keys = new Set(["department", "dept", "section", "designation", "firm_id"]);
+  const walk = (sfs) => {
+    for (const sf of sfs || []) {
+      if (sf.key) keys.add(sf.key);
+      for (const it of sf.items || []) walk(it.sub_fields);
+    }
+  };
+  for (const n of state.masterTaxonomy?.nodes || []) walk(n.sub_fields);
+  return keys;
+}
+
 function applyConditionalRules() {
   const fields = (state.fieldsByRole[state.activeRegRole] || []).filter((f) => Number(f.is_enabled) === 1);
+  const taxControlled = getTaxonomyControlledKeys();
+  const hasCatField = !!$("dyn_category");
   for (const f of fields) {
     if (f.field_type === "approver") {
       const apSel = $(`dyn_${f.field_key}`);
@@ -785,6 +809,7 @@ function applyConditionalRules() {
         syncCustomSelect(apSel);
       }
     }
+    if (hasCatField && taxControlled.has(f.field_key)) continue;
     let rules = {};
     try { rules = JSON.parse(f.rules_json || "{}"); } catch { rules = {}; }
     if (!rules.depends_on || !Array.isArray(rules.cases) || !rules.cases.length) continue;
@@ -1228,7 +1253,7 @@ function isContractorUser(u) {
   if (u.firm_id) return true;
   try {
     const extra = JSON.parse(u.extra_data_json || "{}");
-    return /contractor/i.test(String(extra.category || ""));
+    return getCategoryBehavior(extra.category) === "contractor";
   } catch {
     return false;
   }
@@ -1417,7 +1442,7 @@ async function handleSaveFirm(e) {
 }
 
 let inAppDialogResolver = null;
-function openInAppDialog({ title = "Confirm Action", message = "", confirmLabel = "Confirm", danger = false, withInput = false, placeholder = "Optional remarks..." }) {
+function openInAppDialog({ title = "Confirm Action", message = "", confirmLabel = "Confirm", confirmText = "", danger = false, withInput = false, placeholder = "Optional remarks...", defaultValue = "" }) {
   return new Promise((resolve) => {
     inAppDialogResolver = resolve;
     if ($("inapp-dlg-title")) $("inapp-dlg-title").textContent = title;
@@ -1426,17 +1451,25 @@ function openInAppDialog({ title = "Confirm Action", message = "", confirmLabel 
     const inp = $("inapp-dlg-input");
     if (inpWrap) inpWrap.classList.toggle("hidden", !withInput);
     if (inp) {
-      inp.value = "";
+      inp.value = defaultValue || "";
       inp.placeholder = placeholder;
     }
     const okBtn = $("inapp-dlg-ok-btn");
     if (okBtn) {
-      okBtn.textContent = confirmLabel;
+      okBtn.textContent = confirmText || confirmLabel;
       okBtn.className = danger ? "btn-secondary rose" : "btn-primary sm-btn";
     }
     $("inapp-dialog-modal")?.classList.remove("hidden");
-    if (withInput && inp) setTimeout(() => inp.focus(), 50);
+    if (withInput && inp) setTimeout(() => { inp.focus(); inp.select(); }, 50);
   });
+}
+
+function showInAppConfirm({ title = "Confirm", message = "", confirmText = "Confirm", danger = false }) {
+  return openInAppDialog({ title, message, confirmLabel: confirmText, danger, withInput: false });
+}
+
+function showInAppPrompt({ title = "Enter Value", message = "", defaultValue = "", confirmText = "Save", placeholder = "Enter value..." }) {
+  return openInAppDialog({ title, message, confirmLabel: confirmText, withInput: true, defaultValue, placeholder });
 }
 
 function submitInAppDialog() {
@@ -1931,34 +1964,38 @@ function getApproversList() {
 
 function buildFilteredApproverOptions(prefix) {
   const catEl = $(`${prefix}category`);
+  const catValRaw = catEl ? getFieldValue(catEl) : "";
+  const beh = getCategoryBehavior(catValRaw);
+  const firmEl = $(`${prefix}firm_id`);
   const deptEl = $(`${prefix}department`);
-  const catVal = (catEl ? getFieldValue(catEl) : "").toLowerCase();
-  const deptVal = (deptEl ? getFieldValue(deptEl) : "").trim();
+  const deptVal = ((beh === "contractor" && firmEl ? getFieldValue(firmEl) : "") || (deptEl ? getFieldValue(deptEl) : "")).trim();
 
   const allApprovers = getApproversList();
   let filtered = [];
 
-  if (/contractor/i.test(catVal)) {
+  if (beh === "contractor") {
     if (deptVal) {
       const firmObj = getFirmsList().find((f) => f.firm_name.toLowerCase() === deptVal.toLowerCase() || String(f.id) === deptVal);
       if (firmObj) {
         filtered = allApprovers.filter((a) => Number(a.firm_id) === Number(firmObj.id));
       }
     }
-  } else if (/railway|officer/i.test(catVal)) {
+  } else if (beh === "railway") {
     if (deptVal) {
       const railApprovers = allApprovers.filter((a) => !a.firm_id);
       filtered = railApprovers.filter((a) => String(a.department || "").toLowerCase().includes(deptVal.toLowerCase()));
     }
+  } else if (catValRaw) {
+    filtered = allApprovers;
   }
 
   const adminMode = selfRegApproverAdminMode || "none";
   const adminOpt = `<option value="ADMIN">Depot Command (Super Admin)</option>`;
 
   let placeholder = "Select Approver";
-  if (!catVal) placeholder = "Select Category first";
-  else if (!deptVal && (/contractor|railway|officer/i.test(catVal))) {
-    placeholder = /contractor/i.test(catVal) ? "Select Firm first" : "Select Department first";
+  if (!catValRaw) placeholder = "Select Category first";
+  else if (!deptVal && (beh === "contractor" || beh === "railway")) {
+    placeholder = beh === "contractor" ? "Select Firm first" : "Select Department first";
   }
 
   let html = `<option value="">${placeholder}</option>`;
@@ -2069,18 +2106,20 @@ function renderSelfRegFormFields() {
     .join("");
 
   enhanceAllSelects(grid);
+  applySelfRegConditionalRules();
   applyTaxonomyCascade("sr_dyn_", grid);
   grid.querySelectorAll("input, select, textarea").forEach((inp) => {
     inp.addEventListener("change", () => {
-      applyTaxonomyCascade("sr_dyn_", grid);
       applySelfRegConditionalRules();
+      applyTaxonomyCascade("sr_dyn_", grid);
     });
     if (inp.tagName !== "SELECT") inp.addEventListener("input", applySelfRegConditionalRules);
   });
-  applySelfRegConditionalRules();
 }
 
 function applySelfRegConditionalRules() {
+  const taxControlled = getTaxonomyControlledKeys();
+  const hasCatField = !!$("sr_dyn_category");
   for (const f of selfRegFieldsCache) {
     if (f.field_type === "approver") {
       const apSel = $(`sr_dyn_${f.field_key}`);
@@ -2091,6 +2130,7 @@ function applySelfRegConditionalRules() {
         syncCustomSelect(apSel);
       }
     }
+    if (hasCatField && taxControlled.has(f.field_key)) continue;
 
     let rules = {};
     try { rules = JSON.parse(f.rules_json || "{}"); } catch { rules = {}; }
@@ -6905,6 +6945,12 @@ function applyTaxonomyCascade(prefix, grid) {
   if (!catSel) return;
   const selectedCatLabel = (getFieldValue(catSel) || "").trim();
   const catNode = (state.masterTaxonomy.nodes || []).find((n) => n.label.toLowerCase() === selectedCatLabel.toLowerCase()) || null;
+  const isSelfReg = prefix === "sr_dyn_";
+  const wrapPrefix = isSelfReg ? "sr_wrap_" : "field_wrap_";
+  const triggerApproverRefresh = () => {
+    if (isSelfReg) applySelfRegConditionalRules();
+    else applyConditionalRules();
+  };
 
   // Collect active sub-fields recursively based on currently selected values
   const activeSubFields = [];
@@ -6923,35 +6969,64 @@ function applyTaxonomyCascade(prefix, grid) {
   };
   if (catNode) collectSubFields(catNode.sub_fields);
 
-  // Sync existing static form fields (department, designation, firm_id) with active taxonomy sub-fields
+  // Build map of active sub-fields by key
+  const activeByKey = {};
+  for (const sf of activeSubFields) activeByKey[sf.key] = sf;
+
+  // Hide or sync all base taxonomy-controlled fields (department, designation, firm_id, etc.)
   const handledKeys = new Set();
-  const wrapPrefix = prefix === "sr_dyn_" ? "sr_wrap_" : "field_wrap_";
-  for (const sf of activeSubFields) {
-    const existingEl = $(`${prefix}${sf.key}`);
-    const existingWrap = $(`${wrapPrefix}${sf.key}`);
-    if (existingEl && existingEl.dataset.cascadeField !== "1") {
-      handledKeys.add(sf.key);
-      if (existingWrap) existingWrap.classList.remove("hidden");
-      const lblEl = existingWrap?.querySelector("label");
-      if (lblEl) {
-        const isReq = existingEl.hasAttribute("required");
-        lblEl.textContent = sf.label + (isReq ? " *" : "");
+  const taxKeys = getTaxonomyControlledKeys();
+  for (const key of taxKeys) {
+    const existingWrap = $(`${wrapPrefix}${key}`);
+    const existingEl = $(`${prefix}${key}`);
+    if (!existingWrap || !existingEl || existingEl.dataset.cascadeField === "1") continue;
+
+    const sf = activeByKey[key];
+    if (!sf) {
+      existingWrap.classList.add("hidden");
+      existingWrap.dataset.taxSig = "";
+      if (existingEl.value) {
+        existingEl.value = "";
+        if (existingEl.tagName === "SELECT") syncCustomSelect(existingEl);
       }
-      if (sf.type === "select" && existingEl.tagName === "SELECT") {
-        const prevVal = existingEl.value;
-        const opts = (sf.items || []).map((it) => it.label);
-        existingEl.innerHTML = `<option value="">Select ${esc(sf.label)}</option>` +
-          opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("");
-        if (prevVal && opts.includes(prevVal)) existingEl.value = prevVal;
-        syncCustomSelect(existingEl);
-      } else if (sf.type === "firm_select" && existingEl.tagName === "SELECT") {
-        const prevVal = existingEl.value;
-        const firms = getFirmsList();
-        existingEl.innerHTML = `<option value="">Select ${esc(sf.label)}</option>` +
-          firms.map((fm) => `<option value="${esc(fm.firm_name)}">${esc(fm.firm_name)}</option>`).join("");
-        if (prevVal) existingEl.value = prevVal;
-        syncCustomSelect(existingEl);
+      continue;
+    }
+
+    handledKeys.add(key);
+    existingWrap.classList.remove("hidden");
+    const lblEl = existingWrap.querySelector("label");
+    const isReq = existingEl.hasAttribute("required");
+    if (lblEl) lblEl.textContent = sf.label + (isReq ? " *" : "");
+
+    const firms = sf.type === "firm_select" ? getFirmsList().map((fm) => fm.firm_name) : [];
+    const opts = sf.type === "firm_select" ? firms : (sf.items || []).map((it) => it.label);
+    const sig = `${sf.id}|${sf.type}|${opts.join(",")}`;
+    if (existingWrap.dataset.taxSig !== sig) {
+      const hostEl = existingWrap.querySelector(".dyn-control-host");
+      const prevVal = existingEl.value;
+      if (hostEl) {
+        if (sf.type === "text") {
+          hostEl.innerHTML = `<div class="input-wrap no-icon"><input id="${esc(prefix + key)}" data-field-key="${esc(key)}" type="text" placeholder="Enter ${esc(sf.label)}" ${isReq ? "required" : ""} /></div>`;
+        } else {
+          hostEl.innerHTML = `<div class="input-wrap no-icon"><select id="${esc(prefix + key)}" data-field-key="${esc(key)}" ${isReq ? "required" : ""}>
+            <option value="">Select ${esc(sf.label)}</option>
+            ${opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}
+          </select></div>`;
+          enhanceAllSelects(hostEl);
+        }
+        const newEl = $(`${prefix}${key}`);
+        if (newEl) {
+          if (prevVal && (sf.type === "text" || opts.includes(prevVal))) {
+            newEl.value = prevVal;
+            if (newEl.tagName === "SELECT") syncCustomSelect(newEl);
+          }
+          newEl.addEventListener("change", () => {
+            triggerApproverRefresh();
+            applyTaxonomyCascade(prefix, grid);
+          });
+        }
       }
+      existingWrap.dataset.taxSig = sig;
     }
   }
 
@@ -6970,49 +7045,65 @@ function applyTaxonomyCascade(prefix, grid) {
       grid.appendChild(cascadeHost);
     }
   }
-  const prevValues = {};
-  cascadeHost.querySelectorAll("[data-cascade-field='1']").forEach((el) => {
-    if (el.dataset.fieldKey) prevValues[el.dataset.fieldKey] = el.value;
-  });
 
   if (!extraSfs.length) {
     cascadeHost.innerHTML = "";
+    cascadeHost.dataset.taxSig = "";
     cascadeHost.classList.add("hidden");
+    triggerApproverRefresh();
     return;
   }
-  cascadeHost.classList.remove("hidden");
-  cascadeHost.innerHTML = extraSfs.map((sf) => {
-    const id = `${prefix}${sf.key}`;
-    let ctrl = "";
-    if (sf.type === "firm_select") {
-      const firms = getFirmsList();
-      ctrl = `<div class="input-wrap no-icon"><select id="${esc(id)}" data-field-key="${esc(sf.key)}" data-cascade-field="1">
-        <option value="">Select ${esc(sf.label)}</option>
-        ${firms.map((fm) => `<option value="${esc(fm.firm_name)}">${esc(fm.firm_name)}</option>`).join("")}
-      </select></div>`;
-    } else if (sf.type === "text") {
-      ctrl = `<div class="input-wrap no-icon"><input id="${esc(id)}" data-field-key="${esc(sf.key)}" data-cascade-field="1" type="text" placeholder="Enter ${esc(sf.label)}" /></div>`;
-    } else {
-      const opts = (sf.items || []).map((it) => it.label);
-      ctrl = `<div class="input-wrap no-icon"><select id="${esc(id)}" data-field-key="${esc(sf.key)}" data-cascade-field="1">
-        <option value="">Select ${esc(sf.label)}</option>
-        ${opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}
-      </select></div>`;
-    }
-    return `<div class="field" style="margin:0;"><label for="${esc(id)}">${esc(sf.label)}</label>${ctrl}</div>`;
-  }).join("");
 
-  enhanceAllSelects(cascadeHost);
-  Object.entries(prevValues).forEach(([k, v]) => {
-    const el = $(`${prefix}${k}`);
-    if (el && v) {
-      el.value = v;
-      if (el.tagName === "SELECT") syncCustomSelect(el);
-    }
-  });
-  cascadeHost.querySelectorAll("select, input").forEach((el) => {
-    el.addEventListener("change", () => applyTaxonomyCascade(prefix, grid));
-  });
+  const extraSig = extraSfs.map((sf) => {
+    const o = sf.type === "firm_select" ? getFirmsList().map((fm) => fm.firm_name) : (sf.items || []).map((it) => it.label);
+    return `${sf.id}|${sf.type}|${o.join(",")}`;
+  }).join(";;");
+
+  cascadeHost.classList.remove("hidden");
+  if (cascadeHost.dataset.taxSig !== extraSig) {
+    const prevValues = {};
+    cascadeHost.querySelectorAll("[data-cascade-field='1']").forEach((el) => {
+      if (el.dataset.fieldKey) prevValues[el.dataset.fieldKey] = el.value;
+    });
+
+    cascadeHost.innerHTML = extraSfs.map((sf) => {
+      const id = `${prefix}${sf.key}`;
+      let ctrl = "";
+      if (sf.type === "firm_select") {
+        const firms = getFirmsList();
+        ctrl = `<div class="input-wrap no-icon"><select id="${esc(id)}" data-field-key="${esc(sf.key)}" data-cascade-field="1">
+          <option value="">Select ${esc(sf.label)}</option>
+          ${firms.map((fm) => `<option value="${esc(fm.firm_name)}">${esc(fm.firm_name)}</option>`).join("")}
+        </select></div>`;
+      } else if (sf.type === "text") {
+        ctrl = `<div class="input-wrap no-icon"><input id="${esc(id)}" data-field-key="${esc(sf.key)}" data-cascade-field="1" type="text" placeholder="Enter ${esc(sf.label)}" /></div>`;
+      } else {
+        const opts = (sf.items || []).map((it) => it.label);
+        ctrl = `<div class="input-wrap no-icon"><select id="${esc(id)}" data-field-key="${esc(sf.key)}" data-cascade-field="1">
+          <option value="">Select ${esc(sf.label)}</option>
+          ${opts.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}
+        </select></div>`;
+      }
+      return `<div class="field" style="margin:0;"><label for="${esc(id)}">${esc(sf.label)}</label>${ctrl}</div>`;
+    }).join("");
+
+    enhanceAllSelects(cascadeHost);
+    Object.entries(prevValues).forEach(([k, v]) => {
+      const el = $(`${prefix}${k}`);
+      if (el && v) {
+        el.value = v;
+        if (el.tagName === "SELECT") syncCustomSelect(el);
+      }
+    });
+    cascadeHost.querySelectorAll("select, input").forEach((el) => {
+      el.addEventListener("change", () => {
+        triggerApproverRefresh();
+        applyTaxonomyCascade(prefix, grid);
+      });
+    });
+    cascadeHost.dataset.taxSig = extraSig;
+  }
+  triggerApproverRefresh();
 }
 
 let masterTreePath = []; // array of { type: 'node'|'item', id, label }
