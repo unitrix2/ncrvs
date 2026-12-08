@@ -3839,7 +3839,7 @@ let gateTorchOn = false;
 let gateLastScan = { text: "", at: 0 };
 let activeGateLookup = null;
 
-function openQrPassModal(userId, vehicleNo = "") {
+async function openQrPassModal(userId, vehicleNo = "") {
   const u = (state.users || []).find((x) => Number(x.id) === Number(userId)) ||
             (directoryReportCache || []).find((x) => Number(x.id) === Number(userId));
   if (!u) {
@@ -3855,15 +3855,42 @@ function openQrPassModal(userId, vehicleNo = "") {
     return;
   }
 
+  await loadStickerPolicyOnce();
+
   let extra = {};
   try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
 
-  const qrPayload = `NCRVS:VEH:${veh.vehicle_no}:U${u.id}`;
+  const resolvedCat = veh.category || extra.category || (u.firm_id || u.firm_name ? "Contractor" : "Staff");
+  const qrItem = {
+    vehicle_id: veh.id,
+    vehicle_no: veh.vehicle_no,
+    vehicle_type: veh.vehicle_type || "2W",
+    vehicle_model: veh.vehicle_model || "",
+    category: resolvedCat,
+    pass_status: veh.pass_status || "ACTIVE",
+    user_id: u.id,
+    username: u.username || "",
+    full_name: u.full_name || "Rider",
+    designation: u.designation || "",
+    dl_no: veh.dl_no || extra.dl_no || "",
+    mobile: u.mobile || "",
+    aadhaar_no: extra.aadhaar_no || "",
+    dept: u.firm_name || u.department || u.designation || "Kanpur Depot",
+    rider_photo: extra.rider_photo || "",
+    extra,
+    digital_token: veh.digital_token || "",
+    qr_payload: `NCRVS:VEH:${veh.vehicle_no}:U${u.id}`
+  };
+
+  const qrPayload = buildStickerQrPayload(qrItem);
   $("qr-pass-name").textContent = u.full_name || "Rider";
   $("qr-pass-meta").textContent = `@${u.username} • ${u.role} • ${u.mobile || "No Mobile"}`;
   $("qr-pass-veh").textContent = `${veh.vehicle_no} (${veh.vehicle_type || "2W"})`;
   $("qr-pass-dept").textContent = u.firm_name || u.department || u.designation || "Coaching Depot Kanpur";
-  $("qr-code-caption").textContent = qrPayload;
+  const qrMode = $("stk-qr-mode")?.value || "COMPACT_ID";
+  $("qr-code-caption").textContent = qrMode === "DIGITAL_URL"
+    ? `Digital Pass QR • ${veh.vehicle_no}`
+    : (qrPayload.length > 48 ? `NCRVS:VEH:${veh.vehicle_no}:U${u.id}` : qrPayload);
 
   const stEl = $("qr-pass-status");
   if (stEl) {
@@ -3882,13 +3909,15 @@ function openQrPassModal(userId, vehicleNo = "") {
   if (canvasHost) {
     canvasHost.innerHTML = "";
     if (window.QRCode) {
+      const ecKey = String(stickerElementStyles.qr?.ec || "M").toUpperCase();
+      const ecLvl = window.QRCode.CorrectLevel?.[ecKey] ?? window.QRCode.CorrectLevel.M;
       new window.QRCode(canvasHost, {
         text: qrPayload,
         width: 156,
         height: 156,
-        colorDark: "#0f172a",
+        colorDark: "#000000",
         colorLight: "#ffffff",
-        correctLevel: window.QRCode.CorrectLevel.H
+        correctLevel: ecLvl
       });
     } else {
       canvasHost.textContent = qrPayload;

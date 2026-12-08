@@ -1528,7 +1528,10 @@ export default {
         const vehMap = {};
         for (const v of allVehicles || []) {
           if (!vehMap[v.user_id]) vehMap[v.user_id] = [];
-          vehMap[v.user_id].push(v);
+          vehMap[v.user_id].push({
+            ...v,
+            digital_token: await encodeCompactIdToken(v.id, secret)
+          });
         }
 
         const usersWithVehicles = (results || []).map((u) => ({
