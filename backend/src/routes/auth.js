@@ -54,7 +54,7 @@ export async function handleAuthRoutes({ request, env, url, path, secret }) {
         }
 
         const user = await env.DB.prepare(
-          "SELECT id, username, password_hash, full_name, role, designation, department, permissions_json, is_active, must_change_password FROM users WHERE lower(username) = ? OR (mobile != '' AND mobile = ?) LIMIT 1"
+          "SELECT id, username, password_hash, full_name, role, designation, department, extra_data_json, permissions_json, is_active, must_change_password FROM users WHERE lower(username) = ? OR (mobile != '' AND mobile = ?) LIMIT 1"
         )
           .bind(username, mobileLookup || "__none__")
           .first();
@@ -74,6 +74,10 @@ export async function handleAuthRoutes({ request, env, url, path, secret }) {
 
         let permissions = {};
         try { permissions = JSON.parse(user.permissions_json || "{}"); } catch { permissions = {}; }
+        const extra = safeJsonParse(user.extra_data_json, {});
+        const { results: userVehs } = await env.DB.prepare(
+          "SELECT id, vehicle_no, vehicle_type FROM vehicles WHERE user_id = ? ORDER BY is_primary DESC, id ASC"
+        ).bind(user.id).all();
 
         const token = await signToken(
           { sub: user.id, username: user.username, role: user.role, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 },
@@ -96,6 +100,9 @@ export async function handleAuthRoutes({ request, env, url, path, secret }) {
             role: user.role,
             designation: user.designation,
             department: user.department,
+            category: extra.category || "",
+            rider_photo: extra.rider_photo || "",
+            vehicles: userVehs || [],
             must_change_password: Boolean(user.must_change_password),
             permissions
           }
@@ -108,6 +115,10 @@ export async function handleAuthRoutes({ request, env, url, path, secret }) {
         const user = auth.user;
         let permissions = {};
         try { permissions = JSON.parse(user.permissions_json || "{}"); } catch { permissions = {}; }
+        const extra = safeJsonParse(user.extra_data_json, {});
+        const { results: userVehs } = await env.DB.prepare(
+          "SELECT id, vehicle_no, vehicle_type FROM vehicles WHERE user_id = ? ORDER BY is_primary DESC, id ASC"
+        ).bind(user.id).all();
         return jsonResponse({
           ok: true,
           user: {
@@ -117,6 +128,9 @@ export async function handleAuthRoutes({ request, env, url, path, secret }) {
             role: user.role,
             designation: user.designation,
             department: user.department,
+            category: extra.category || "",
+            rider_photo: extra.rider_photo || "",
+            vehicles: userVehs || [],
             must_change_password: Boolean(user.must_change_password),
             permissions
           }

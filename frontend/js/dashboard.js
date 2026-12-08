@@ -1,4 +1,98 @@
 // ==================== DASHBOARD CORE ====================
+function renderTopbarProfile(user) {
+  if (!user) return;
+  const name = user.full_name || user.username || "User";
+  const initial = name.charAt(0).toUpperCase();
+  const roleClass = user.role === "SUPER_ADMIN" || user.role === "ADMIN" || user.role === "SUPERVISOR"
+    ? "admin"
+    : user.role === "GUARD" ? "guard" : "rider";
+  const roleLabel = (state.roles || []).find((r) => r.role_key === user.role)?.role_name || user.role;
+
+  const avatarEl = $("topbar-avatar");
+  if (avatarEl) {
+    avatarEl.className = `pt-avatar ${roleClass}`;
+    avatarEl.innerHTML = user.rider_photo
+      ? `<img src="${esc(user.rider_photo)}" alt="${esc(name)}" />`
+      : esc(initial);
+  }
+
+  const sbAvatar = $("dash-avatar");
+  if (sbAvatar) {
+    sbAvatar.innerHTML = user.rider_photo
+      ? `<img src="${esc(user.rider_photo)}" alt="${esc(name)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;" />`
+      : esc(initial);
+  }
+
+  const pop = $("profile-popover");
+  if (!pop) return;
+  const vehicles = Array.isArray(user.vehicles) ? user.vehicles : [];
+  const vehHtml = vehicles.length
+    ? vehicles.map((v) => `<span class="pp-veh-chip mono"><strong>${esc(v.vehicle_no)}</strong><small>${esc(v.vehicle_type || "2W")}</small></span>`).join("")
+    : `<span class="muted-sm">No vehicle linked</span>`;
+  const desigDept = [user.designation, user.department].filter(Boolean).join(" · ") || "Coaching Depot Kanpur";
+
+  pop.innerHTML = `
+    <div class="pp-header ${roleClass}">
+      <div class="pp-avatar-lg ${roleClass}">
+        ${user.rider_photo ? `<img src="${esc(user.rider_photo)}" alt="${esc(name)}" />` : esc(initial)}
+      </div>
+      <div class="pp-identity">
+        <h4>${esc(name)}</h4>
+        <span class="mono">@${esc(user.username)}</span>
+        <div class="pp-badges">
+          <span class="u-role-tag ${roleClass}">${esc(roleLabel)}</span>
+          ${user.category ? `<span class="pp-cat-tag">${esc(user.category)}</span>` : ""}
+        </div>
+      </div>
+    </div>
+    <div class="pp-details">
+      <div class="pp-row">
+        <span class="pp-k">Designation &amp; Dept</span>
+        <span class="pp-v">${esc(desigDept)}</span>
+      </div>
+      <div class="pp-row">
+        <span class="pp-k">Registered Vehicles</span>
+        <div class="pp-veh-list">${vehHtml}</div>
+      </div>
+    </div>
+    <div class="pp-footer">
+      ${vehicles.length ? `<button type="button" class="pp-btn pass" onclick="closeProfilePopover(); openQrPassModal(${user.id});">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+        <span>My QR Pass</span>
+      </button>` : ""}
+      <button type="button" class="pp-btn logout" onclick="closeProfilePopover(); handleLogout();">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        <span>Sign Out</span>
+      </button>
+    </div>
+  `;
+}
+
+function toggleProfilePopover(e) {
+  if (e) e.stopPropagation();
+  const pop = $("profile-popover");
+  const btn = $("topbar-profile-btn");
+  if (!pop) return;
+  const willOpen = pop.classList.contains("hidden");
+  pop.classList.toggle("hidden", !willOpen);
+  if (btn) btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+}
+
+function closeProfilePopover() {
+  const pop = $("profile-popover");
+  const btn = $("topbar-profile-btn");
+  if (pop) pop.classList.add("hidden");
+  if (btn) btn.setAttribute("aria-expanded", "false");
+}
+
+document.addEventListener("click", (e) => {
+  const wrap = $("profile-menu-wrap");
+  if (wrap && !wrap.contains(e.target)) closeProfilePopover();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeProfilePopover();
+});
+
 function showDashboard(user) {
   state.user = user;
   $("auth-view").classList.add("hidden");
@@ -10,7 +104,7 @@ function showDashboard(user) {
   if ($("gate-welcome-user")) $("gate-welcome-user").textContent = name;
   if ($("gate-welcome-badge")) $("gate-welcome-badge").textContent = `${user.role || "GATE"} GATE CONSOLE`;
   $("dash-role").textContent = user.role;
-  $("dash-avatar").textContent = name.charAt(0).toUpperCase();
+  renderTopbarProfile(user);
 
   const perms = user.permissions || {};
   const isSuper = user.role === "SUPER_ADMIN" || !!perms.all;
@@ -296,6 +390,7 @@ async function loadAdminWorkspace() {
     state.roles = rolesRes.roles || [];
     state.users = usersRes.users || [];
     state.firms = firmsRes.firms || [];
+    renderTopbarProfile(state.user);
 
     const nonAdminRoles = state.roles.filter((r) => r.role_key !== "SUPER_ADMIN");
     const defaultRoleKey = nonAdminRoles.some((r) => r.role_key === "RIDER") ? "RIDER" : (nonAdminRoles[0]?.role_key || "RIDER");

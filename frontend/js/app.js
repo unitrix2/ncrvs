@@ -41,6 +41,8 @@ async function init() {
   switchControlPanelTab,
   toggleSidebar,
   toggleMobileSidebar,
+  toggleProfilePopover,
+  closeProfilePopover,
   openBuilderForCurrentRole,
   openRoleFieldsFromGrid,
   selectRegRole,
