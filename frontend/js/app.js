@@ -3971,11 +3971,11 @@ let stickerCatColors = {
 };
 
 const DEFAULT_ELEMENT_STYLES = {
-  header: { font: "Arial, Helvetica, sans-serif", size_pt: 7.5, bold: true, italic: false, uppercase: true, border: true, color: "#0f172a" },
-  bike_id: { font: "'Courier New', Courier, monospace", size_pt: 7, bold: true, italic: false, uppercase: true, border: false, color: "#475569" },
-  vehicle_no: { font: "Arial, Helvetica, sans-serif", size_pt: 11, bold: true, italic: false, uppercase: true, border: true, color: "#0f172a" },
-  rider_name: { font: "Arial, Helvetica, sans-serif", size_pt: 8.5, bold: true, italic: false, uppercase: false, border: false, color: "#1e293b" },
-  details: { font: "Arial, Helvetica, sans-serif", size_pt: 7, bold: false, italic: false, uppercase: false, border: false, color: "#475569" },
+  header: { font: "Arial, Helvetica, sans-serif", size_pt: 7.5, bold: true, italic: false, uppercase: true, border: true, color: "#000000" },
+  bike_id: { font: "'Courier New', Courier, monospace", size_pt: 7, bold: true, italic: false, uppercase: true, border: false, color: "#000000" },
+  vehicle_no: { font: "Arial, Helvetica, sans-serif", size_pt: 11, bold: true, italic: false, uppercase: true, border: true, color: "#000000" },
+  rider_name: { font: "Arial, Helvetica, sans-serif", size_pt: 8.5, bold: true, italic: false, uppercase: false, border: false, color: "#000000" },
+  details: { font: "Arial, Helvetica, sans-serif", size_pt: 7, bold: false, italic: false, uppercase: false, border: false, color: "#000000" },
   qr: { size_mm: 26, ec: "L", color: "#000000" }
 };
 let stickerElementStyles = JSON.parse(JSON.stringify(DEFAULT_ELEMENT_STYLES));
@@ -4114,7 +4114,10 @@ function renderCategorySwatches() {
           <span class="muted-sm mono" style="font-size:0.65rem;">CMYK: ${esc(hexToCmykString(th.ink))}</span>
         </div>
       </div>`;
-    }).join("")}</div>`;
+    }).join("")}</div>
+    <div style="margin-top:0.65rem;display:flex;justify-content:flex-end;">
+      <button type="button" class="btn-secondary emerald" onclick="saveStickerPolicy()">Save Colors &amp; Settings</button>
+    </div>`;
   }
 }
 
@@ -4169,29 +4172,76 @@ async function loadStickerPolicyOnce() {
       if (p.preset && $("stk-size-preset")) $("stk-size-preset").value = p.preset;
       if (p.width && $("stk-width")) $("stk-width").value = p.width;
       if (p.height && $("stk-height")) $("stk-height").value = p.height;
+      if (p.marginUniform != null && $("stk-margin-uniform")) {
+        $("stk-margin-uniform").checked = !!p.marginUniform;
+        toggleMarginMode();
+      }
       if (p.margin != null && $("stk-margin")) $("stk-margin").value = p.margin;
+      if (p.mt != null && $("stk-mt")) $("stk-mt").value = p.mt;
+      if (p.mr != null && $("stk-mr")) $("stk-mr").value = p.mr;
+      if (p.mb != null && $("stk-mb")) $("stk-mb").value = p.mb;
+      if (p.ml != null && $("stk-ml")) $("stk-ml").value = p.ml;
       if (p.cols && $("stk-cols")) $("stk-cols").value = p.cols;
+      if (p.riderCopyMode && $("stk-rider-copy-mode")) $("stk-rider-copy-mode").value = p.riderCopyMode;
+      if (p.tearLine != null && $("stk-tear-line")) $("stk-tear-line").checked = !!p.tearLine;
       if (p.qrMode && $("stk-qr-mode")) $("stk-qr-mode").value = p.qrMode;
       if (p.vehFmt && $("stk-veh-fmt")) $("stk-veh-fmt").value = p.vehFmt;
       if (p.headerText && $("stk-header-text")) $("stk-header-text").value = p.headerText;
+      if (p.printedFields && typeof p.printedFields === "object") {
+        Object.entries(p.printedFields).forEach(([k, v]) => { if ($(k)) $(k).checked = !!v; });
+      }
+      if (p.pfAadhaar && $("pf-aadhaar")) $("pf-aadhaar").value = p.pfAadhaar;
+      if (p.qrFields && typeof p.qrFields === "object") {
+        Object.entries(p.qrFields).forEach(([k, v]) => { if ($(k)) $(k).checked = !!v; });
+      }
+      if (p.qfAadhaar && $("qf-aadhaar")) $("qf-aadhaar").value = p.qfAadhaar;
+      if (p.shPageSize && $("sh-page-size")) $("sh-page-size").value = p.shPageSize;
+      if (p.shOrient && $("sh-orient")) $("sh-orient").value = p.shOrient;
+      if (p.shMargin != null && $("sh-margin")) $("sh-margin").value = p.shMargin;
+      if (p.shGap != null && $("sh-gap")) $("sh-gap").value = p.shGap;
+      if (p.shDpi && $("sh-dpi")) $("sh-dpi").value = p.shDpi;
       if (p.elementStyles) stickerElementStyles = { ...stickerElementStyles, ...p.elementStyles };
       onSlipModeChange(true);
+      onSheetSizeChange();
       enhanceAllSelects($("tab-stickers") || document);
     }
   } catch {}
 }
 
 async function saveStickerPolicy() {
+  const pfIds = ["pf-header", "pf-bike-id", "pf-veh", "pf-rider", "pf-dept", "pf-cat", "pf-mobile", "pf-photo"];
+  const qfIds = ["qf-veh", "qf-rider", "qf-cat", "qf-dept", "qf-mobile"];
+  const printedFields = {};
+  pfIds.forEach((id) => { if ($(id)) printedFields[id] = !!$(id).checked; });
+  const qrFields = {};
+  qfIds.forEach((id) => { if ($(id)) qrFields[id] = !!$(id).checked; });
+
   const payloadPolicy = {
     colorMode: $("stk-color-mode")?.value || "COLOR",
-    preset: $("stk-size-preset")?.value || "50x75",
-    width: Number($("stk-width")?.value || 50),
+    preset: $("stk-size-preset")?.value || "100x75",
+    width: Number($("stk-width")?.value || 100),
     height: Number($("stk-height")?.value || 75),
-    margin: Number($("stk-margin")?.value || 4),
-    cols: $("stk-cols")?.value || "SINGLE",
+    marginUniform: !!$("stk-margin-uniform")?.checked,
+    margin: Number($("stk-margin")?.value ?? 3),
+    mt: Number($("stk-mt")?.value ?? 3),
+    mr: Number($("stk-mr")?.value ?? 3),
+    mb: Number($("stk-mb")?.value ?? 3),
+    ml: Number($("stk-ml")?.value ?? 3),
+    cols: $("stk-cols")?.value || "PAIR_SIDE",
+    riderCopyMode: $("stk-rider-copy-mode")?.value || "SAME",
+    tearLine: !!$("stk-tear-line")?.checked,
     qrMode: $("stk-qr-mode")?.value || "COMPACT_ID",
     vehFmt: $("stk-veh-fmt")?.value || "COMPACT",
     headerText: $("stk-header-text")?.value || "NCRVS • KANPUR DEPOT",
+    printedFields,
+    pfAadhaar: $("pf-aadhaar")?.value || "MASKED",
+    qrFields,
+    qfAadhaar: $("qf-aadhaar")?.value || "HIDDEN",
+    shPageSize: $("sh-page-size")?.value || "A4",
+    shOrient: $("sh-orient")?.value || "P",
+    shMargin: Number($("sh-margin")?.value ?? 6),
+    shGap: Number($("sh-gap")?.value ?? 3),
+    shDpi: $("sh-dpi")?.value || "300",
     elementStyles: stickerElementStyles
   };
   const dpFields = Array.from(document.querySelectorAll(".dp-field-cb:checked")).map((cb) => cb.value);
@@ -4679,8 +4729,8 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
     } else {
       const fSz = b.fSize * scale;
       const lh = b.lineH * scale;
-      const rawClr = isColor ? (b.cfg.color && b.cfg.color !== "#0f172a" ? b.cfg.color : catColor) : "#000000";
-      const clr = (isColor && getContrastRatio(rawClr, slipBg) < 3.0) ? "#0f172a" : rawClr;
+      const rawClr = isColor ? (b.cfg.color && b.cfg.color !== "#000000" ? b.cfg.color : catColor) : "#000000";
+      const clr = (isColor && getContrastRatio(rawClr, slipBg) < 3.0) ? "#000000" : rawClr;
       const strokeClr = isColor ? catColor : "#000000";
       const fw = b.cfg.bold ? "bold" : "normal";
       const fs = b.cfg.italic ? "italic" : "normal";
