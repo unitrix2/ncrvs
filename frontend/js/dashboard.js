@@ -6,7 +6,7 @@ function renderTopbarProfile(user) {
   const roleClass = user.role === "SUPER_ADMIN" || user.role === "ADMIN" || user.role === "SUPERVISOR"
     ? "admin"
     : user.role === "GUARD" ? "guard" : "rider";
-  const roleLabel = (state.roles || []).find((r) => r.role_key === user.role)?.role_name || user.role;
+  const roleLabel = (state.roles || []).find((r) => r.role_key === user.role)?.role_name || user.role_name || (user.role === "SUPERVISOR" ? "Admin" : user.role === "SUPER_ADMIN" ? "Super Admin" : user.role);
 
   const avatarEl = $("topbar-avatar");
   if (avatarEl) {
@@ -103,7 +103,7 @@ function showDashboard(user) {
   $("welcome-user").textContent = name;
   if ($("gate-welcome-user")) $("gate-welcome-user").textContent = name;
   if ($("gate-welcome-badge")) $("gate-welcome-badge").textContent = `${user.role || "GATE"} GATE CONSOLE`;
-  $("dash-role").textContent = user.role;
+  $("dash-role").textContent = user.role_name || (user.role === "SUPERVISOR" ? "Admin" : user.role);
   renderTopbarProfile(user);
 
   const perms = user.permissions || {};

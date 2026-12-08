@@ -78,6 +78,7 @@ export async function handleAuthRoutes({ request, env, url, path, secret }) {
         const { results: userVehs } = await env.DB.prepare(
           "SELECT id, vehicle_no, vehicle_type FROM vehicles WHERE user_id = ? ORDER BY is_primary DESC, id ASC"
         ).bind(user.id).all();
+        const roleInfo = await env.DB.prepare("SELECT role_name FROM roles WHERE role_key = ?").bind(user.role).first();
 
         const token = await signToken(
           { sub: user.id, username: user.username, role: user.role, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 },
@@ -98,6 +99,7 @@ export async function handleAuthRoutes({ request, env, url, path, secret }) {
             username: user.username,
             full_name: user.full_name,
             role: user.role,
+            role_name: roleInfo?.role_name || user.role,
             designation: user.designation,
             department: user.department,
             category: extra.category || "",
@@ -122,6 +124,7 @@ export async function handleAuthRoutes({ request, env, url, path, secret }) {
         const { results: userVehs } = await env.DB.prepare(
           "SELECT id, vehicle_no, vehicle_type, vehicle_model, category FROM vehicles WHERE user_id = ? ORDER BY is_primary DESC, id ASC"
         ).bind(user.id).all();
+        const roleInfo = await env.DB.prepare("SELECT role_name FROM roles WHERE role_key = ?").bind(user.role).first();
         return jsonResponse({
           ok: true,
           user: {
@@ -129,6 +132,7 @@ export async function handleAuthRoutes({ request, env, url, path, secret }) {
             username: user.username,
             full_name: user.full_name,
             role: user.role,
+            role_name: roleInfo?.role_name || user.role,
             designation: user.designation,
             department: user.department,
             category: extra.category || "",
