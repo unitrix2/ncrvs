@@ -1,8 +1,5 @@
-// NCRVS Frontend Application (Phase 1 + Phase 2: Dynamic Registration, User Types & Field Control)
-const API_BASE = "https://ncrvs-api.clickworld.workers.dev";
-const TOKEN_KEY = "ncrvs_auth_token";
-
-const $ = (id) => document.getElementById(id);
+// NCRVS Frontend Application (Phase B: Modular Store, Lazy Photos & Cascading Master Tree)
+// Core globals API_BASE, TOKEN_KEY, $, esc, safeJsonParse, slugifyFieldKey, ncrvsStore loaded from store.js
 
 const DEFAULT_MASTER_TAXONOMY_CLIENT = {
   version: 2,
@@ -151,14 +148,6 @@ const state = {
   fieldsByRole: {},
   users: []
 };
-
-function esc(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
 
 function parseAsDate(raw) {
   if (!raw) return null;
@@ -1096,13 +1085,15 @@ function renderUsersList() {
           .join("");
         let extra = {};
         try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
+        const hasRider = !!(u.has_rider_photo || extra.rider_photo);
+        const hasVeh = !!(u.has_vehicle_photo || extra.vehicle_photo || vehicles.some((v) => v.has_vehicle_photo));
         const tblAvatarInner = extra.rider_photo
           ? `<img src="${esc(extra.rider_photo)}" alt="${esc(u.full_name)}" class="tbl-avatar-img" title="Click to enlarge Rider Photo" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(u.full_name)} - Rider Photo')" />`
           : esc(u.full_name.charAt(0).toUpperCase());
-        const photoChipsHtml = (extra.rider_photo || extra.vehicle_photo)
+        const photoChipsHtml = (hasRider || hasVeh)
           ? `<div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-top:0.3rem;">
-              ${extra.rider_photo ? `<button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(u.full_name)} - Rider Photo')"><img src="${esc(extra.rider_photo)}" alt="Rider" /><span>Rider</span></button>` : ""}
-              ${extra.vehicle_photo ? `<button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(extra.vehicle_photo)}', '${esc(u.full_name)} - Vehicle Photo')"><img src="${esc(extra.vehicle_photo)}" alt="Vehicle" /><span>Bike</span></button>` : ""}
+              ${hasRider ? `<button type="button" class="ap-photo-chip" onclick="openUserPhotoLightbox(${u.id}, 'rider', '${esc(u.full_name)} - Rider Photo')">${extra.rider_photo ? `<img src="${esc(extra.rider_photo)}" alt="Rider" />` : "&#128247;"}<span>Rider</span></button>` : ""}
+              ${hasVeh ? `<button type="button" class="ap-photo-chip" onclick="openUserPhotoLightbox(${u.id}, 'vehicle', '${esc(u.full_name)} - Vehicle Photo')">${extra.vehicle_photo ? `<img src="${esc(extra.vehicle_photo)}" alt="Vehicle" />` : "&#128661;"}<span>Bike</span></button>` : ""}
             </div>`
           : "";
 
@@ -1193,13 +1184,15 @@ function renderUsersList() {
         .join("");
       let extra = {};
       try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
+      const hasRider = !!(u.has_rider_photo || extra.rider_photo);
+      const hasVeh = !!(u.has_vehicle_photo || extra.vehicle_photo || vehicles.some((v) => v.has_vehicle_photo));
       const cardAvatarInner = extra.rider_photo
         ? `<img src="${esc(extra.rider_photo)}" alt="${esc(u.full_name)}" class="u-avatar-img" title="Click to enlarge Rider Photo" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(u.full_name)} - Rider Photo')" />`
         : esc(u.full_name.charAt(0).toUpperCase());
-      const cardPhotoBar = (extra.rider_photo || extra.vehicle_photo)
+      const cardPhotoBar = (hasRider || hasVeh)
         ? `<div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.45rem;">
-            ${extra.rider_photo ? `<button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(u.full_name)} - Rider Photo')"><img src="${esc(extra.rider_photo)}" alt="Rider" /><span>Rider Photo</span></button>` : ""}
-            ${extra.vehicle_photo ? `<button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(extra.vehicle_photo)}', '${esc(u.full_name)} - Vehicle Photo')"><img src="${esc(extra.vehicle_photo)}" alt="Vehicle" /><span>Vehicle Photo</span></button>` : ""}
+            ${hasRider ? `<button type="button" class="ap-photo-chip" onclick="openUserPhotoLightbox(${u.id}, 'rider', '${esc(u.full_name)} - Rider Photo')">${extra.rider_photo ? `<img src="${esc(extra.rider_photo)}" alt="Rider" />` : "&#128247;"}<span>Rider Photo</span></button>` : ""}
+            ${hasVeh ? `<button type="button" class="ap-photo-chip" onclick="openUserPhotoLightbox(${u.id}, 'vehicle', '${esc(u.full_name)} - Vehicle Photo')">${extra.vehicle_photo ? `<img src="${esc(extra.vehicle_photo)}" alt="Vehicle" />` : "&#128661;"}<span>Vehicle Photo</span></button>` : ""}
           </div>`
         : "";
 
@@ -2561,6 +2554,26 @@ let photoLightboxZoom = 1;
 let photoLightboxSrc = "";
 let photoLightboxTitle = "Photo Preview";
 
+const userPhotoCache = {};
+async function openUserPhotoLightbox(userId, kind = "rider", title = "Photo Preview") {
+  try {
+    let cached = userPhotoCache[userId];
+    if (!cached) {
+      showToast("Loading photo...", "info");
+      cached = await apiFetch(`/api/users/${userId}/photos`);
+      userPhotoCache[userId] = cached;
+    }
+    const src = kind === "vehicle" ? cached.vehicle_photo : cached.rider_photo;
+    if (!src) {
+      showToast(`No ${kind} photo attached.`, "info");
+      return;
+    }
+    openPhotoLightbox(src, title);
+  } catch (err) {
+    showToast(err.message || "Failed to load photo", "error");
+  }
+}
+
 function openPhotoLightbox(src, title = "Photo Preview") {
   if (!src) return;
   photoLightboxSrc = src;
@@ -3531,8 +3544,8 @@ function renderCurrentReport() {
         </div>
         <div class="dossier-vehs">
           ${vehBadges}
-          ${extra.rider_photo ? `<button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(u?.full_name || "Rider")} - Rider Photo')"><img src="${esc(extra.rider_photo)}" alt="Rider" /><span>Rider Photo</span></button>` : ""}
-          ${extra.vehicle_photo ? `<button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(extra.vehicle_photo)}', '${esc(u?.full_name || "Rider")} - Vehicle Photo')"><img src="${esc(extra.vehicle_photo)}" alt="Vehicle" /><span>Vehicle Photo</span></button>` : ""}
+          ${(u?.has_rider_photo || extra.rider_photo) ? `<button type="button" class="ap-photo-chip" onclick="openUserPhotoLightbox(${u?.id}, 'rider', '${esc(u?.full_name || "Rider")} - Rider Photo')"><span>&#128247; Rider Photo</span></button>` : ""}
+          ${(u?.has_vehicle_photo || extra.vehicle_photo || (dossier.vehicles || []).some((v) => v.has_vehicle_photo)) ? `<button type="button" class="ap-photo-chip" onclick="openUserPhotoLightbox(${u?.id}, 'vehicle', '${esc(u?.full_name || "Rider")} - Vehicle Photo')"><span>&#128661; Vehicle Photo</span></button>` : ""}
           ${extraChips}
         </div>
       </div>
@@ -3939,15 +3952,14 @@ async function exportPhotosZip() {
     showToast("ZIP library loading, please try again in a moment.", "error");
     return;
   }
-  let users = directoryReportCache && directoryReportCache.length ? directoryReportCache : [];
-  if (!users.length) {
-    try {
-      const res = await apiFetch("/api/reports/directory");
-      users = res.users || [];
-    } catch (err) {
-      showToast(err.message || "Failed to load directory for photos", "error");
-      return;
-    }
+  let users = [];
+  try {
+    showToast("Fetching full-res photos for ZIP...", "info");
+    const res = await apiFetch("/api/reports/directory?include_photos=1");
+    users = res.users || [];
+  } catch (err) {
+    showToast(err.message || "Failed to load directory for photos", "error");
+    return;
   }
   const q = ($("rep-search")?.value || "").trim().toLowerCase();
   if (q && activeReportTab !== "individual") {
@@ -6982,13 +6994,7 @@ async function loadMasterLists() {
   } catch {}
 }
 
-function slugifyFieldKey(label) {
-  return String(label || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, 32) || `field_${Date.now().toString().slice(-4)}`;
-}
+// slugifyFieldKey is provided by store.js
 
 // ==================== CASCADING MASTER TAXONOMY ENGINE (FORMS + BUILDER) ====================
 function applyTaxonomyCascade(prefix, grid) {
@@ -7499,6 +7505,7 @@ async function saveMasterTaxonomy(renameObj = null) {
     populateSheetInkCategories();
     renderDynamicRegForm();
     loadSelfRegConfig();
+    ncrvsStore.emit("masterTaxonomy", state.masterTaxonomy);
     showToast(renameObj ? "Renamed & synced across entire app!" : "Cascading Master Tree saved & synced everywhere!", "success");
   } catch (err) {
     showToast(err.message, "error");
@@ -7557,6 +7564,7 @@ function saveMasterLists(renameObj = null) {
   handleSaveField,
   openCameraModal,
   openPhotoLightbox,
+  openUserPhotoLightbox,
   closePhotoLightbox,
   closeCameraModal,
   toggleCameraFlash,
