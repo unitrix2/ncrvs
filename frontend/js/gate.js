@@ -1091,6 +1091,32 @@ async function reviewExitPass(passId, action) {
   }
 }
 
+async function cancelExitPass(passId, curStatus) {
+  const isPending = curStatus === "PENDING";
+  const reason = await openInAppDialog({
+    title: isPending ? "Withdraw Exit Request" : "Cancel Approved Exit Pass",
+    message: isPending
+      ? "Withdraw this pending exit request? (Optional reason):"
+      : "Cancel this active approved exit pass? Guard will no longer see it as valid.",
+    confirmLabel: isPending ? "Withdraw Request" : "Cancel Exit Pass",
+    danger: true,
+    withInput: true,
+    placeholder: "e.g. Plan cancelled / Duty changed"
+  });
+  if (reason === null) return;
+
+  try {
+    const res = await apiFetch(`/api/gate/exit-passes/${passId}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ reason })
+    });
+    showToast(res.message || "Cancelled!", "success");
+    await loadExitPasses();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
 function renderExitPassesList() {
   const host = $("exit-passes-list");
   if (!host) return;
@@ -1099,11 +1125,12 @@ function renderExitPassesList() {
     APPROVED: exitPassesCache.filter((p) => p.status === "APPROVED").length,
     USED: exitPassesCache.filter((p) => p.status === "USED").length,
     REJECTED: exitPassesCache.filter((p) => p.status === "REJECTED").length,
+    CANCELLED: exitPassesCache.filter((p) => p.status === "CANCELLED").length,
     ALL: exitPassesCache.length
   };
   document.querySelectorAll("#ep-filter-pills .role-pill").forEach((btn) => {
     const k = btn.dataset.ep;
-    const labels = { PENDING: "Pending", APPROVED: "Approved (Active)", USED: "Used at Gate", REJECTED: "Rejected", ALL: "All" };
+    const labels = { PENDING: "Pending", APPROVED: "Approved (Active)", USED: "Used at Gate", REJECTED: "Rejected", CANCELLED: "Cancelled", ALL: "All" };
     if (k && labels[k]) btn.innerHTML = `<span>${labels[k]}</span><span class="pill-cnt">${counts[k] ?? 0}</span>`;
   });
 
@@ -1115,9 +1142,26 @@ function renderExitPassesList() {
   }
 
   host.className = "dir-cards-grid";
+  const myId = Number(state.user?.id || 0);
   host.innerHTML = filtered.map((p) => {
     const st = (p.status || "PENDING").toUpperCase();
-    const cls = st === "APPROVED" || st === "USED" ? "rider" : st === "REJECTED" ? "danger" : "admin";
+    const cls = st === "APPROVED" || st === "USED" ? "rider" : (st === "REJECTED" || st === "CANCELLED") ? "danger" : "admin";
+    const isMyReq = [p.requested_by, p.owner_user_id, p.authorized_rider_id].some((x) => x && Number(x) === myId);
+    const canCancelThis = (st === "PENDING" || st === "APPROVED") && (exitPassCanGrant || isMyReq);
+
+    let footerHtml = "";
+    if (st === "PENDING" && (exitPassCanGrant || canCancelThis)) {
+      footerHtml = `<div class="u-card-footer">
+        ${exitPassCanGrant ? `<button type="button" class="u-act-btn perms" onclick="reviewExitPass(${p.id}, 'APPROVE')"><span>Approve</span></button>
+        <button type="button" class="u-act-btn danger" onclick="reviewExitPass(${p.id}, 'REJECT')"><span>Reject</span></button>` : ""}
+        ${canCancelThis ? `<button type="button" class="u-act-btn danger" onclick="cancelExitPass(${p.id}, 'PENDING')"><span>Withdraw</span></button>` : ""}
+      </div>`;
+    } else if (st === "APPROVED" && canCancelThis) {
+      footerHtml = `<div class="u-card-footer">
+        <button type="button" class="u-act-btn danger" onclick="cancelExitPass(${p.id}, 'APPROVED')"><span>Cancel / Revoke Pass</span></button>
+      </div>`;
+    }
+
     return `<article class="u-card ${cls}">
       <div class="u-card-body">
         <div class="u-card-head">
@@ -1156,10 +1200,7 @@ function renderExitPassesList() {
           ${p.approver_remarks ? `<div><strong>Approver Remark:</strong> ${esc(p.approver_remarks)}</div>` : ""}
         </div>` : ""}
       </div>
-      ${(st === "PENDING" && exitPassCanGrant) ? `<div class="u-card-footer">
-        <button type="button" class="u-act-btn perms" onclick="reviewExitPass(${p.id}, 'APPROVE')"><span>Approve</span></button>
-        <button type="button" class="u-act-btn danger" onclick="reviewExitPass(${p.id}, 'REJECT')"><span>Reject</span></button>
-      </div>` : ""}
+      ${footerHtml}
     </article>`;
   }).join("");
 }

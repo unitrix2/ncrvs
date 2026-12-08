@@ -978,5 +978,54 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
         });
       }
 
+      const exitPassCancelMatch = path.match(/^\/api\/gate\/exit-passes\/(\d+)\/cancel$/);
+      if (exitPassCancelMatch && request.method === "POST") {
+        await ensureEarlyExitSchema(env.DB);
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        let perms = {};
+        try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+        const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
+        const canGrant = isSuper || !!perms.grant_early_exit || u.role === "SUPERVISOR";
+
+        const passId = Number(exitPassCancelMatch[1]);
+        const passRow = await env.DB.prepare("SELECT * FROM early_exit_passes WHERE id = ?").bind(passId).first();
+        if (!passRow) return jsonResponse({ ok: false, error: "Exit pass not found." }, 404);
+        if (!["PENDING", "APPROVED"].includes(passRow.status)) {
+          return jsonResponse({ ok: false, error: `Cannot cancel/withdraw a pass that is already ${passRow.status}.` }, 400);
+        }
+
+        const isOwnerOrRequester = [passRow.requested_by, passRow.owner_user_id, passRow.authorized_rider_id]
+          .some((idVal) => idVal && Number(idVal) === Number(u.id));
+        if (!canGrant && !isOwnerOrRequester) {
+          return jsonResponse({ ok: false, error: "You are not authorized to cancel this exit pass." }, 403);
+        }
+
+        const body = await request.json().catch(() => ({}));
+        const cancelNote = String(body.reason || "").trim();
+        const nextRemarks = [passRow.approver_remarks, cancelNote ? `Cancelled (${u.full_name || u.username}): ${cancelNote}` : `Cancelled by ${u.full_name || u.username}`]
+          .filter(Boolean)
+          .join(" | ");
+
+        await env.DB.prepare(
+          "UPDATE early_exit_passes SET status = 'CANCELLED', approver_remarks = ?, updated_at = datetime('now') WHERE id = ?"
+        ).bind(nextRemarks, passId).run();
+
+        await logAudit(env, u.id, u.username, "EXIT_PASS_CANCELLED", passRow.vehicle_no, {
+          pass_code: passRow.pass_code,
+          prev_status: passRow.status,
+          note: cancelNote
+        });
+
+        return jsonResponse({
+          ok: true,
+          status: "CANCELLED",
+          message: passRow.status === "PENDING"
+            ? `Request ${passRow.pass_code} withdrawn.`
+            : `Approved pass ${passRow.pass_code} cancelled.`
+        });
+      }
+
   return null;
 }

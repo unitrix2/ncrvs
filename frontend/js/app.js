@@ -128,6 +128,7 @@ async function init() {
   onExitDriverModeChange,
   handleSubmitExitPass,
   reviewExitPass,
+  cancelExitPass,
   openRiderExitRequest,
   toggleGateQrScanner,
   toggleGateTorch,
