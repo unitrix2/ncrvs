@@ -2533,6 +2533,18 @@ async function loadPublicDigitalPass(vehNo) {
     const statusCls = p.pass_status === "ACTIVE" ? "rider" : "admin";
     const insideCls = p.inside_status === "INSIDE DEPOT" ? "rider" : "";
 
+    const iconMap = {
+      "Type / Model": `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M15 6h-4l-2 5H4.5"/><path d="M8 17.5h7l2.5-6.5H13l-1.5-5"/></svg>`,
+      "Category": `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
+      "Dept / Firm": `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>`,
+      "Designation": `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>`,
+      "Mobile": `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
+      "DL No": `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="13" y2="13"/></svg>`,
+      "Aadhaar": `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+      "Last Entry (IST)": `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`
+    };
+    const defaultRowIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`;
+
     const rows = [];
     if (p.vehicle_type) rows.push(["Type / Model", `${p.vehicle_type}${p.vehicle_model ? ` • ${p.vehicle_model}` : ""}`]);
     if (p.category) rows.push(["Category", p.category]);
@@ -2554,12 +2566,19 @@ async function loadPublicDigitalPass(vehNo) {
           </div>`).join("")
       : "";
 
+    const isPassActive = (p.pass_status || "ACTIVE") === "ACTIVE";
     host.innerHTML = `
-      <div class="glass-panel pub-pass-card">
+      <div class="glass-panel pub-pass-card pub-pass-reveal ${isPassActive ? "is-verified" : "is-revoked"}">
+        <div class="pub-pass-accent"></div>
         <div class="pub-pass-head">
-          <div>
-            <div class="pub-pass-org">NCRVS &bull; KANPUR DEPOT</div>
-            <div class="muted-sm">VERIFIED DIGITAL VEHICLE GATE PASS</div>
+          <div class="pub-pass-brand">
+            <span class="pub-shield-ico ${isPassActive ? "ok" : "warn"}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            </span>
+            <div>
+              <div class="pub-pass-org">NCRVS &bull; KANPUR DEPOT</div>
+              <div class="muted-sm">VERIFIED DIGITAL VEHICLE GATE PASS</div>
+            </div>
           </div>
           ${p.pass_status ? `<span class="u-role-tag ${statusCls}">${esc(p.pass_status)}</span>` : ""}
         </div>
@@ -2575,16 +2594,19 @@ async function loadPublicDigitalPass(vehNo) {
         </div>
 
         <div class="pub-pass-hero">
-          <div class="pub-veh-pill mono">${esc(p.vehicle_no || vehNo)}</div>
+          ${p.vehicle_no ? `<div class="pub-veh-pill mono">${esc(p.vehicle_no)}</div>` : ""}
           ${p.full_name ? `<h3>${esc(p.full_name)}</h3>` : ""}
           ${p.inside_status ? `<span class="u-role-tag ${insideCls}">${esc(p.inside_status)}</span>` : ""}
         </div>
 
-        ${rows.length ? `<div class="pub-pass-grid">${rows.map(([k, v]) => `
-          <div class="pub-pass-row"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>
+        ${rows.length ? `<div class="pub-pass-grid">${rows.map(([k, v], idx) => `
+          <div class="pub-pass-row" style="animation-delay:${Math.min(idx * 35, 280)}ms">
+            <span class="pub-row-lbl">${iconMap[k] || defaultRowIcon}<span>${esc(k)}</span></span>
+            <strong>${esc(v)}</strong>
+          </div>
         `).join("")}</div>` : ""}
 
-        <div style="margin-top:1.1rem;text-align:center;">
+        <div style="margin-top:1.15rem;text-align:center;">
           <button type="button" class="btn-ghost-sm" onclick="closePublicPassView()">Open NCRVS Portal</button>
         </div>
       </div>
@@ -3916,6 +3938,45 @@ async function loadGateDashboard() {
   } catch {}
 }
 
+let gateScanAudioCtx = null;
+
+function warmScanAudio() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!gateScanAudioCtx) gateScanAudioCtx = new AC();
+    if (gateScanAudioCtx.state === "suspended") gateScanAudioCtx.resume();
+  } catch {}
+}
+
+function playScanSuccessBeep() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!gateScanAudioCtx) gateScanAudioCtx = new AC();
+    const ctx = gateScanAudioCtx;
+    if (ctx.state === "suspended") ctx.resume();
+    const now = ctx.currentTime;
+
+    const tone = (freq, start, dur, vol = 0.16) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(vol, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + dur + 0.02);
+    };
+
+    tone(980, now, 0.08, 0.16);
+    tone(1480, now + 0.075, 0.13, 0.18);
+  } catch {}
+}
+
 async function toggleGateQrScanner() {
   if (gateScannerRunning) {
     await stopGateQrScanner();
@@ -3925,8 +3986,10 @@ async function toggleGateQrScanner() {
     showToast("QR Scanner library still loading.", "error");
     return;
   }
+  warmScanAudio();
   try {
-    $("gate-qr-stage")?.classList.remove("hidden");
+    const stage = $("gate-qr-stage");
+    stage?.classList.remove("hidden", "scan-success-glow");
     $("gate-qr-placeholder")?.classList.add("hidden");
     const qrOpts = {
       verbose: false,
@@ -3955,7 +4018,10 @@ async function toggleGateQrScanner() {
         const now = Date.now();
         if (decodedText === gateLastScan.text && now - gateLastScan.at < 2500) return;
         gateLastScan = { text: decodedText, at: now };
-        if (navigator.vibrate) navigator.vibrate(60);
+        playScanSuccessBeep();
+        if (navigator.vibrate) navigator.vibrate([50, 30, 70]);
+        stage?.classList.add("scan-success-glow");
+        await new Promise((r) => setTimeout(r, 340));
         await stopGateQrScanner();
         await lookupGateVehicle(decodedText, true);
       },
@@ -3964,7 +4030,9 @@ async function toggleGateQrScanner() {
     try { await gateHtml5Qr.applyVideoConstraints({ focusMode: "continuous" }); } catch {}
     gateScannerRunning = true;
     gateTorchOn = false;
+    $("gate-scan-toggle-btn")?.classList.add("is-scanning");
     if ($("gate-scan-btn-lbl")) $("gate-scan-btn-lbl").textContent = "Stop Scanner";
+    if ($("gate-scan-btn-sub")) $("gate-scan-btn-sub").textContent = "Camera active — point at QR";
     $("gate-torch-btn")?.classList.remove("hidden");
   } catch (err) {
     $("gate-qr-stage")?.classList.add("hidden");
@@ -3981,11 +4049,14 @@ async function stopGateQrScanner() {
   gateHtml5Qr = null;
   gateScannerRunning = false;
   gateTorchOn = false;
+  $("gate-scan-toggle-btn")?.classList.remove("is-scanning");
   if ($("gate-scan-btn-lbl")) $("gate-scan-btn-lbl").textContent = "Start QR Scanner";
+  if ($("gate-scan-btn-sub")) $("gate-scan-btn-sub").textContent = "Tap to open camera & scan pass";
   if ($("gate-torch-btn")) {
     $("gate-torch-btn").textContent = "Flash Off";
     $("gate-torch-btn").classList.add("hidden");
   }
+  $("gate-qr-stage")?.classList.remove("scan-success-glow");
   $("gate-qr-stage")?.classList.add("hidden");
   $("gate-qr-placeholder")?.classList.remove("hidden");
 }
@@ -4006,10 +4077,12 @@ async function scanGateQrFromFile(input) {
   const file = input.files?.[0];
   if (!file || !window.Html5Qrcode) return;
   try {
+    warmScanAudio();
     const qr = new window.Html5Qrcode("gate-qr-reader");
     const decoded = await qr.scanFile(file, false);
     qr.clear();
-    lookupGateVehicle(decoded);
+    playScanSuccessBeep();
+    lookupGateVehicle(decoded, true);
   } catch {
     showToast("No valid QR code found in image.", "error");
   } finally {
@@ -4051,17 +4124,23 @@ async function lookupGateVehicle(query, scrollToCard = false) {
       ? `<img src="${esc(v.vehicle_photo)}" alt="Vehicle" onclick="openPhotoLightbox('${esc(v.vehicle_photo)}', '${esc(v.vehicle_no)} - Vehicle Photo')" />`
       : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M15 6h-4l-2 5H4.5"/><path d="M8 17.5h7l2.5-6.5H13l-1.5-5"/><path d="M15 6l2 2"/></svg>`;
 
+    host.classList.remove("hidden");
     host.innerHTML = `
-      <div class="gate-verify-card">
-        <div class="flex-between" style="flex-wrap:wrap;gap:0.6rem;margin-bottom:0.9rem;">
-          <div>
-            <div class="gv-veh-title mono">${esc(v.vehicle_no)}</div>
-            <div class="muted-sm">${esc(v.vehicle_type || "2W")}${v.vehicle_model ? ` &bull; ${esc(v.vehicle_model)}` : ""}${v.category ? ` &bull; ${esc(v.category)}` : ""}</div>
-          </div>
-          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
-            <span class="u-role-tag ${passActive ? "rider" : "admin"}">${esc(v.pass_status || "ACTIVE")} PASS</span>
+      <div class="gate-verify-card gv-reveal-anim ${passActive ? "is-verified" : "is-revoked"}">
+        <div class="gv-status-strip ${passActive ? "ok" : "warn"}">
+          <span class="gv-strip-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <strong>${passActive ? "VERIFIED GATE PASS" : "PASS INACTIVE / REVOKED"}</strong>
+          </span>
+          <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+            <span class="u-role-tag ${passActive ? "rider" : "admin"}">${esc(v.pass_status || "ACTIVE")}</span>
             <span class="u-role-tag ${isInside ? "admin" : "rider"}">${isInside ? "INSIDE DEPOT" : "OUTSIDE"}</span>
           </div>
+        </div>
+
+        <div class="gv-hero-head">
+          <div class="gv-veh-pill mono">${esc(v.vehicle_no)}</div>
+          <div class="gv-veh-meta">${esc(v.vehicle_type || "2W")}${v.vehicle_model ? ` &bull; ${esc(v.vehicle_model)}` : ""}${v.category ? ` &bull; ${esc(v.category)}` : ""}</div>
         </div>
 
         <div class="gv-photos-row">
@@ -4075,51 +4154,55 @@ async function lookupGateVehicle(query, scrollToCard = false) {
           </div>
           <div class="gv-rider-info">
             <h4>${esc(o?.full_name || "Unknown Rider")}</h4>
-            <div class="gv-info-line">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-              <span class="mono">${esc(o?.mobile || "No Mobile")}</span>
-            </div>
-            <div class="gv-info-line">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
-              <span>${esc(o?.firm_name || o?.department || "Kanpur Depot")}${o?.designation ? ` &bull; ${esc(o.designation)}` : ""}</span>
-            </div>
-            <div class="gv-info-line">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-              <span>${esc(o?.role || "RIDER")}${v.dl_no ? ` &bull; DL: ${esc(v.dl_no)}` : ""}</span>
-            </div>
-            ${isInside && res.open_entry?.entry_time ? `<div class="gv-info-line" style="color:var(--amber);">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              <span class="mono">In: ${esc(formatIST(res.open_entry.entry_time))} (${esc(res.open_entry.gate_name || "Main Gate")})</span>
-            </div>` : ""}
-          </div>
-        </div>
-
-        <div class="grid-2" style="gap:0.65rem;margin-bottom:0.8rem;">
-          <div class="field" style="margin:0;">
-            <label for="gate-name-sel">Gate Name</label>
-            <div class="input-wrap no-icon">
-              <select id="gate-name-sel">
-                <option value="Main Gate">Main Gate</option>
-                <option value="Yard Gate">Yard Gate</option>
-                <option value="Workshop Gate">Workshop Gate</option>
-              </select>
-            </div>
-          </div>
-          <div class="field" style="margin:0;">
-            <label for="gate-safety-sel">Safety Check (Helmet / DL / Pass)</label>
-            <div class="input-wrap no-icon">
-              <select id="gate-safety-sel">
-                <option value="PASS">PASS (All Compliant)</option>
-                <option value="FLAGGED">FLAGGED (No Helmet / Violation)</option>
-              </select>
+            <div class="gv-info-pills">
+              <div class="gv-info-line">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                <span class="mono">${esc(o?.mobile || "No Mobile")}</span>
+              </div>
+              <div class="gv-info-line">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
+                <span>${esc(o?.firm_name || o?.department || "Kanpur Depot")}${o?.designation ? ` &bull; ${esc(o.designation)}` : ""}</span>
+              </div>
+              <div class="gv-info-line">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="13" y2="13"/></svg>
+                <span>${esc(o?.role || "RIDER")}${v.dl_no ? ` &bull; DL: ${esc(v.dl_no)}` : ""}</span>
+              </div>
+              ${isInside && res.open_entry?.entry_time ? `<div class="gv-info-line is-amber">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                <span class="mono">In: ${esc(formatIST(res.open_entry.entry_time))} (${esc(res.open_entry.gate_name || "Main Gate")})</span>
+              </div>` : ""}
             </div>
           </div>
         </div>
 
-        <div class="field" style="margin-bottom:0.9rem;">
-          <label for="gate-notes-inp">Remarks (Optional)</label>
-          <div class="input-wrap no-icon">
-            <input id="gate-notes-inp" type="text" placeholder="e.g. Helmet worn, DL verified" />
+        <div class="gv-controls-box">
+          <div class="grid-2" style="gap:0.65rem;margin-bottom:0.65rem;">
+            <div class="field" style="margin:0;">
+              <label for="gate-name-sel">Gate Name</label>
+              <div class="input-wrap no-icon">
+                <select id="gate-name-sel">
+                  <option value="Main Gate">Main Gate</option>
+                  <option value="Yard Gate">Yard Gate</option>
+                  <option value="Workshop Gate">Workshop Gate</option>
+                </select>
+              </div>
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="gate-safety-sel">Safety Check (Helmet / DL / Pass)</label>
+              <div class="input-wrap no-icon">
+                <select id="gate-safety-sel">
+                  <option value="PASS">PASS (All Compliant)</option>
+                  <option value="FLAGGED">FLAGGED (No Helmet / Violation)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="field" style="margin:0;">
+            <label for="gate-notes-inp">Remarks (Optional)</label>
+            <div class="input-wrap no-icon">
+              <input id="gate-notes-inp" type="text" placeholder="e.g. Helmet worn, DL verified" />
+            </div>
           </div>
         </div>
 
@@ -4141,6 +4224,7 @@ async function lookupGateVehicle(query, scrollToCard = false) {
       host.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   } catch (err) {
+    host.classList.remove("hidden");
     showToast(err.message, "error");
     host.innerHTML = `<div class="alert-error" style="margin:0;">${esc(err.message)}</div>`;
     if (scrollToCard) host.scrollIntoView({ behavior: "smooth", block: "start" });
