@@ -3928,13 +3928,26 @@ async function toggleGateQrScanner() {
   try {
     $("gate-qr-stage")?.classList.remove("hidden");
     $("gate-qr-placeholder")?.classList.add("hidden");
-    gateHtml5Qr = new window.Html5Qrcode("gate-qr-reader");
+    const qrOpts = {
+      verbose: false,
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+    };
+    if (window.Html5QrcodeSupportedFormats?.QR_CODE !== undefined) {
+      qrOpts.formatsToSupport = [window.Html5QrcodeSupportedFormats.QR_CODE];
+    }
+    gateHtml5Qr = new window.Html5Qrcode("gate-qr-reader", qrOpts);
     await gateHtml5Qr.start(
       { facingMode: "environment" },
       {
-        fps: 10,
+        fps: 20,
+        disableFlip: false,
+        videoConstraints: {
+          facingMode: "environment",
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
         qrbox: (vw, vh) => {
-          const s = Math.max(140, Math.min(220, Math.floor(Math.min(vw, vh) * 0.68)));
+          const s = Math.max(170, Math.min(300, Math.floor(Math.min(vw, vh) * 0.82)));
           return { width: s, height: s };
         }
       },
@@ -3948,6 +3961,7 @@ async function toggleGateQrScanner() {
       },
       () => {}
     );
+    try { await gateHtml5Qr.applyVideoConstraints({ focusMode: "continuous" }); } catch {}
     gateScannerRunning = true;
     gateTorchOn = false;
     if ($("gate-scan-btn-lbl")) $("gate-scan-btn-lbl").textContent = "Stop Scanner";
@@ -5003,19 +5017,22 @@ function buildQrSvgPath(text, ecLevel, x, y, size, color = "#000000") {
   }
   if (!qr) return "";
   const count = qr.getModuleCount();
-  const cell = size / count;
+  const pad = size * 0.045;
+  const innerSize = size - pad * 2;
+  const cell = innerSize / count;
   const parts = [];
   for (let r = 0; r < count; r++) {
     for (let c = 0; c < count; c++) {
       if (qr.isDark(r, c)) {
-        const px = (x + c * cell).toFixed(2);
-        const py = (y + r * cell).toFixed(2);
+        const px = (x + pad + c * cell).toFixed(2);
+        const py = (y + pad + r * cell).toFixed(2);
         const cw = (cell + 0.06).toFixed(2);
         parts.push(`M${px},${py}h${cw}v${cw}h-${cw}z`);
       }
     }
   }
-  return `<path d="${parts.join("")}" fill="${esc(color)}"/>`;
+  const qBg = `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${size.toFixed(1)}" height="${size.toFixed(1)}" rx="6" fill="#ffffff"/>`;
+  return `${qBg}<path d="${parts.join("")}" fill="${esc(color)}"/>`;
 }
 
 function getSelectedStickerItems() {

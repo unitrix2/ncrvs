@@ -4760,8 +4760,14 @@ html, body {
   }
 
   .gate-qr-stage {
-    height: 220px;
-    max-height: 230px;
+    height: 300px;
+    max-height: 340px;
+  }
+
+  #gate-qr-reader > div,
+  #gate-qr-reader video,
+  #gate-qr-reader canvas {
+    max-height: 340px !important;
   }
 
   .stk-vehicle-pills-wrap .stk-veh-item {
