@@ -20,9 +20,6 @@ function getMasterStickerCategories() {
       if (c && !/^other$/i.test(c)) cats.add(c);
     });
   }
-  stickerVehiclesCache.forEach((v) => {
-    if (v.category && !/^other$/i.test(v.category)) cats.add(v.category);
-  });
   return [...cats];
 }
 
@@ -177,7 +174,7 @@ function getContrastRatio(hex1, hex2) {
 function renderCategorySwatches() {
   const host = $("stk-cat-swatches");
   const editor = $("stk-cat-editor");
-  const list = [...getMasterStickerCategories(), "Default"];
+  const list = getMasterStickerCategories();
   const isBW = ($("stk-color-mode")?.value || "COLOR") === "BW";
 
   if (host) {
@@ -220,7 +217,7 @@ function populateSheetInkCategories() {
   const sel = $("sh-ink-cat");
   if (!sel) return;
   const prev = sel.value;
-  const list = [...getMasterStickerCategories(), "Default"];
+  const list = getMasterStickerCategories();
   sel.innerHTML = list.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
   if (prev && list.includes(prev)) sel.value = prev;
   syncCustomSelect(sel);
@@ -552,7 +549,10 @@ async function loadStickersStudio() {
       let extra = {};
       try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
       for (const v of u.vehicles || []) {
-        const resolvedCat = v.category || extra.category || (u.firm_id || u.firm_name ? "Contractual Staff" : "Railway Staff");
+        let rawCat = v.category || extra.category || (u.firm_id || u.firm_name ? "Contractual Staff" : "Railway Staff");
+        if (/^contractor$/i.test(rawCat)) rawCat = "Contractual Staff";
+        else if (/^staff$/i.test(rawCat)) rawCat = "Railway Staff";
+        const resolvedCat = rawCat;
         list.push({
           vehicle_id: v.id,
           vehicle_no: v.vehicle_no,
