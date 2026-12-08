@@ -81,6 +81,89 @@ async function encodeCompactIdToken(vehId, secret) {
   return `${bytesToBase64Url(cipher)}_${bytesToBase64Url(sigFull.slice(0, 4))}`;
 }
 
+function haversineMeters(lat1, lon1, lat2, lon2) {
+  const R = 6371e3;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function computeGateHmacHex(secret, message) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
+  return Array.from(new Uint8Array(sig))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .toUpperCase()
+    .slice(0, 12);
+}
+
+let gateLogSchemaReady = false;
+async function ensureGateLogExtensions(db) {
+  if (gateLogSchemaReady || !db) return;
+  const alters = [
+    "ALTER TABLE gate_logs ADD COLUMN entry_source TEXT DEFAULT 'GUARD_SCAN'",
+    "ALTER TABLE gate_logs ADD COLUMN gps_lat REAL",
+    "ALTER TABLE gate_logs ADD COLUMN gps_lng REAL",
+    "ALTER TABLE gate_logs ADD COLUMN gps_distance_m INTEGER",
+    "ALTER TABLE gate_logs ADD COLUMN gps_info TEXT DEFAULT ''",
+    "ALTER TABLE gate_logs ADD COLUMN verification_flag TEXT DEFAULT 'NORMAL'"
+  ];
+  for (const sql of alters) {
+    try { await db.prepare(sql).run(); } catch {}
+  }
+  gateLogSchemaReady = true;
+}
+
+async function getGatePolicyMap(db) {
+  const map = {};
+  try {
+    const { results } = await db.prepare(
+      "SELECT key, value FROM app_settings WHERE key LIKE 'gate_%'"
+    ).all();
+    for (const r of results || []) map[r.key] = r.value;
+  } catch {}
+  const latNum = parseFloat(map.gate_gps_lat);
+  const lngNum = parseFloat(map.gate_gps_lng);
+  const gateConfigured = !Number.isNaN(latNum) && !Number.isNaN(lngNum) && map.gate_gps_lat !== "" && map.gate_gps_lng !== "";
+  return {
+    gps_enabled: map.gate_gps_enabled === "1",
+    gps_strict: map.gate_gps_strict === "1",
+    gate_lat: gateConfigured ? latNum : null,
+    gate_lng: gateConfigured ? lngNum : null,
+    gate_configured: gateConfigured,
+    gps_radius_m: Math.min(Math.max(parseInt(map.gate_gps_radius_m || "150", 10) || 150, 10), 5000),
+    dynamic_qr_enabled: map.gate_dyn_qr_enabled !== "0",
+    static_qr_enabled: map.gate_static_qr_enabled !== "0",
+    anti_passback: map.gate_anti_passback !== "0",
+    gate_qr_secret: map.gate_qr_secret || ""
+  };
+}
+
+async function getOrCreateGateQrSecret(db, existingSecret) {
+  if (existingSecret) return existingSecret;
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  const sec = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+  try {
+    await db.prepare(
+      "INSERT INTO app_settings (key, value, updated_at) VALUES ('gate_qr_secret', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')"
+    ).bind(sec).run();
+  } catch {}
+  return sec;
+}
+
 async function decodeDigitalPassToken(token, secret) {
   try {
     const raw = String(token || "").trim();
@@ -729,6 +812,7 @@ export default {
       }
 
       if (path === "/api/gate/inside" && request.method === "GET") {
+        await ensureGateLogExtensions(env.DB);
         const auth = await requireAuth(request, env, secret);
         if (auth.error) return auth.error;
         const u = auth.user;
@@ -752,6 +836,7 @@ export default {
       }
 
       if (path === "/api/gate/scan" && request.method === "POST") {
+        await ensureGateLogExtensions(env.DB);
         const auth = await requireAuth(request, env, secret);
         if (auth.error) return auth.error;
         const u = auth.user;
@@ -858,6 +943,344 @@ export default {
               .run();
             return jsonResponse({ ok: true, movement_type: "EXIT", message: `EXIT recorded for ${vehNo} at ${gateName}.` }, 201);
           }
+        }
+      }
+
+      // ==================== DYNAMIC GATE QR, RIDER SELF-SCAN & GPS GEOFENCE ====================
+      if (path === "/api/gate/policy" && request.method === "GET") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const pol = await getGatePolicyMap(env.DB);
+        return jsonResponse({
+          ok: true,
+          policy: {
+            gps_enabled: pol.gps_enabled,
+            gps_strict: pol.gps_strict,
+            gate_lat: pol.gate_lat,
+            gate_lng: pol.gate_lng,
+            gate_configured: pol.gate_configured,
+            gps_radius_m: pol.gps_radius_m,
+            dynamic_qr_enabled: pol.dynamic_qr_enabled,
+            static_qr_enabled: pol.static_qr_enabled,
+            anti_passback: pol.anti_passback
+          }
+        });
+      }
+
+      if (path === "/api/gate/qr-token" && request.method === "GET") {
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        let perms = {};
+        try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+        const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
+        const canGate = isSuper || !!perms.gate_scan || !!perms.view_gate_logs || u.role === "GUARD" || u.role === "SUPERVISOR";
+        if (!canGate) {
+          return jsonResponse({ ok: false, error: "Gate Control permission required." }, 403);
+        }
+        const pol = await getGatePolicyMap(env.DB);
+        const qrSecret = await getOrCreateGateQrSecret(env.DB, pol.gate_qr_secret);
+        const step = Math.floor(Date.now() / 60000);
+        const sig = await computeGateHmacHex(qrSecret, `NCRVS-GATE|${step}`);
+        const secLeft = 60 - (Math.floor(Date.now() / 1000) % 60);
+        return jsonResponse({
+          ok: true,
+          payload: `NCRVS-GATE-DYN|${step}|${sig}`,
+          step,
+          expires_in_sec: secLeft,
+          dynamic_enabled: pol.dynamic_qr_enabled,
+          static_enabled: pol.static_qr_enabled
+        });
+      }
+
+      if (path === "/api/gate/verify-self-scan" && request.method === "POST") {
+        await ensureGateLogExtensions(env.DB);
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        let perms = {};
+        try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+        const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
+        const canGateScan = isSuper || !!perms.gate_scan || u.role === "GUARD" || u.role === "SUPERVISOR";
+        if (!canGateScan) {
+          return jsonResponse({ ok: false, error: "Gate Scan permission required." }, 403);
+        }
+        const body = await request.json().catch(() => ({}));
+        const logId = parseInt(body.log_id || "0", 10);
+        const verdict = String(body.verdict || "").toUpperCase();
+        if (!logId || !["OK", "FLAG"].includes(verdict)) {
+          return jsonResponse({ ok: false, error: "log_id and verdict (OK or FLAG) required." }, 400);
+        }
+        const newFlag = verdict === "OK" ? "GUARD_PHOTO_OK" : "FLAGGED_BY_GUARD";
+        const guardName = u.full_name || u.username;
+        await env.DB.prepare(
+          "UPDATE gate_logs SET verification_flag = ?, guard_id = ?, guard_name = ? WHERE id = ?"
+        ).bind(newFlag, u.id, guardName, logId).run();
+        return jsonResponse({ ok: true, log_id: logId, verification_flag: newFlag });
+      }
+
+      if (path === "/api/rider/me" && request.method === "GET") {
+        await ensureGateLogExtensions(env.DB);
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        const { results: vehicles } = await env.DB.prepare(
+          "SELECT * FROM vehicles WHERE user_id = ? ORDER BY is_primary DESC, id ASC"
+        ).bind(u.id).all();
+        const vehList = [];
+        for (const v of vehicles || []) {
+          const openEntry = await env.DB.prepare(
+            "SELECT id, entry_time, gate_name FROM gate_logs WHERE upper(vehicle_no) = ? AND movement_type = 'ENTRY' AND exit_time IS NULL ORDER BY id DESC LIMIT 1"
+          ).bind(String(v.vehicle_no || "").toUpperCase()).first();
+          vehList.push({
+            ...v,
+            inside: !!openEntry,
+            open_entry: openEntry || null
+          });
+        }
+        const { results: logs } = await env.DB.prepare(
+          "SELECT id, vehicle_no, movement_type, gate_name, guard_name, entry_time, exit_time, duration_minutes, entry_source, gps_info, gps_distance_m, verification_flag FROM gate_logs WHERE user_id = ? ORDER BY id DESC LIMIT 15"
+        ).bind(u.id).all();
+        const pol = await getGatePolicyMap(env.DB);
+        return jsonResponse({
+          ok: true,
+          user: { id: u.id, username: u.username, full_name: u.full_name, role: u.role, department: u.department, designation: u.designation },
+          vehicles: vehList,
+          logs: logs || [],
+          policy: {
+            gps_enabled: pol.gps_enabled,
+            gps_strict: pol.gps_strict,
+            gate_lat: pol.gate_lat,
+            gate_lng: pol.gate_lng,
+            gate_configured: pol.gate_configured,
+            gps_radius_m: pol.gps_radius_m,
+            dynamic_qr_enabled: pol.dynamic_qr_enabled,
+            static_qr_enabled: pol.static_qr_enabled,
+            anti_passback: pol.anti_passback
+          }
+        });
+      }
+
+      if (path === "/api/rider/self-scan" && request.method === "POST") {
+        await ensureGateLogExtensions(env.DB);
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        const body = await request.json().catch(() => ({}));
+        const qrCode = String(body.qr_code || "").trim();
+        const requestedAction = String(body.action || "").trim().toUpperCase();
+        const reqVehNo = String(body.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
+        const note = String(body.note || "").trim();
+
+        const pol = await getGatePolicyMap(env.DB);
+        let entrySource = "";
+        let forcedAction = "";
+
+        if (qrCode.startsWith("NCRVS-GATE-DYN|") || qrCode.startsWith("NCC-KANPUR-DYN|")) {
+          if (!pol.dynamic_qr_enabled) {
+            return jsonResponse({ ok: false, error: "Dynamic Gate QR is currently disabled by Admin." }, 403);
+          }
+          const parts = qrCode.split("|");
+          const step = parseInt(parts[1] || "0", 10);
+          const sig = String(parts[2] || "").trim().toUpperCase();
+          const curStep = Math.floor(Date.now() / 60000);
+          const qrSecret = await getOrCreateGateQrSecret(env.DB, pol.gate_qr_secret);
+          const prefix = qrCode.startsWith("NCC-KANPUR-DYN|") ? "NCC-GATE|" : "NCRVS-GATE|";
+          const expected = await computeGateHmacHex(qrSecret, `${prefix}${step}`);
+          if (!sig || sig !== expected || Math.abs(curStep - step) > 1) {
+            return jsonResponse({ ok: false, error: "Dynamic Gate QR expired or invalid! Please scan the fresh Gate screen QR." }, 403);
+          }
+          entrySource = "RIDER_SELF_DYNAMIC";
+        } else if (["NCRVS-GATE-STATIC", "NCRVS-GATE-STATIC-IN", "NCRVS-GATE-STATIC-OUT", "NCC-KANPUR-STATIC-GATE", "NCC-KANPUR-STATIC-IN", "NCC-KANPUR-STATIC-OUT"].includes(qrCode.toUpperCase())) {
+          if (!pol.static_qr_enabled) {
+            return jsonResponse({ ok: false, error: "Static Gate Poster QR is disabled by Admin. Scan the Dynamic Gate screen QR." }, 403);
+          }
+          entrySource = "RIDER_SELF_POSTER";
+          if (qrCode.toUpperCase().endsWith("-IN")) forcedAction = "ENTRY";
+          if (qrCode.toUpperCase().endsWith("-OUT")) forcedAction = "EXIT";
+        } else {
+          return jsonResponse({ ok: false, error: "Invalid Gate QR! Scan the official Gate Cabin Dynamic QR or Gate Poster QR." }, 400);
+        }
+
+        const { results: userVehicles } = await env.DB.prepare(
+          "SELECT * FROM vehicles WHERE user_id = ? ORDER BY is_primary DESC, id ASC"
+        ).bind(u.id).all();
+        if (!userVehicles || !userVehicles.length) {
+          return jsonResponse({ ok: false, error: "No vehicle registered under your account." }, 404);
+        }
+        const vehicle = reqVehNo
+          ? userVehicles.find((v) => String(v.vehicle_no || "").toUpperCase() === reqVehNo)
+          : userVehicles[0];
+        if (!vehicle) {
+          return jsonResponse({ ok: false, error: `Vehicle ${reqVehNo} is not linked to your account.` }, 403);
+        }
+        const vehNo = String(vehicle.vehicle_no || "").toUpperCase();
+        if (vehicle.pass_status !== "ACTIVE" && (forcedAction || requestedAction) === "ENTRY") {
+          return jsonResponse({ ok: false, error: `Your vehicle pass is ${vehicle.pass_status}. Entry blocked.` }, 403);
+        }
+
+        let gpsInfo = "GPS Check Off";
+        let gpsDistM = null;
+        const hasCoords = typeof body.lat === "number" && typeof body.lng === "number" && !Number.isNaN(body.lat) && !Number.isNaN(body.lng);
+        if (pol.gps_enabled && pol.gate_configured) {
+          if (!hasCoords) {
+            if (pol.gps_strict) {
+              return jsonResponse({ ok: false, error: "GPS Location is required at the gate! Enable Location permission and retry." }, 403);
+            }
+            gpsInfo = "GPS Unavailable (Warned)";
+          } else {
+            gpsDistM = Math.round(haversineMeters(body.lat, body.lng, pol.gate_lat, pol.gate_lng));
+            if (gpsDistM > pol.gps_radius_m) {
+              if (pol.gps_strict) {
+                return jsonResponse({ ok: false, error: `Outside Gate Area! You are ${gpsDistM}m away (Allowed: ${pol.gps_radius_m}m).` }, 403);
+              }
+              gpsInfo = `${gpsDistM}m (Outside - Warned)`;
+            } else {
+              gpsInfo = `${gpsDistM}m from Gate (OK)`;
+            }
+          }
+        } else if (hasCoords && pol.gate_configured) {
+          gpsDistM = Math.round(haversineMeters(body.lat, body.lng, pol.gate_lat, pol.gate_lng));
+          gpsInfo = `${gpsDistM}m (GPS Check Off)`;
+        }
+
+        const finalAction = forcedAction || requestedAction;
+        if (!["ENTRY", "EXIT"].includes(finalAction)) {
+          return jsonResponse({ ok: false, error: "Please select ENTRY or EXIT before scanning." }, 400);
+        }
+
+        const openEntry = await env.DB.prepare(
+          "SELECT * FROM gate_logs WHERE upper(vehicle_no) = ? AND movement_type = 'ENTRY' AND exit_time IS NULL ORDER BY id DESC LIMIT 1"
+        ).bind(vehNo).first();
+
+        if (pol.anti_passback && !body.override) {
+          if (finalAction === "ENTRY" && openEntry) {
+            return jsonResponse({
+              ok: false,
+              anti_passback: true,
+              current_state: "ENTRY",
+              message: `${vehNo} is already marked INSIDE DEPOT. Duplicate entry blocked (select EXIT to leave).`
+            }, 409);
+          }
+          if (finalAction === "EXIT" && !openEntry) {
+            return jsonResponse({
+              ok: false,
+              anti_passback: true,
+              current_state: "EXIT",
+              message: `${vehNo} is already marked OUTSIDE DEPOT. Duplicate exit blocked (select ENTRY to enter).`
+            }, 409);
+          }
+        }
+
+        const ownerRow = await env.DB.prepare(
+          "SELECT u.*, f.firm_name FROM users u LEFT JOIN firms f ON u.firm_id = f.id WHERE u.id = ?"
+        ).bind(u.id).first();
+        const verFlag = body.override ? "ANTI_PASSBACK_OVERRIDE" : "NORMAL";
+
+        if (finalAction === "ENTRY") {
+          const info = await env.DB.prepare(
+            `INSERT INTO gate_logs
+             (vehicle_no, vehicle_type, user_id, owner_name, category, department, firm_id, firm_name, movement_type, gate_name, guard_id, guard_name, safety_status, safety_notes, entry_source, gps_lat, gps_lng, gps_distance_m, gps_info, verification_flag)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ENTRY', 'Gate Self-Scan', ?, ?, 'PASS', ?, ?, ?, ?, ?, ?, ?)`
+          )
+            .bind(
+              vehNo,
+              vehicle.vehicle_type || "2W",
+              u.id,
+              ownerRow?.full_name || u.full_name || "",
+              vehicle.category || "",
+              ownerRow?.department || "",
+              ownerRow?.firm_id || null,
+              ownerRow?.firm_name || "",
+              u.id,
+              `Self (${u.full_name || u.username})`,
+              note,
+              entrySource,
+              hasCoords ? body.lat : null,
+              hasCoords ? body.lng : null,
+              gpsDistM,
+              gpsInfo,
+              verFlag
+            )
+            .run();
+          return jsonResponse({
+            ok: true,
+            movement_type: "ENTRY",
+            entry_source: entrySource,
+            gps_info: gpsInfo,
+            gps_distance_m: gpsDistM,
+            log_id: info.meta?.last_row_id || null,
+            message: `Self ENTRY recorded for ${vehNo} (${gpsInfo}).`
+          }, 201);
+        } else if (openEntry) {
+          const entryMs = new Date((openEntry.entry_time || "").replace(" ", "T") + "Z").getTime();
+          const durMin = isNaN(entryMs) ? 0 : Math.max(0, Math.round((Date.now() - entryMs) / 60000));
+          const isOverstay = durMin > 720 ? 1 : 0;
+          const combinedNotes = [openEntry.safety_notes, note ? `Exit: ${note}` : ""].filter(Boolean).join(" | ");
+          await env.DB.prepare(
+            `UPDATE gate_logs
+             SET movement_type = 'EXIT', exit_time = datetime('now'), duration_minutes = ?, is_overstay = ?, safety_notes = ?,
+                 entry_source = ?, gps_lat = ?, gps_lng = ?, gps_distance_m = ?, gps_info = ?, verification_flag = ?
+             WHERE id = ?`
+          )
+            .bind(
+              durMin,
+              isOverstay,
+              combinedNotes,
+              entrySource,
+              hasCoords ? body.lat : null,
+              hasCoords ? body.lng : null,
+              gpsDistM,
+              gpsInfo,
+              verFlag,
+              openEntry.id
+            )
+            .run();
+          return jsonResponse({
+            ok: true,
+            movement_type: "EXIT",
+            entry_source: entrySource,
+            gps_info: gpsInfo,
+            gps_distance_m: gpsDistM,
+            duration_minutes: durMin,
+            log_id: openEntry.id,
+            message: `Self EXIT recorded for ${vehNo} (${durMin} min inside • ${gpsInfo}).`
+          });
+        } else {
+          const info = await env.DB.prepare(
+            `INSERT INTO gate_logs
+             (vehicle_no, vehicle_type, user_id, owner_name, category, department, firm_id, firm_name, movement_type, gate_name, guard_id, guard_name, safety_status, safety_notes, exit_time, duration_minutes, entry_source, gps_lat, gps_lng, gps_distance_m, gps_info, verification_flag)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'EXIT', 'Gate Self-Scan', ?, ?, 'PASS', ?, datetime('now'), 0, ?, ?, ?, ?, ?, ?)`
+          )
+            .bind(
+              vehNo,
+              vehicle.vehicle_type || "2W",
+              u.id,
+              ownerRow?.full_name || u.full_name || "",
+              vehicle.category || "",
+              ownerRow?.department || "",
+              ownerRow?.firm_id || null,
+              ownerRow?.firm_name || "",
+              u.id,
+              `Self (${u.full_name || u.username})`,
+              note,
+              entrySource,
+              hasCoords ? body.lat : null,
+              hasCoords ? body.lng : null,
+              gpsDistM,
+              gpsInfo,
+              verFlag
+            )
+            .run();
+          return jsonResponse({
+            ok: true,
+            movement_type: "EXIT",
+            entry_source: entrySource,
+            gps_info: gpsInfo,
+            gps_distance_m: gpsDistM,
+            log_id: info.meta?.last_row_id || null,
+            message: `Self EXIT recorded for ${vehNo} (${gpsInfo}).`
+          }, 201);
         }
       }
 

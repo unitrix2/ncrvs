@@ -176,6 +176,7 @@ function showDashboard(user) {
   const canStickers = isSuper || !!perms.print_stickers;
   const canAuditLogs = isSuper || !!perms.view_audit_logs;
   const canReports = canGateLogs || canAuditLogs;
+  const canRiderScan = user.role === "RIDER" || isSuper || !!perms.rider_self_scan || !canGateControl;
 
   const setTabVis = (tab, show) => {
     const btn = document.querySelector(`.sb-item[data-tab="${tab}"]`);
@@ -186,6 +187,7 @@ function showDashboard(user) {
   setTabVis("approvals", canApprove);
   setTabVis("users", canUsers);
   setTabVis("reports", canReports);
+  setTabVis("rider-scan", canRiderScan);
   setTabVis("gate", canGateControl);
   setTabVis("stickers", canStickers);
   setTabVis("builder", canBuilder);
@@ -204,7 +206,7 @@ function showDashboard(user) {
   }
 
   const savedCp = localStorage.getItem("ncrvs_active_cp_tab");
-  if (savedCp && ["roles", "fields", "permissions", "selfreg", "firms", "export"].includes(savedCp)) {
+  if (savedCp && ["roles", "fields", "permissions", "selfreg", "firms", "export", "gatepolicy"].includes(savedCp)) {
     switchControlPanelTab(savedCp);
   }
   const savedStk = localStorage.getItem("ncrvs_active_stk_tab");
@@ -222,7 +224,7 @@ function showDashboard(user) {
   if (canReports) bootJobs.push(loadReportExportSettings());
   if (canGateControl) bootJobs.push(loadGateDashboard());
 
-  const defaultTab = perms.default_tab || (user.role === "GUARD" ? "gate" : "");
+  const defaultTab = perms.default_tab || (user.role === "GUARD" ? "gate" : user.role === "RIDER" ? "rider-scan" : "");
   if (savedTab && savedBtn && !savedBtn.classList.contains("hidden")) {
     switchDashTab(savedTab);
   } else if (defaultTab) {
@@ -313,6 +315,7 @@ function switchDashTab(tabName) {
     approvals: "Self-Registration Approvals",
     users: "Users & Directory",
     reports: "Reports & Logs",
+    "rider-scan": "My Pass & Gate Self-Scan",
     gate: "Gate Control & QR Scanner",
     stickers: "QR Sticker Print Studio",
     builder: "Control Panel"
@@ -320,11 +323,12 @@ function switchDashTab(tabName) {
   if ($("page-title")) $("page-title").textContent = titles[tabName] || "NCRVS";
   toggleMobileSidebar(false);
 
-  ["overview", "registration", "approvals", "users", "reports", "gate", "stickers", "builder"].forEach((t) => {
+  ["overview", "registration", "approvals", "users", "reports", "rider-scan", "gate", "stickers", "builder"].forEach((t) => {
     const el = $(`tab-${t}`);
     if (el) el.classList.toggle("hidden", t !== tabName);
   });
   if (tabName !== "gate") stopGateQrScanner();
+  if (tabName !== "rider-scan") stopRiderQrScanner();
   if (tabName === "registration") {
     renderRolePills();
     renderDynamicRegForm();
@@ -336,6 +340,8 @@ function switchDashTab(tabName) {
   } else if (tabName === "reports") {
     switchReportTab(activeReportTab);
     loadCurrentReport();
+  } else if (tabName === "rider-scan") {
+    loadRiderSelfDashboard();
   } else if (tabName === "gate") {
     loadGateDashboard();
   } else if (tabName === "stickers") {
@@ -355,7 +361,7 @@ function switchControlPanelTab(cpTab) {
   document.querySelectorAll(".cp-tab[data-cp]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.cp === cpTab);
   });
-  ["roles", "fields", "permissions", "selfreg", "firms", "export"].forEach((t) => {
+  ["roles", "fields", "permissions", "selfreg", "firms", "export", "gatepolicy"].forEach((t) => {
     const el = $(`cp-pane-${t}`);
     if (el) el.classList.toggle("hidden", t !== cpTab);
   });
@@ -368,6 +374,8 @@ function switchControlPanelTab(cpTab) {
     renderFirmsGrid();
   } else if (cpTab === "export") {
     loadExportAdminSettings();
+  } else if (cpTab === "gatepolicy") {
+    loadGatePolicyAdminSettings();
   }
 }
 
@@ -3980,13 +3988,24 @@ async function loadGateDashboard() {
     if (recentHost) {
       recentHost.innerHTML = recent.length
         ? `<div class="dir-table-wrap"><table class="dir-table">
-            <thead><tr><th>Vehicle</th><th>Movement</th><th>Safety</th><th>Timing (IST)</th></tr></thead>
-            <tbody>${recent.map((r) => `<tr>
+            <thead><tr><th>Vehicle</th><th>Movement</th><th>Source / GPS</th><th>Timing (IST)</th></tr></thead>
+            <tbody>${recent.map((r) => {
+              const isSelf = String(r.entry_source || "").startsWith("RIDER_SELF");
+              const srcLabel = r.entry_source === "RIDER_SELF_DYNAMIC" ? "Self-Dyn QR" : r.entry_source === "RIDER_SELF_POSTER" ? "Self-Poster" : "Guard";
+              const gpsTxt = r.gps_info ? ` • ${r.gps_info}` : "";
+              const flagBtns = isSelf && r.verification_flag !== "GUARD_PHOTO_OK"
+                ? `<div style="display:flex;gap:0.25rem;margin-top:0.25rem;">
+                    <button type="button" class="btn-ghost-sm" style="padding:0.15rem 0.4rem;font-size:0.65rem;" onclick="verifyRiderSelfScan(${r.id},'OK')">OK</button>
+                    <button type="button" class="btn-ghost-sm" style="padding:0.15rem 0.4rem;font-size:0.65rem;color:#f87171;" onclick="verifyRiderSelfScan(${r.id},'FLAG')">Flag</button>
+                  </div>`
+                : (r.verification_flag === "GUARD_PHOTO_OK" ? `<span class="tbl-sub-txt" style="color:var(--emerald);">Guard Verified</span>` : "");
+              return `<tr>
               <td class="mono" style="font-weight:700;">${esc(r.vehicle_no)}<span class="tbl-sub-txt">${esc(r.owner_name || "—")}</span></td>
               <td><span class="u-role-tag ${r.movement_type === "ENTRY" ? "rider" : "admin"}">${esc(r.movement_type)}</span></td>
-              <td><span class="u-role-tag ${r.safety_status === "PASS" ? "rider" : "admin"}">${esc(r.safety_status || "PASS")}</span></td>
+              <td><span class="pass-pill" style="font-size:0.68rem;">${esc(srcLabel)}${esc(gpsTxt)}</span>${flagBtns}</td>
               <td class="mono" style="font-size:0.72rem;">${esc(formatIST(r.exit_time || r.entry_time))}</td>
-            </tr>`).join("")}</tbody>
+            </tr>`;
+            }).join("")}</tbody>
           </table></div>`
         : `<div class="muted-sm" style="padding:0.75rem 0;">No gate movements recorded yet.</div>`;
     }
@@ -5940,20 +5959,32 @@ function renderGatePosterPreview() {
   const sub = $("pos-sub")?.value || "MANDATORY VEHICLE QR PASS & SAFETY CHECKPOINT";
   const gate = $("pos-gate")?.value || "MAIN ENTRY GATE";
   const rules = ($("pos-rules")?.value || "").split("\n").filter((l) => l.trim());
-  const portalUrl = `${window.location.origin}/?mode=signup`;
+  const qrType = $("pos-qr-type")?.value || "SIGNUP";
+  let qrPayload = `${window.location.origin}/?mode=signup`;
+  let qrSubLabel = qrPayload;
+  if (qrType === "STATIC_GATE") {
+    qrPayload = "NCRVS-GATE-STATIC";
+    qrSubLabel = "GATE CHECK-IN / CHECK-OUT QR (SCAN FROM MY PASS)";
+  } else if (qrType === "STATIC_IN") {
+    qrPayload = "NCRVS-GATE-STATIC-IN";
+    qrSubLabel = "GATE ENTRY ONLY QR (SCAN FROM MY PASS)";
+  } else if (qrType === "STATIC_OUT") {
+    qrPayload = "NCRVS-GATE-STATIC-OUT";
+    qrSubLabel = "GATE EXIT ONLY QR (SCAN FROM MY PASS)";
+  }
 
   host.innerHTML = `<div id="gate-poster-card" class="gate-poster-card">
     <div class="gp-top">${esc(title)}</div>
     <div class="gp-banner">${esc(sub)}</div>
     <div class="gp-gate">${esc(gate)}</div>
-    <div class="gp-qr-box"><div id="gp-qr-slot"></div><span class="mono">${esc(portalUrl)}</span></div>
+    <div class="gp-qr-box"><div id="gp-qr-slot"></div><span class="mono">${esc(qrSubLabel)}</span></div>
     <div class="gp-rules">${rules.map((r) => `<div>${esc(r)}</div>`).join("")}</div>
     <div class="gp-foot">NCRVS SMART GATE CONTROL &bull; COACHING DEPOT KANPUR</div>
   </div>`;
 
   if (window.QRCode && $("gp-qr-slot")) {
     new window.QRCode($("gp-qr-slot"), {
-      text: portalUrl,
+      text: qrPayload,
       width: 170,
       height: 170,
       colorDark: "#0f172a",
@@ -6238,6 +6269,416 @@ function toggleTheme() {
 
 applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
 
+// ==================== DYNAMIC GATE QR, RIDER SELF-SCAN & GPS GEOFENCE ====================
+let dynGateQrTimer = null;
+let dynGateSecLeft = 60;
+
+function haversineClientMeters(lat1, lon1, lat2, lon2) {
+  const R = 6371e3;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function openDynamicGateQrModal() {
+  $("dyn-gate-qr-modal")?.classList.remove("hidden");
+  fetchAndRenderDynamicGateQr();
+  clearInterval(dynGateQrTimer);
+  dynGateQrTimer = setInterval(() => {
+    dynGateSecLeft--;
+    if (dynGateSecLeft <= 0) {
+      fetchAndRenderDynamicGateQr();
+      return;
+    }
+    if ($("dyn-gate-qr-timer")) $("dyn-gate-qr-timer").textContent = `Refreshing in ${dynGateSecLeft}s`;
+    if ($("dyn-gate-qr-bar")) $("dyn-gate-qr-bar").style.width = `${Math.max(0, Math.min(100, (dynGateSecLeft / 60) * 100))}%`;
+  }, 1000);
+}
+
+function closeDynamicGateQrModal() {
+  clearInterval(dynGateQrTimer);
+  dynGateQrTimer = null;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  $("dyn-gate-qr-modal")?.classList.add("hidden");
+}
+
+function toggleDynGateFullscreen() {
+  const card = $("dyn-gate-qr-card");
+  if (!card) return;
+  if (!document.fullscreenElement) {
+    card.requestFullscreen?.().catch(() => {});
+  } else {
+    document.exitFullscreen?.().catch(() => {});
+  }
+}
+
+async function fetchAndRenderDynamicGateQr() {
+  try {
+    const res = await apiFetch("/api/gate/qr-token");
+    dynGateSecLeft = Number(res.expires_in_sec || 60);
+    if ($("dyn-gate-qr-timer")) $("dyn-gate-qr-timer").textContent = `Refreshing in ${dynGateSecLeft}s`;
+    if ($("dyn-gate-qr-bar")) $("dyn-gate-qr-bar").style.width = `${Math.max(0, Math.min(100, (dynGateSecLeft / 60) * 100))}%`;
+    const box = $("dyn-gate-qr-box");
+    if (box) {
+      box.innerHTML = "";
+      if (res.dynamic_enabled === false) {
+        box.innerHTML = `<div class="muted-sm" style="padding:1.5rem;color:#ef4444;">Dynamic Gate QR is disabled in Control Panel &rarr; GPS &amp; Gate Policy.</div>`;
+      } else if (window.QRCode) {
+        new window.QRCode(box, {
+          text: res.payload,
+          width: 240,
+          height: 240,
+          colorDark: "#000000",
+          colorLight: "#ffffff",
+          correctLevel: window.QRCode.CorrectLevel.M
+        });
+      }
+    }
+  } catch (err) {
+    showToast(err.message || "Failed to load Dynamic Gate QR", "error");
+  }
+}
+
+async function verifyRiderSelfScan(logId, verdict) {
+  try {
+    await apiFetch("/api/gate/verify-self-scan", {
+      method: "POST",
+      body: JSON.stringify({ log_id: logId, verdict })
+    });
+    showToast(verdict === "OK" ? "Rider self-scan verified OK!" : "Rider self-scan flagged!", verdict === "OK" ? "success" : "error");
+    loadGateDashboard();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+// ==================== RIDER SELF-SCAN & GPS ====================
+let riderProfileCache = null;
+let riderGatePolicy = null;
+let riderGpsCoords = null;
+let riderScanAction = "ENTRY";
+let riderQrScanner = null;
+let riderQrRunning = false;
+let riderTorchOn = false;
+
+async function loadRiderSelfDashboard() {
+  try {
+    const res = await apiFetch("/api/rider/me");
+    riderProfileCache = res;
+    riderGatePolicy = res.policy || {};
+    if ($("rider-welcome-name")) $("rider-welcome-name").textContent = res.user?.full_name || state.user?.full_name || "Rider";
+
+    const vehSel = $("rider-veh-select");
+    const vehicles = res.vehicles || [];
+    if (vehSel) {
+      const prev = vehSel.value;
+      vehSel.innerHTML = vehicles.length
+        ? vehicles.map((v) => `<option value="${esc(v.vehicle_no)}">${esc(v.vehicle_no)} (${esc(v.vehicle_type || "2W")}) &bull; ${v.inside ? "INSIDE" : "OUTSIDE"}</option>`).join("")
+        : `<option value="">No vehicle registered</option>`;
+      if (prev && vehicles.some((v) => v.vehicle_no === prev)) vehSel.value = prev;
+      syncCustomSelect(vehSel);
+    }
+    onRiderVehicleChange();
+
+    const logs = res.logs || [];
+    if ($("rider-logs-count")) $("rider-logs-count").textContent = String(logs.length);
+    const logsHost = $("rider-logs-host");
+    if (logsHost) {
+      logsHost.innerHTML = logs.length
+        ? `<div class="dir-table-wrap"><table class="dir-table">
+            <thead><tr><th>Vehicle</th><th>Action</th><th>Source / GPS</th><th>Timing (IST)</th></tr></thead>
+            <tbody>${logs.map((l) => {
+              const src = l.entry_source === "RIDER_SELF_DYNAMIC" ? "Dynamic QR" : l.entry_source === "RIDER_SELF_POSTER" ? "Poster QR" : "Guard";
+              return `<tr>
+                <td class="mono" style="font-weight:700;">${esc(l.vehicle_no)}</td>
+                <td><span class="u-role-tag ${l.movement_type === "ENTRY" ? "rider" : "admin"}">${esc(l.movement_type)}</span></td>
+                <td><span class="pass-pill" style="font-size:0.68rem;">${esc(src)}${l.gps_info ? ` &bull; ${esc(l.gps_info)}` : ""}</span></td>
+                <td class="mono" style="font-size:0.72rem;">${esc(formatIST(l.exit_time || l.entry_time))}</td>
+              </tr>`;
+            }).join("")}</tbody>
+          </table></div>`
+        : `<div class="muted-sm" style="padding:1rem 0;">No gate movements recorded yet.</div>`;
+    }
+    refreshRiderGps(false);
+  } catch (err) {
+    showToast(err.message || "Failed to load Rider pass", "error");
+  }
+}
+
+function onRiderVehicleChange() {
+  const vehNo = $("rider-veh-select")?.value || "";
+  const v = (riderProfileCache?.vehicles || []).find((x) => x.vehicle_no === vehNo) || (riderProfileCache?.vehicles || [])[0];
+  const inside = !!v?.inside;
+  const stEl = $("rider-inside-status-val");
+  if (stEl) {
+    stEl.textContent = inside ? "INSIDE DEPOT" : "OUTSIDE";
+    stEl.style.color = inside ? "var(--emerald)" : "var(--amber)";
+  }
+  const pill = $("sb-rider-status-pill");
+  if (pill) {
+    pill.textContent = inside ? "IN" : "OUT";
+    pill.className = `sb-pill ${inside ? "emerald" : ""}`;
+  }
+  setRiderScanAction(inside ? "EXIT" : "ENTRY");
+}
+
+function setRiderScanAction(act) {
+  riderScanAction = act === "EXIT" ? "EXIT" : "ENTRY";
+  const inBtn = $("rider-act-entry");
+  const outBtn = $("rider-act-exit");
+  if (inBtn) {
+    inBtn.className = riderScanAction === "ENTRY" ? "btn-secondary emerald active-fx" : "btn-ghost-sm";
+  }
+  if (outBtn) {
+    outBtn.className = riderScanAction === "EXIT" ? "btn-secondary amber active-fx" : "btn-ghost-sm";
+  }
+}
+
+function updateRiderGpsPill() {
+  const pill = $("rider-gps-pill");
+  if (!pill) return;
+  const pol = riderGatePolicy || {};
+  if (!riderGpsCoords) {
+    pill.textContent = pol.gps_enabled ? "GPS Required • Waiting for location..." : "GPS Check Off • Location optional";
+    pill.style.color = pol.gps_enabled ? "#fbbf24" : "var(--text-muted)";
+    return;
+  }
+  if (pol.gate_configured && typeof pol.gate_lat === "number" && typeof pol.gate_lng === "number") {
+    const dist = Math.round(haversineClientMeters(riderGpsCoords.lat, riderGpsCoords.lng, pol.gate_lat, pol.gate_lng));
+    const ok = dist <= Number(pol.gps_radius_m || 150);
+    pill.textContent = ok
+      ? `GPS OK • ${dist}m from Gate (±${Math.round(riderGpsCoords.acc || 0)}m)`
+      : `Outside Gate • ${dist}m away (Allowed: ${pol.gps_radius_m}m)`;
+    pill.style.color = ok ? "var(--emerald)" : "#f87171";
+  } else {
+    pill.textContent = `GPS Ready (±${Math.round(riderGpsCoords.acc || 0)}m)`;
+    pill.style.color = "var(--emerald)";
+  }
+}
+
+function refreshRiderGps(showToastMsg = false) {
+  if (!navigator.geolocation) {
+    if ($("rider-gps-pill")) $("rider-gps-pill").textContent = "GPS not supported on this device";
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        riderGpsCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy };
+        updateRiderGpsPill();
+        if (showToastMsg) showToast("GPS location updated!", "success");
+        resolve(riderGpsCoords);
+      },
+      (err) => {
+        updateRiderGpsPill();
+        if (showToastMsg) showToast(`GPS Error: ${err.message}`, "error");
+        resolve(null);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+    );
+  });
+}
+
+function openMyDigitalPass() {
+  if (state.user?.id) openQrPassModal(state.user.id);
+}
+
+async function toggleRiderQrScanner() {
+  if (riderQrRunning) {
+    await stopRiderQrScanner();
+    return;
+  }
+  if (!window.Html5Qrcode) {
+    showToast("QR Scanner library loading...", "error");
+    return;
+  }
+  warmScanAudio();
+  refreshRiderGps(false);
+  const stage = $("rider-qr-stage");
+  const ph = $("rider-qr-placeholder");
+  const btn = $("rider-scan-toggle-btn");
+  const lbl = $("rider-scan-btn-lbl");
+  const sub = $("rider-scan-btn-sub");
+  stage?.classList.remove("hidden");
+  if (ph) ph.classList.remove("hidden");
+  if (lbl) lbl.textContent = "Starting Camera...";
+  if (sub) sub.textContent = "Point camera at Dynamic Gate QR";
+  try {
+    const readerCfg = { experimentalFeatures: { useBarCodeDetectorIfSupported: true } };
+    if (window.Html5QrcodeSupportedFormats) {
+      readerCfg.formatsToSupport = [window.Html5QrcodeSupportedFormats.QR_CODE];
+    }
+    riderQrScanner = new window.Html5Qrcode("rider-qr-reader", readerCfg);
+    await riderQrScanner.start(
+      { facingMode: "environment" },
+      { fps: 18, qrbox: (w, h) => { const s = Math.floor(Math.min(w, h) * 0.72); return { width: s, height: s }; } },
+      async (decodedText) => {
+        playScanSuccessBeep();
+        await stopRiderQrScanner();
+        await submitRiderSelfScan(decodedText);
+      },
+      () => {}
+    );
+    riderQrRunning = true;
+    if (ph) ph.classList.add("hidden");
+    if (lbl) lbl.textContent = "Stop Gate Scanner";
+    if (sub) sub.textContent = "Camera active • Scan Gate QR";
+    btn?.classList.add("scanning");
+    $("rider-torch-btn")?.classList.remove("hidden");
+  } catch (err) {
+    stage?.classList.add("hidden");
+    if (lbl) lbl.textContent = "Start Gate QR Scanner";
+    if (sub) sub.textContent = "Tap to scan Dynamic Gate QR";
+    showToast(`Camera error: ${err?.message || err}`, "error");
+  }
+}
+
+async function stopRiderQrScanner() {
+  riderTorchOn = false;
+  $("rider-torch-btn")?.classList.add("hidden");
+  $("rider-scan-toggle-btn")?.classList.remove("scanning");
+  if ($("rider-scan-btn-lbl")) $("rider-scan-btn-lbl").textContent = "Start Gate QR Scanner";
+  if ($("rider-scan-btn-sub")) $("rider-scan-btn-sub").textContent = "Tap to scan Dynamic Gate QR";
+  if (riderQrScanner && riderQrRunning) {
+    try { await riderQrScanner.stop(); } catch {}
+    try { await riderQrScanner.clear(); } catch {}
+  }
+  riderQrScanner = null;
+  riderQrRunning = false;
+  $("rider-qr-stage")?.classList.add("hidden");
+}
+
+async function toggleRiderTorch() {
+  if (!riderQrScanner || !riderQrRunning) return;
+  try {
+    riderTorchOn = !riderTorchOn;
+    await riderQrScanner.applyVideoConstraints({ advanced: [{ torch: riderTorchOn }] });
+    if ($("rider-torch-btn")) $("rider-torch-btn").textContent = riderTorchOn ? "Flash On" : "Flash Off";
+  } catch {
+    showToast("Torch not supported on this device.", "info");
+  }
+}
+
+async function scanRiderQrFromFile(input) {
+  const file = input?.files?.[0];
+  if (!file || !window.Html5Qrcode) return;
+  try {
+    const tmp = new window.Html5Qrcode("rider-qr-reader");
+    const txt = await tmp.scanFile(file, true);
+    await tmp.clear();
+    playScanSuccessBeep();
+    await submitRiderSelfScan(txt);
+  } catch {
+    showToast("Could not read Gate QR from image.", "error");
+  } finally {
+    if (input) input.value = "";
+  }
+}
+
+async function submitRiderSelfScan(qrCode, override = false) {
+  const resBox = $("rider-scan-result");
+  const vehNo = $("rider-veh-select")?.value || "";
+  const note = $("rider-scan-note")?.value?.trim() || "";
+  if (!riderGpsCoords) await refreshRiderGps(false);
+
+  try {
+    const res = await apiFetch("/api/rider/self-scan", {
+      method: "POST",
+      body: JSON.stringify({
+        qr_code: qrCode,
+        vehicle_no: vehNo,
+        action: riderScanAction,
+        lat: riderGpsCoords ? riderGpsCoords.lat : null,
+        lng: riderGpsCoords ? riderGpsCoords.lng : null,
+        note,
+        override
+      })
+    });
+    if (resBox) {
+      resBox.className = "pass-pill";
+      resBox.style.cssText = "display:block;margin-top:0.75rem;padding:0.75rem 0.9rem;border-color:var(--emerald);color:var(--emerald);";
+      resBox.textContent = res.message || `Self ${res.movement_type} recorded!`;
+    }
+    showToast(res.message || "Gate self-scan recorded!", "success");
+    if ($("rider-scan-note")) $("rider-scan-note").value = "";
+    await loadRiderSelfDashboard();
+  } catch (err) {
+    if (err.data?.anti_passback) {
+      const ok = await showInAppConfirm({
+        title: "Duplicate Scan Warning",
+        message: `${err.message} Do you still want to override and record ${riderScanAction}?`,
+        confirmText: `Override ${riderScanAction}`
+      });
+      if (ok) return submitRiderSelfScan(qrCode, true);
+    }
+    if (resBox) {
+      resBox.className = "alert-error";
+      resBox.style.cssText = "display:block;margin-top:0.75rem;";
+      resBox.textContent = err.message;
+    }
+    showToast(err.message, "error");
+  }
+}
+
+// ==================== CONTROL PANEL: GPS & GATE POLICY ====================
+async function loadGatePolicyAdminSettings() {
+  try {
+    const res = await apiFetch("/api/admin/settings");
+    const s = res.settings || {};
+    if ($("cp-gps-enabled")) $("cp-gps-enabled").checked = s.gate_gps_enabled === "1";
+    if ($("cp-gps-strict")) $("cp-gps-strict").checked = s.gate_gps_strict === "1";
+    if ($("cp-dyn-qr-enabled")) $("cp-dyn-qr-enabled").checked = s.gate_dyn_qr_enabled !== "0";
+    if ($("cp-static-qr-enabled")) $("cp-static-qr-enabled").checked = s.gate_static_qr_enabled !== "0";
+    if ($("cp-anti-passback")) $("cp-anti-passback").checked = s.gate_anti_passback !== "0";
+    if ($("cp-gps-lat")) $("cp-gps-lat").value = s.gate_gps_lat || "";
+    if ($("cp-gps-lng")) $("cp-gps-lng").value = s.gate_gps_lng || "";
+    if ($("cp-gps-radius")) $("cp-gps-radius").value = s.gate_gps_radius_m || "150";
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function fillCurrentGpsForGate() {
+  if (!navigator.geolocation) {
+    showToast("GPS not supported in this browser.", "error");
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      if ($("cp-gps-lat")) $("cp-gps-lat").value = pos.coords.latitude.toFixed(6);
+      if ($("cp-gps-lng")) $("cp-gps-lng").value = pos.coords.longitude.toFixed(6);
+      showToast(`Gate GPS captured (±${Math.round(pos.coords.accuracy)}m)! Click Save to apply.`, "success");
+    },
+    (err) => showToast(`GPS Error: ${err.message}`, "error"),
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+async function handleSaveGatePolicy(e) {
+  e.preventDefault();
+  const payload = {
+    gate_gps_enabled: $("cp-gps-enabled")?.checked ? "1" : "0",
+    gate_gps_strict: $("cp-gps-strict")?.checked ? "1" : "0",
+    gate_dyn_qr_enabled: $("cp-dyn-qr-enabled")?.checked ? "1" : "0",
+    gate_static_qr_enabled: $("cp-static-qr-enabled")?.checked ? "1" : "0",
+    gate_anti_passback: $("cp-anti-passback")?.checked ? "1" : "0",
+    gate_gps_lat: ($("cp-gps-lat")?.value || "").trim(),
+    gate_gps_lng: ($("cp-gps-lng")?.value || "").trim(),
+    gate_gps_radius_m: String(Math.min(Math.max(Number($("cp-gps-radius")?.value || 150), 10), 5000))
+  };
+  try {
+    await apiFetch("/api/admin/settings", {
+      method: "PUT",
+      body: JSON.stringify(payload)
+    });
+    showToast("GPS Geofence & Gate Policy saved!", "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
   Object.assign(window, {
   setAuthMode,
   togglePassword,
@@ -6329,6 +6770,22 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   handleManualGateLookup,
   submitGateScan,
   quickGateExit,
+  openDynamicGateQrModal,
+  closeDynamicGateQrModal,
+  fetchAndRenderDynamicGateQr,
+  toggleDynGateFullscreen,
+  verifyRiderSelfScan,
+  loadRiderSelfDashboard,
+  onRiderVehicleChange,
+  setRiderScanAction,
+  refreshRiderGps,
+  openMyDigitalPass,
+  toggleRiderQrScanner,
+  toggleRiderTorch,
+  scanRiderQrFromFile,
+  loadGatePolicyAdminSettings,
+  fillCurrentGpsForGate,
+  handleSaveGatePolicy,
   loadStickersStudio,
   switchStickerStudioMode,
   setStickerColorMode,

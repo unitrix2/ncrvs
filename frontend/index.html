@@ -352,6 +352,14 @@
             <span class="sb-label">Reports &amp; Logs</span>
           </button>
 
+          <button type="button" class="sb-item" data-tab="rider-scan" data-tooltip="My Pass &amp; Gate Scan" onclick="switchDashTab('rider-scan')">
+            <span class="sb-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
+            </span>
+            <span class="sb-label">My Pass &amp; Gate Scan</span>
+            <span class="sb-pill" id="sb-rider-status-pill">PASS</span>
+          </button>
+
           <button type="button" class="sb-item" data-tab="gate" data-tooltip="Gate Control &amp; QR" onclick="switchDashTab('gate')">
             <span class="sb-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
@@ -777,6 +785,7 @@
           </div>
           <div class="gate-header-actions">
             <span class="status-pill ok" id="gate-inside-badge">Inside Depot: 0</span>
+            <button type="button" class="btn-secondary amber" onclick="openDynamicGateQrModal()">Show Dynamic Gate QR</button>
             <button type="button" class="btn-ghost-sm" onclick="loadGateDashboard()">Refresh</button>
           </div>
         </div>
@@ -845,6 +854,104 @@
             </div>
           </div>
           <div id="gate-recent-host"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2E-RIDER: MY PASS & RIDER SELF-SCAN (DYNAMIC GATE QR + GPS GEOFENCE) -->
+      <div id="tab-rider-scan" class="dash-tab-pane hidden">
+        <div class="welcome-banner gate-welcome-banner">
+          <div>
+            <span class="eyebrow-pill emerald">
+              <span class="dot-pulse emerald"></span>
+              RIDER SELF CHECK-IN &amp; DIGITAL PASS
+            </span>
+            <h2>Welcome, <span id="rider-welcome-name" class="accent-name">Rider</span></h2>
+            <p>Scan the Gate Cabin Dynamic QR (or Gate Poster QR) with GPS verification to mark Entry / Exit.</p>
+          </div>
+          <div class="stat-row-mini">
+            <div class="status-card">
+              <div class="sc-label">Vehicle Status</div>
+              <div class="sc-val" id="rider-inside-status-val" style="font-size:1rem;">OUTSIDE</div>
+            </div>
+            <div class="status-card">
+              <div class="sc-label">My Logs</div>
+              <div class="sc-val mono" id="rider-logs-count">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-panel" style="padding:0.9rem 1.1rem;margin-bottom:1rem;">
+          <div class="flex-between" style="flex-wrap:wrap;gap:0.75rem;">
+            <div style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;flex:1;">
+              <div class="field" style="margin:0;min-width:220px;">
+                <label for="rider-veh-select">Active Vehicle</label>
+                <div class="input-wrap no-icon">
+                  <select id="rider-veh-select" onchange="onRiderVehicleChange()"></select>
+                </div>
+              </div>
+              <div id="rider-gps-pill" class="pass-pill" style="margin-top:1.15rem;">Checking GPS...</div>
+              <button type="button" class="btn-ghost-sm" style="margin-top:1.15rem;" onclick="refreshRiderGps(true)">Refresh GPS</button>
+            </div>
+            <button type="button" class="btn-secondary emerald" onclick="openMyDigitalPass()">View My Digital QR Pass</button>
+          </div>
+        </div>
+
+        <div class="gate-grid gate-top-grid">
+          <div class="glass-panel gate-scanner-panel">
+            <div class="panel-head">
+              <div>
+                <h3>Scan Gate QR (Dynamic / Poster)</h3>
+                <p class="muted-sm">Choose ENTRY or EXIT, then scan the rotating QR screen at the Guard Cabin.</p>
+              </div>
+            </div>
+
+            <div class="rider-action-toggle" style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;margin-bottom:0.85rem;">
+              <button type="button" id="rider-act-entry" class="btn-secondary emerald active-fx" onclick="setRiderScanAction('ENTRY')" style="justify-content:center;padding:0.65rem;">ENTRY (IN)</button>
+              <button type="button" id="rider-act-exit" class="btn-ghost-sm" onclick="setRiderScanAction('EXIT')" style="justify-content:center;padding:0.65rem;">EXIT (OUT)</button>
+            </div>
+
+            <div class="gate-qr-stage hidden" id="rider-qr-stage">
+              <div id="rider-qr-reader" class="gate-qr-reader"></div>
+              <div id="rider-qr-placeholder" class="gate-qr-placeholder">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+                <span>Starting camera...</span>
+              </div>
+            </div>
+
+            <div class="gate-cam-controls">
+              <button type="button" id="rider-scan-toggle-btn" class="btn-secondary emerald gate-cam-hero-btn" onclick="toggleRiderQrScanner()">
+                <span class="gate-cam-ico-wrap">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                </span>
+                <span class="gate-cam-btn-text">
+                  <strong id="rider-scan-btn-lbl">Start Gate QR Scanner</strong>
+                  <small id="rider-scan-btn-sub">Tap to scan Dynamic Gate QR</small>
+                </span>
+              </button>
+              <button type="button" id="rider-torch-btn" class="btn-ghost-sm hidden" onclick="toggleRiderTorch()">Flash Off</button>
+              <input id="rider-qr-file" type="file" accept="image/*" class="hidden" onchange="scanRiderQrFromFile(this)" />
+              <button type="button" class="btn-ghost-sm gate-scan-img-btn" onclick="document.getElementById('rider-qr-file').click()">Scan Image</button>
+            </div>
+
+            <div class="field" style="margin:0.65rem 0 0;">
+              <label for="rider-scan-note">Optional Note (e.g. Shift / Purpose)</label>
+              <div class="input-wrap no-icon">
+                <input id="rider-scan-note" type="text" placeholder="Optional gate remark..." />
+              </div>
+            </div>
+            <div id="rider-scan-result" class="hidden" style="margin-top:0.75rem;"></div>
+          </div>
+
+          <div class="glass-panel">
+            <div class="panel-head">
+              <div>
+                <h3>My Recent Gate Movements</h3>
+                <p class="muted-sm">Your last 15 check-ins &amp; check-outs with GPS verification status.</p>
+              </div>
+              <button type="button" class="btn-ghost-sm" onclick="loadRiderSelfDashboard()">Refresh</button>
+            </div>
+            <div id="rider-logs-host"></div>
+          </div>
         </div>
       </div>
 
@@ -1506,6 +1613,17 @@
             <div class="glass-panel" style="padding:1rem 1.15rem;">
               <h3 style="margin-bottom:0.75rem;">Gate Notice &amp; QR Poster</h3>
               <div class="field" style="margin-bottom:0.65rem;">
+                <label for="pos-qr-type">Poster QR Function</label>
+                <div class="input-wrap no-icon">
+                  <select id="pos-qr-type" onchange="renderGatePosterPreview()">
+                    <option value="SIGNUP" selected>Self-Registration Portal (?mode=signup)</option>
+                    <option value="STATIC_GATE">Rider Self-Scan Gate Poster (NCRVS-GATE-STATIC)</option>
+                    <option value="STATIC_IN">Rider ENTRY-Only Gate Poster (NCRVS-GATE-STATIC-IN)</option>
+                    <option value="STATIC_OUT">Rider EXIT-Only Gate Poster (NCRVS-GATE-STATIC-OUT)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field" style="margin-bottom:0.65rem;">
                 <label for="pos-title">Depot Heading</label>
                 <div class="input-wrap no-icon"><input id="pos-title" type="text" value="NORTH CENTRAL RAILWAY • COACHING DEPOT KANPUR" oninput="renderGatePosterPreview()" /></div>
               </div>
@@ -1569,6 +1687,10 @@
             <button type="button" class="cp-tab" data-cp="export" onclick="switchControlPanelTab('export')">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               Export Settings
+            </button>
+            <button type="button" class="cp-tab" data-cp="gatepolicy" onclick="switchControlPanelTab('gatepolicy')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+              GPS &amp; Gate Policy
             </button>
           </div>
         </div>
@@ -1810,9 +1932,104 @@
         </div>
       </div>
     </div>
+
+        <!-- Control Panel Sub-Tab 7: GPS Geofence & Dynamic Gate QR Policy -->
+        <div id="cp-pane-gatepolicy" class="cp-pane hidden">
+          <div class="glass-panel" style="max-width:780px;">
+            <div class="panel-head">
+              <div>
+                <h3>GPS Geofence &amp; Rider Self-Scan Policy</h3>
+                <p class="muted-sm">Control 60s Dynamic Gate QR, Static Poster QR, Anti-Passback, and GPS Location enforcement for Rider self-scans.</p>
+              </div>
+            </div>
+            <form onsubmit="handleSaveGatePolicy(event)" class="space-y-4">
+              <div class="perm-grid" style="margin-bottom:1rem;">
+                <label class="perm-item">
+                  <div>
+                    <strong>Enable GPS Geofence Check</strong>
+                    <span>Verify Rider GPS coordinates against Gate Lat/Lng during self-scan</span>
+                  </div>
+                  <input type="checkbox" id="cp-gps-enabled" class="perm-switch" />
+                </label>
+                <label class="perm-item">
+                  <div>
+                    <strong>Strict Block Outside Gate Radius</strong>
+                    <span>ON = Block outside radius; OFF = Allow with distance warning in logs</span>
+                  </div>
+                  <input type="checkbox" id="cp-gps-strict" class="perm-switch" />
+                </label>
+                <label class="perm-item">
+                  <div>
+                    <strong>Allow 60s Dynamic Gate Cabin QR</strong>
+                    <span>Enable rotating HMAC-signed QR on Guard Cabin monitor</span>
+                  </div>
+                  <input type="checkbox" id="cp-dyn-qr-enabled" class="perm-switch" checked />
+                </label>
+                <label class="perm-item">
+                  <div>
+                    <strong>Allow Static Gate Poster QR</strong>
+                    <span>Allow printed Gate Posters (NCRVS-GATE-STATIC) for Rider self-scan</span>
+                  </div>
+                  <input type="checkbox" id="cp-static-qr-enabled" class="perm-switch" checked />
+                </label>
+                <label class="perm-item">
+                  <div>
+                    <strong>Anti-Passback Protection</strong>
+                    <span>Block duplicate ENTRY when already inside, or EXIT when outside</span>
+                  </div>
+                  <input type="checkbox" id="cp-anti-passback" class="perm-switch" checked />
+                </label>
+              </div>
+
+              <div class="grid-3" style="gap:0.65rem;margin-bottom:0.85rem;">
+                <div class="field" style="margin:0;">
+                  <label for="cp-gps-lat">Gate Latitude</label>
+                  <div class="input-wrap no-icon"><input id="cp-gps-lat" type="number" step="any" placeholder="e.g. 26.4499" /></div>
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="cp-gps-lng">Gate Longitude</label>
+                  <div class="input-wrap no-icon"><input id="cp-gps-lng" type="number" step="any" placeholder="e.g. 80.3319" /></div>
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="cp-gps-radius">Allowed Radius (Meters)</label>
+                  <div class="input-wrap no-icon"><input id="cp-gps-radius" type="number" min="10" max="5000" value="150" /></div>
+                </div>
+              </div>
+
+              <div class="modal-actions" style="justify-content:flex-start;gap:0.65rem;flex-wrap:wrap;">
+                <button type="button" class="btn-secondary amber" onclick="fillCurrentGpsForGate()">Use My Current GPS Location</button>
+                <button type="submit" class="btn-primary sm-btn">Save GPS &amp; Gate Policy</button>
+              </div>
+            </form>
+          </div>
+        </div>
       </div>
     </div>
   </section>
+
+  <!-- ==================== MODAL: DYNAMIC GATE CABIN QR (60s AUTO-ROTATING) ==================== -->
+  <div id="dyn-gate-qr-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeDynamicGateQrModal()">
+    <div class="modal-card" id="dyn-gate-qr-card" style="max-width:460px;text-align:center;">
+      <div class="modal-head">
+        <div>
+          <h3>Dynamic Gate Cabin QR</h3>
+          <span class="muted-sm">60s auto-rotating &bull; Riders scan this for Self Entry / Exit</span>
+        </div>
+        <button type="button" class="btn-close" onclick="closeDynamicGateQrModal()">&times;</button>
+      </div>
+      <div style="background:#ffffff;padding:1.15rem;border-radius:16px;display:inline-flex;justify-content:center;align-items:center;margin:0.5rem auto 0.85rem;box-shadow:0 12px 30px rgba(0,0,0,0.28);">
+        <div id="dyn-gate-qr-box"></div>
+      </div>
+      <div class="mono" id="dyn-gate-qr-timer" style="font-size:0.9rem;font-weight:700;color:var(--emerald);margin-bottom:0.4rem;">Refreshing in 60s</div>
+      <div style="height:6px;background:var(--bg-input);border-radius:999px;overflow:hidden;margin-bottom:0.9rem;">
+        <div id="dyn-gate-qr-bar" style="height:100%;width:100%;background:var(--emerald);transition:width 0.9s linear;"></div>
+      </div>
+      <div class="modal-actions" style="justify-content:center;gap:0.55rem;flex-wrap:wrap;">
+        <button type="button" class="btn-ghost-sm" onclick="fetchAndRenderDynamicGateQr()">Refresh Now</button>
+        <button type="button" class="btn-secondary amber" onclick="toggleDynGateFullscreen()">Fullscreen Screen</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ==================== MODAL: CREATE / EDIT USER TYPE ==================== -->
   <div id="role-modal" class="modal-backdrop hidden">

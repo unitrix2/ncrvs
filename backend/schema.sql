@@ -122,5 +122,11 @@ CREATE TABLE IF NOT EXISTS gate_logs (
   exit_time TEXT,
   duration_minutes INTEGER,
   is_overstay INTEGER NOT NULL DEFAULT 0,
+  entry_source TEXT DEFAULT 'GUARD_SCAN',
+  gps_lat REAL,
+  gps_lng REAL,
+  gps_distance_m INTEGER,
+  gps_info TEXT DEFAULT '',
+  verification_flag TEXT DEFAULT 'NORMAL',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
