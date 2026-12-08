@@ -5036,6 +5036,12 @@ function selectStyleTarget(target) {
     if ($("st-qr-gap")) $("st-qr-gap").value = q.gap_top_mm ?? 1.2;
     if ($("st-qr-ec")) $("st-qr-ec").value = q.ec;
     if ($("st-qr-color")) $("st-qr-color").value = q.color;
+    const bgMode = q.bg_mode || "MATCH";
+    if ($("st-qr-bg-mode")) $("st-qr-bg-mode").value = bgMode;
+    if ($("st-qr-bg-color")) {
+      $("st-qr-bg-color").value = q.bg_color || "#ffffff";
+      $("st-qr-bg-color").classList.toggle("hidden", bgMode !== "CUSTOM");
+    }
   } else {
     const s = stickerElementStyles[target] || DEFAULT_ELEMENT_STYLES.header;
     if ($("st-el-font")) $("st-el-font").value = s.font;
@@ -5117,6 +5123,10 @@ function resetActiveStyleElement() {
 
 function patchQrStyle(patch) {
   stickerElementStyles.qr = { ...stickerElementStyles.qr, ...patch };
+  if ($("st-qr-bg-color")) {
+    const m = stickerElementStyles.qr.bg_mode || "MATCH";
+    $("st-qr-bg-color").classList.toggle("hidden", m !== "CUSTOM");
+  }
   updateStickerPreview();
 }
 
@@ -5172,7 +5182,7 @@ function buildStickerQrPayload(item) {
   return lines.join("\n");
 }
 
-function buildQrSvgPath(text, ecLevel, x, y, size, color = "#000000") {
+function buildQrSvgPath(text, ecLevel, x, y, size, color = "#000000", bgColor = "") {
   if (!window.qrcode) {
     return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${size.toFixed(1)}" height="${size.toFixed(1)}" fill="none" stroke="${esc(color)}" stroke-width="2"/>`;
   }
@@ -5189,7 +5199,7 @@ function buildQrSvgPath(text, ecLevel, x, y, size, color = "#000000") {
   }
   if (!qr) return "";
   const count = qr.getModuleCount();
-  const pad = size * 0.045;
+  const pad = bgColor ? size * 0.045 : 0;
   const innerSize = size - pad * 2;
   const cell = innerSize / count;
   const parts = [];
@@ -5203,7 +5213,9 @@ function buildQrSvgPath(text, ecLevel, x, y, size, color = "#000000") {
       }
     }
   }
-  const qBg = `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${size.toFixed(1)}" height="${size.toFixed(1)}" rx="6" fill="#ffffff"/>`;
+  const qBg = bgColor
+    ? `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${size.toFixed(1)}" height="${size.toFixed(1)}" rx="6" fill="${esc(bgColor)}"/>`
+    : "";
   return `${qBg}<path d="${parts.join("")}" fill="${esc(color)}"/>`;
 }
 
@@ -5453,10 +5465,12 @@ function renderStickerHalfSvg(item, W, H, halfRole = "", forceColor = false) {
     if (b.id === "qr") {
       const qSz = Math.min(innerW * 0.88, b.qrSize);
       const qx = m.l + (innerW - qSz) / 2;
-      if (isColor && getContrastRatio(qrInk, slipBg) < 3.5) {
-        out.push(`<rect x="${(qx - 5).toFixed(1)}" y="${(y - 5).toFixed(1)}" width="${(qSz + 10).toFixed(1)}" height="${(qSz + 10).toFixed(1)}" rx="6" fill="#ffffff"/>`);
-      }
-      out.push(buildQrSvgPath(payload, ec, qx, y, qSz, qrInk));
+      const qrBgMode = st.qr?.bg_mode || "MATCH";
+      let resolvedQrBg = "";
+      if (qrBgMode === "WHITE") resolvedQrBg = "#ffffff";
+      else if (qrBgMode === "CUSTOM") resolvedQrBg = st.qr?.bg_color || "#ffffff";
+      else if (isColor && getContrastRatio(qrInk, slipBg) < 3.5) resolvedQrBg = "#ffffff";
+      out.push(buildQrSvgPath(payload, ec, qx, y, qSz, qrInk, resolvedQrBg));
     } else {
       const fSz = b.fSize * scale;
       const lh = b.lineH * scale;

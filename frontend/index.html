@@ -1285,6 +1285,17 @@
                                 <span class="muted-sm">QR Ink:</span>
                                 <input id="st-qr-color" type="color" value="#000000" onchange="patchQrStyle({color:this.value})" />
                               </div>
+                              <div style="display:flex;align-items:center;gap:0.4rem;">
+                                <span class="muted-sm">QR BG:</span>
+                                <div class="input-wrap no-icon" style="min-width:140px;">
+                                  <select id="st-qr-bg-mode" onchange="patchQrStyle({bg_mode:this.value})">
+                                    <option value="MATCH" selected>Match Sticker BG</option>
+                                    <option value="WHITE">Solid White</option>
+                                    <option value="CUSTOM">Custom Color</option>
+                                  </select>
+                                </div>
+                                <input id="st-qr-bg-color" type="color" value="#ffffff" class="hidden" oninput="patchQrStyle({bg_color:this.value})" onchange="patchQrStyle({bg_color:this.value})" />
+                              </div>
                             </div>
                           </div>
                         </div>
