@@ -864,12 +864,23 @@ function renderUsersList() {
         const vehChipsHtml = vehicles
           .map((v) => `<span class="veh-chip">${esc(v.vehicle_no)} <small>${esc(shortType(v.vehicle_type))}</small><button type="button" class="veh-chip-del" title="Remove vehicle" onclick="deleteExtraVehicle(${v.id}, '${esc(v.vehicle_no)}')">&times;</button></span>`)
           .join("");
+        let extra = {};
+        try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
+        const tblAvatarInner = extra.rider_photo
+          ? `<img src="${esc(extra.rider_photo)}" alt="${esc(u.full_name)}" class="tbl-avatar-img" title="Click to enlarge Rider Photo" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(u.full_name)} - Rider Photo')" />`
+          : esc(u.full_name.charAt(0).toUpperCase());
+        const photoChipsHtml = (extra.rider_photo || extra.vehicle_photo)
+          ? `<div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-top:0.3rem;">
+              ${extra.rider_photo ? `<button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(u.full_name)} - Rider Photo')"><img src="${esc(extra.rider_photo)}" alt="Rider" /><span>Rider</span></button>` : ""}
+              ${extra.vehicle_photo ? `<button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(extra.vehicle_photo)}', '${esc(u.full_name)} - Vehicle Photo')"><img src="${esc(extra.vehicle_photo)}" alt="Vehicle" /><span>Bike</span></button>` : ""}
+            </div>`
+          : "";
 
         return `<tr>
           <td>
             <div class="tbl-user">
               <div class="tbl-avatar">
-                ${esc(u.full_name.charAt(0).toUpperCase())}
+                ${tblAvatarInner}
                 <span class="u-status-dot ${isActive ? "" : "off"}"></span>
               </div>
               <div>
@@ -887,7 +898,7 @@ function renderUsersList() {
             <div style="margin-top:0.25rem;"><button type="button" class="pass-pill" onclick="toggleShowPass(this, '${esc(u.admin_plain_pass || "1234")}')">&#128273; &bull;&bull;&bull;&bull;</button></div>
           </td>
           <td>
-            ${isMainAdmin ? `<span class="muted-sm">—</span>` : `<div class="tbl-vehicles">${vehChipsHtml}<button type="button" class="btn-add-veh" onclick="openVehicleModal(${u.id}, '${esc(u.full_name)}')">+ Add</button></div>`}
+            ${isMainAdmin ? `<span class="muted-sm">—</span>` : `<div class="tbl-vehicles">${vehChipsHtml}<button type="button" class="btn-add-veh" onclick="openVehicleModal(${u.id}, '${esc(u.full_name)}')">+ Add</button></div>${photoChipsHtml}`}
           </td>
           <td>
             <div class="tbl-actions">
@@ -950,13 +961,24 @@ function renderUsersList() {
       const vehChipsHtml = vehicles
         .map((v) => `<span class="veh-chip">${esc(v.vehicle_no)} <small>${esc(v.vehicle_type)}</small><button type="button" class="veh-chip-del" title="Remove vehicle" onclick="deleteExtraVehicle(${v.id}, '${esc(v.vehicle_no)}')">&times;</button></span>`)
         .join("");
+      let extra = {};
+      try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
+      const cardAvatarInner = extra.rider_photo
+        ? `<img src="${esc(extra.rider_photo)}" alt="${esc(u.full_name)}" class="u-avatar-img" title="Click to enlarge Rider Photo" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(u.full_name)} - Rider Photo')" />`
+        : esc(u.full_name.charAt(0).toUpperCase());
+      const cardPhotoBar = (extra.rider_photo || extra.vehicle_photo)
+        ? `<div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.45rem;">
+            ${extra.rider_photo ? `<button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(u.full_name)} - Rider Photo')"><img src="${esc(extra.rider_photo)}" alt="Rider" /><span>Rider Photo</span></button>` : ""}
+            ${extra.vehicle_photo ? `<button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(extra.vehicle_photo)}', '${esc(u.full_name)} - Vehicle Photo')"><img src="${esc(extra.vehicle_photo)}" alt="Vehicle" /><span>Vehicle Photo</span></button>` : ""}
+          </div>`
+        : "";
 
       return `<article class="u-card">
         <div>
           <div class="u-card-head">
             <div class="u-card-identity">
               <div class="u-card-avatar">
-                ${esc(u.full_name.charAt(0).toUpperCase())}
+                ${cardAvatarInner}
                 <span class="u-status-dot ${isActive ? "" : "off"}" title="${isActive ? "Active" : "Disabled"}"></span>
               </div>
               <div class="u-card-title">
@@ -993,7 +1015,7 @@ function renderUsersList() {
           ${isMainAdmin ? "" : `<div class="u-card-vehicles">
             ${vehChipsHtml}
             <button type="button" class="btn-add-veh" onclick="openVehicleModal(${u.id}, '${esc(u.full_name)}')">+ Add Vehicle</button>
-          </div>`}
+          </div>${cardPhotoBar}`}
         </div>
 
         <div class="u-card-footer ${isMainAdmin ? "single" : ""}">
@@ -2268,19 +2290,71 @@ function buildPhotoControlHtml(id, f, reqAttr = "") {
   </div>`;
 }
 
+let photoLightboxZoom = 1;
+let photoLightboxSrc = "";
+let photoLightboxTitle = "Photo Preview";
+
 function openPhotoLightbox(src, title = "Photo Preview") {
   if (!src) return;
+  photoLightboxSrc = src;
+  photoLightboxTitle = title || "Photo Preview";
+  photoLightboxZoom = 1;
   const img = $("photo-lightbox-img");
   const ttl = $("photo-lightbox-title");
-  if (img) img.src = src;
-  if (ttl) ttl.textContent = title || "Photo Preview";
+  if (img) {
+    img.src = src;
+    img.style.transform = "scale(1)";
+    img.style.cursor = "zoom-in";
+  }
+  if (ttl) ttl.textContent = photoLightboxTitle;
+  if ($("photo-lightbox-zoom-lbl")) $("photo-lightbox-zoom-lbl").textContent = "100%";
   $("photo-lightbox-modal")?.classList.remove("hidden");
+}
+
+function zoomPhotoLightbox(delta) {
+  photoLightboxZoom = Math.max(0.5, Math.min(3.5, Math.round((photoLightboxZoom + delta) * 100) / 100));
+  const img = $("photo-lightbox-img");
+  if (img) {
+    img.style.transform = `scale(${photoLightboxZoom})`;
+    img.style.cursor = photoLightboxZoom > 1 ? "zoom-out" : "zoom-in";
+  }
+  if ($("photo-lightbox-zoom-lbl")) $("photo-lightbox-zoom-lbl").textContent = `${Math.round(photoLightboxZoom * 100)}%`;
+}
+
+function resetPhotoLightboxZoom() {
+  photoLightboxZoom = 1;
+  zoomPhotoLightbox(0);
+}
+
+function togglePhotoLightboxZoom() {
+  if (photoLightboxZoom > 1.1) resetPhotoLightboxZoom();
+  else zoomPhotoLightbox(1.0);
+}
+
+function downloadLightboxPhoto() {
+  if (!photoLightboxSrc) return;
+  const extMatch = photoLightboxSrc.match(/^data:image\/([a-zA-Z0-9+]+);/);
+  const ext = extMatch ? (extMatch[1] === "jpeg" ? "jpg" : extMatch[1]) : "jpg";
+  const safeName = photoLightboxTitle.replace(/[^a-zA-Z0-9_-]+/g, "_").replace(/^_+|_+$/g, "") || "NCRVS_Photo";
+  const a = document.createElement("a");
+  a.href = photoLightboxSrc;
+  a.download = `${safeName}.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 function closePhotoLightbox() {
   $("photo-lightbox-modal")?.classList.add("hidden");
   if ($("photo-lightbox-img")) $("photo-lightbox-img").src = "";
+  photoLightboxSrc = "";
 }
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("photo-lightbox-modal")?.classList.contains("hidden")) {
+    closePhotoLightbox();
+  }
+});
 
 function setPhotoFieldValue(inputId, dataUrl) {
   const input = $(inputId);
@@ -3154,7 +3228,12 @@ function renderCurrentReport() {
             <span class="pass-pill">Gate Logs: <strong>${dossier.gateLogs.length}</strong></span>
           </div>
         </div>
-        <div class="dossier-vehs">${vehBadges}${extraChips}</div>
+        <div class="dossier-vehs">
+          ${vehBadges}
+          ${extra.rider_photo ? `<button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(u?.full_name || "Rider")} - Rider Photo')"><img src="${esc(extra.rider_photo)}" alt="Rider" /><span>Rider Photo</span></button>` : ""}
+          ${extra.vehicle_photo ? `<button type="button" class="ap-photo-chip" onclick="openPhotoLightbox('${esc(extra.vehicle_photo)}', '${esc(u?.full_name || "Rider")} - Vehicle Photo')"><img src="${esc(extra.vehicle_photo)}" alt="Vehicle" /><span>Vehicle Photo</span></button>` : ""}
+          ${extraChips}
+        </div>
       </div>
       ${dossier.gateLogs.length
         ? `<div class="dir-table-wrap"><table class="dir-table">
@@ -3552,6 +3631,78 @@ async function exportStyledExcel() {
     });
     await downloadExcelWorkbook(wb, "AuditLogs");
   }
+}
+
+async function exportPhotosZip() {
+  if (!window.JSZip) {
+    showToast("ZIP library loading, please try again in a moment.", "error");
+    return;
+  }
+  let users = directoryReportCache && directoryReportCache.length ? directoryReportCache : [];
+  if (!users.length) {
+    try {
+      const res = await apiFetch("/api/reports/directory");
+      users = res.users || [];
+    } catch (err) {
+      showToast(err.message || "Failed to load directory for photos", "error");
+      return;
+    }
+  }
+  const q = ($("rep-search")?.value || "").trim().toLowerCase();
+  if (q && activeReportTab !== "individual") {
+    users = users.filter((u) => {
+      const vehs = (u.vehicles || []).map((v) => v.vehicle_no).join(" ");
+      return `${u.full_name} ${u.username} ${u.mobile || ""} ${u.department || ""} ${u.firm_name || ""} ${vehs}`.toLowerCase().includes(q);
+    });
+  }
+  if (activeReportTab === "individual") {
+    const d = getIndividualDossierData();
+    if (d?.user) users = [d.user];
+  }
+
+  const zip = new window.JSZip();
+  const csvRows = ["File,Type,Full Name,Username,Role,Dept/Firm,Mobile,Vehicles"];
+  let count = 0;
+
+  for (const u of users) {
+    let extra = {};
+    try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
+    const vehTag = (u.vehicles || []).map((v) => v.vehicle_no).join("_") || u.username || `U${u.id}`;
+    const safeName = `${vehTag}_${u.full_name || "User"}`.replace(/[^a-zA-Z0-9_-]+/g, "_");
+    const vehList = (u.vehicles || []).map((v) => v.vehicle_no).join(" | ");
+    const dept = u.firm_name || u.department || "";
+
+    const addImg = (dataUrl, folder, suffix, typeLabel) => {
+      if (!dataUrl || !String(dataUrl).startsWith("data:image/")) return;
+      const m = String(dataUrl).match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+      if (!m) return;
+      const ext = m[1] === "jpeg" ? "jpg" : m[1];
+      const fname = `${folder}/${safeName}_${suffix}.${ext}`;
+      zip.file(fname, m[2], { base64: true });
+      csvRows.push(`"${fname}","${typeLabel}","${String(u.full_name || "").replace(/"/g, '""')}","${u.username}","${u.role}","${dept.replace(/"/g, '""')}","${u.mobile || ""}","${vehList}"`);
+      count++;
+    };
+
+    addImg(extra.rider_photo, "Rider_Photos", "Rider", "Rider Photo");
+    addImg(extra.vehicle_photo, "Vehicle_Photos", "Vehicle", "Vehicle Photo");
+  }
+
+  if (!count) {
+    showToast("No rider or vehicle photos found for the selected records.", "info");
+    return;
+  }
+
+  zip.file("PHOTO_INDEX.csv", csvRows.join("\n"));
+  const blob = await zip.generateAsync({ type: "blob" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `NCRVS_Photos_${getISTParts(new Date()).date}.zip`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  showToast(`Exported ${count} photo(s) in ZIP!`, "success");
 }
 
 async function exportAllReportsWorkbook() {
@@ -5694,6 +5845,18 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   stepActiveFontSize,
   stepActiveGap,
   stepQrGap,
+  stepBorderProp,
+  selectStickerLayoutCard,
+  stepStickerPreview,
+  stepSheetPreview,
+  syncSheetInkEditor,
+  applySheetInkChange,
+  applySheetInkText,
+  zoomPhotoLightbox,
+  resetPhotoLightboxZoom,
+  togglePhotoLightboxZoom,
+  downloadLightboxPhoto,
+  exportPhotosZip,
   toggleActiveStyleBool,
   resetActiveStyleElement,
   patchQrStyle,
