@@ -6272,6 +6272,7 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
 // ==================== DYNAMIC GATE QR, RIDER SELF-SCAN & GPS GEOFENCE ====================
 let dynGateQrTimer = null;
 let dynGateSecLeft = 60;
+let dynGateIntervalSec = 60;
 
 function haversineClientMeters(lat1, lon1, lat2, lon2) {
   const R = 6371e3;
@@ -6292,8 +6293,8 @@ function openDynamicGateQrModal() {
       fetchAndRenderDynamicGateQr();
       return;
     }
-    if ($("dyn-gate-qr-timer")) $("dyn-gate-qr-timer").textContent = `Refreshing in ${dynGateSecLeft}s`;
-    if ($("dyn-gate-qr-bar")) $("dyn-gate-qr-bar").style.width = `${Math.max(0, Math.min(100, (dynGateSecLeft / 60) * 100))}%`;
+    if ($("dyn-gate-qr-timer")) $("dyn-gate-qr-timer").textContent = `Refreshing in ${dynGateSecLeft}s (Interval: ${dynGateIntervalSec}s)`;
+    if ($("dyn-gate-qr-bar")) $("dyn-gate-qr-bar").style.width = `${Math.max(0, Math.min(100, (dynGateSecLeft / Math.max(1, dynGateIntervalSec)) * 100))}%`;
   }, 1000);
 }
 
@@ -6317,9 +6318,12 @@ function toggleDynGateFullscreen() {
 async function fetchAndRenderDynamicGateQr() {
   try {
     const res = await apiFetch("/api/gate/qr-token");
-    dynGateSecLeft = Number(res.expires_in_sec || 60);
-    if ($("dyn-gate-qr-timer")) $("dyn-gate-qr-timer").textContent = `Refreshing in ${dynGateSecLeft}s`;
-    if ($("dyn-gate-qr-bar")) $("dyn-gate-qr-bar").style.width = `${Math.max(0, Math.min(100, (dynGateSecLeft / 60) * 100))}%`;
+    dynGateIntervalSec = Number(res.interval_sec || 60);
+    dynGateSecLeft = Number(res.expires_in_sec || dynGateIntervalSec);
+    if ($("dyn-gate-qr-timer")) $("dyn-gate-qr-timer").textContent = `Refreshing in ${dynGateSecLeft}s (Interval: ${dynGateIntervalSec}s)`;
+    if ($("dyn-gate-qr-bar")) $("dyn-gate-qr-bar").style.width = `${Math.max(0, Math.min(100, (dynGateSecLeft / Math.max(1, dynGateIntervalSec)) * 100))}%`;
+    const kioskBtn = document.querySelector("#dyn-gate-qr-card button[onclick='toggleDynGateFullscreen()']");
+    if (kioskBtn) kioskBtn.classList.toggle("hidden", res.kiosk_enabled === false);
     const box = $("dyn-gate-qr-box");
     if (box) {
       box.innerHTML = "";
@@ -6421,7 +6425,10 @@ function onRiderVehicleChange() {
     pill.textContent = inside ? "IN" : "OUT";
     pill.className = `sb-pill ${inside ? "emerald" : ""}`;
   }
-  setRiderScanAction(inside ? "EXIT" : "ENTRY");
+  const defMode = riderGatePolicy?.default_scan_mode || "AUTO_TOGGLE";
+  if (defMode === "ENTRY_FIRST") setRiderScanAction("ENTRY");
+  else if (defMode === "EXIT_FIRST") setRiderScanAction("EXIT");
+  else setRiderScanAction(inside ? "EXIT" : "ENTRY");
 }
 
 function setRiderScanAction(act) {
@@ -6592,6 +6599,7 @@ async function submitRiderSelfScan(qrCode, override = false) {
         action: riderScanAction,
         lat: riderGpsCoords ? riderGpsCoords.lat : null,
         lng: riderGpsCoords ? riderGpsCoords.lng : null,
+        accuracy: riderGpsCoords ? riderGpsCoords.acc : null,
         note,
         override
       })
@@ -6605,7 +6613,7 @@ async function submitRiderSelfScan(qrCode, override = false) {
     if ($("rider-scan-note")) $("rider-scan-note").value = "";
     await loadRiderSelfDashboard();
   } catch (err) {
-    if (err.data?.anti_passback) {
+    if (err.data?.anti_passback && err.data?.allow_override !== false) {
       const ok = await showInAppConfirm({
         title: "Duplicate Scan Warning",
         message: `${err.message} Do you still want to override and record ${riderScanAction}?`,
@@ -6629,12 +6637,41 @@ async function loadGatePolicyAdminSettings() {
     const s = res.settings || {};
     if ($("cp-gps-enabled")) $("cp-gps-enabled").checked = s.gate_gps_enabled === "1";
     if ($("cp-gps-strict")) $("cp-gps-strict").checked = s.gate_gps_strict === "1";
+    if ($("cp-gps-require-coords")) $("cp-gps-require-coords").checked = s.gate_gps_require_coords !== "0";
     if ($("cp-dyn-qr-enabled")) $("cp-dyn-qr-enabled").checked = s.gate_dyn_qr_enabled !== "0";
+    if ($("cp-dyn-kiosk")) $("cp-dyn-kiosk").checked = s.gate_dyn_qr_kiosk !== "0";
     if ($("cp-static-qr-enabled")) $("cp-static-qr-enabled").checked = s.gate_static_qr_enabled !== "0";
     if ($("cp-anti-passback")) $("cp-anti-passback").checked = s.gate_anti_passback !== "0";
+    if ($("cp-allow-override")) $("cp-allow-override").checked = s.gate_allow_rider_override !== "0";
     if ($("cp-gps-lat")) $("cp-gps-lat").value = s.gate_gps_lat || "";
     if ($("cp-gps-lng")) $("cp-gps-lng").value = s.gate_gps_lng || "";
     if ($("cp-gps-radius")) $("cp-gps-radius").value = s.gate_gps_radius_m || "150";
+    if ($("cp-gps-max-acc")) $("cp-gps-max-acc").value = s.gate_gps_max_accuracy_m || "0";
+    if ($("cp-dyn-interval")) $("cp-dyn-interval").value = s.gate_dyn_interval_sec || "60";
+    if ($("cp-dyn-grace")) {
+      $("cp-dyn-grace").value = s.gate_dyn_grace_steps ?? "1";
+      syncCustomSelect($("cp-dyn-grace"));
+    }
+    if ($("cp-scan-cooldown")) $("cp-scan-cooldown").value = s.gate_scan_cooldown_sec || "0";
+    if ($("cp-default-scan-mode")) {
+      $("cp-default-scan-mode").value = s.gate_default_scan_mode || "AUTO_TOGGLE";
+      syncCustomSelect($("cp-default-scan-mode"));
+    }
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function rotateGateQrSecret() {
+  const ok = await showInAppConfirm({
+    title: "Rotate Dynamic QR Secret?",
+    message: "This will immediately invalidate all currently displayed Dynamic Gate QR codes. Guards will get a fresh QR automatically.",
+    confirmText: "Rotate Secret Now"
+  });
+  if (!ok) return;
+  try {
+    const res = await apiFetch("/api/gate/rotate-secret", { method: "POST" });
+    showToast(res.message || "QR Secret rotated!", "success");
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -6661,19 +6698,27 @@ async function handleSaveGatePolicy(e) {
   const payload = {
     gate_gps_enabled: $("cp-gps-enabled")?.checked ? "1" : "0",
     gate_gps_strict: $("cp-gps-strict")?.checked ? "1" : "0",
+    gate_gps_require_coords: $("cp-gps-require-coords")?.checked ? "1" : "0",
     gate_dyn_qr_enabled: $("cp-dyn-qr-enabled")?.checked ? "1" : "0",
+    gate_dyn_qr_kiosk: $("cp-dyn-kiosk")?.checked ? "1" : "0",
     gate_static_qr_enabled: $("cp-static-qr-enabled")?.checked ? "1" : "0",
     gate_anti_passback: $("cp-anti-passback")?.checked ? "1" : "0",
+    gate_allow_rider_override: $("cp-allow-override")?.checked ? "1" : "0",
     gate_gps_lat: ($("cp-gps-lat")?.value || "").trim(),
     gate_gps_lng: ($("cp-gps-lng")?.value || "").trim(),
-    gate_gps_radius_m: String(Math.min(Math.max(Number($("cp-gps-radius")?.value || 150), 10), 5000))
+    gate_gps_radius_m: String(Math.min(Math.max(Number($("cp-gps-radius")?.value || 150), 5), 10000)),
+    gate_gps_max_accuracy_m: String(Math.min(Math.max(Number($("cp-gps-max-acc")?.value || 0), 0), 5000)),
+    gate_dyn_interval_sec: String(Math.min(Math.max(Number($("cp-dyn-interval")?.value || 60), 10), 3600)),
+    gate_dyn_grace_steps: String(Math.min(Math.max(Number($("cp-dyn-grace")?.value ?? 1), 0), 3)),
+    gate_scan_cooldown_sec: String(Math.min(Math.max(Number($("cp-scan-cooldown")?.value || 0), 0), 3600)),
+    gate_default_scan_mode: $("cp-default-scan-mode")?.value || "AUTO_TOGGLE"
   };
   try {
     await apiFetch("/api/admin/settings", {
       method: "PUT",
       body: JSON.stringify(payload)
     });
-    showToast("GPS Geofence & Gate Policy saved!", "success");
+    showToast("All GPS & Dynamic Gate Policy settings saved!", "success");
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -6784,6 +6829,7 @@ async function handleSaveGatePolicy(e) {
   toggleRiderTorch,
   scanRiderQrFromFile,
   loadGatePolicyAdminSettings,
+  rotateGateQrSecret,
   fillCurrentGpsForGate,
   handleSaveGatePolicy,
   loadStickersStudio,

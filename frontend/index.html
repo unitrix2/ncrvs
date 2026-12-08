@@ -1930,38 +1930,25 @@
             </form>
           </div>
         </div>
-      </div>
-    </div>
 
         <!-- Control Panel Sub-Tab 7: GPS Geofence & Dynamic Gate QR Policy -->
         <div id="cp-pane-gatepolicy" class="cp-pane hidden">
-          <div class="glass-panel" style="max-width:780px;">
+          <div class="glass-panel" style="max-width:860px;">
             <div class="panel-head">
               <div>
-                <h3>GPS Geofence &amp; Rider Self-Scan Policy</h3>
-                <p class="muted-sm">Control 60s Dynamic Gate QR, Static Poster QR, Anti-Passback, and GPS Location enforcement for Rider self-scans.</p>
+                <h3>Super Admin: Dynamic QR, GPS Geofence &amp; Self-Scan Control</h3>
+                <p class="muted-sm">Fine-tune QR rotation seconds, grace window, GPS radius, accuracy filter, cooldown, and anti-passback rules.</p>
               </div>
+              <button type="button" class="btn-ghost-sm" style="color:#f87171;" onclick="rotateGateQrSecret()">Rotate QR Secret Key</button>
             </div>
             <form onsubmit="handleSaveGatePolicy(event)" class="space-y-4">
-              <div class="perm-grid" style="margin-bottom:1rem;">
+              <!-- Section 1: Dynamic & Static Gate QR Controls -->
+              <h4 style="margin:0 0 0.5rem;font-size:0.85rem;color:var(--emerald);text-transform:uppercase;letter-spacing:0.04em;">1. Dynamic &amp; Static Gate QR Controls</h4>
+              <div class="perm-grid" style="margin-bottom:0.85rem;">
                 <label class="perm-item">
                   <div>
-                    <strong>Enable GPS Geofence Check</strong>
-                    <span>Verify Rider GPS coordinates against Gate Lat/Lng during self-scan</span>
-                  </div>
-                  <input type="checkbox" id="cp-gps-enabled" class="perm-switch" />
-                </label>
-                <label class="perm-item">
-                  <div>
-                    <strong>Strict Block Outside Gate Radius</strong>
-                    <span>ON = Block outside radius; OFF = Allow with distance warning in logs</span>
-                  </div>
-                  <input type="checkbox" id="cp-gps-strict" class="perm-switch" />
-                </label>
-                <label class="perm-item">
-                  <div>
-                    <strong>Allow 60s Dynamic Gate Cabin QR</strong>
-                    <span>Enable rotating HMAC-signed QR on Guard Cabin monitor</span>
+                    <strong>Allow Dynamic Gate Cabin QR</strong>
+                    <span>Enable auto-rotating HMAC-signed QR on Guard Cabin screen</span>
                   </div>
                   <input type="checkbox" id="cp-dyn-qr-enabled" class="perm-switch" checked />
                 </label>
@@ -1974,14 +1961,64 @@
                 </label>
                 <label class="perm-item">
                   <div>
-                    <strong>Anti-Passback Protection</strong>
-                    <span>Block duplicate ENTRY when already inside, or EXIT when outside</span>
+                    <strong>Allow Guard Fullscreen Kiosk Mode</strong>
+                    <span>Allow Guard to open Dynamic Gate QR in fullscreen monitor mode</span>
                   </div>
-                  <input type="checkbox" id="cp-anti-passback" class="perm-switch" checked />
+                  <input type="checkbox" id="cp-dyn-kiosk" class="perm-switch" checked />
                 </label>
               </div>
 
-              <div class="grid-3" style="gap:0.65rem;margin-bottom:0.85rem;">
+              <div class="grid-2" style="gap:0.65rem;margin-bottom:1.1rem;">
+                <div class="field" style="margin:0;">
+                  <label for="cp-dyn-interval">Dynamic QR Refresh Time (Seconds: 10–3600)</label>
+                  <div class="input-wrap no-icon"><input id="cp-dyn-interval" type="number" min="10" max="3600" value="60" /></div>
+                  <div style="display:flex;gap:0.35rem;flex-wrap:wrap;margin-top:0.4rem;">
+                    <button type="button" class="btn-ghost-sm" onclick="document.getElementById('cp-dyn-interval').value=15">15s</button>
+                    <button type="button" class="btn-ghost-sm" onclick="document.getElementById('cp-dyn-interval').value=30">30s</button>
+                    <button type="button" class="btn-ghost-sm" onclick="document.getElementById('cp-dyn-interval').value=60">60s</button>
+                    <button type="button" class="btn-ghost-sm" onclick="document.getElementById('cp-dyn-interval').value=120">2m</button>
+                    <button type="button" class="btn-ghost-sm" onclick="document.getElementById('cp-dyn-interval').value=300">5m</button>
+                  </div>
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="cp-dyn-grace">Previous QR Grace Window</label>
+                  <div class="input-wrap no-icon">
+                    <select id="cp-dyn-grace">
+                      <option value="0">0 Slots (Strict Current QR Only)</option>
+                      <option value="1" selected>1 Previous Slot (Smooth Boundary)</option>
+                      <option value="2">2 Previous Slots (Lenient)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Section 2: GPS Geofence Controls -->
+              <h4 style="margin:0 0 0.5rem;font-size:0.85rem;color:var(--amber);text-transform:uppercase;letter-spacing:0.04em;">2. GPS Geofence Precision Controls</h4>
+              <div class="perm-grid" style="margin-bottom:0.85rem;">
+                <label class="perm-item">
+                  <div>
+                    <strong>Enable GPS Geofence Check</strong>
+                    <span>Verify Rider GPS coordinates against Gate Lat/Lng during self-scan</span>
+                  </div>
+                  <input type="checkbox" id="cp-gps-enabled" class="perm-switch" />
+                </label>
+                <label class="perm-item">
+                  <div>
+                    <strong>Strict Block Outside Radius</strong>
+                    <span>ON = Block outside radius; OFF = Allow with distance warning in logs</span>
+                  </div>
+                  <input type="checkbox" id="cp-gps-strict" class="perm-switch" />
+                </label>
+                <label class="perm-item">
+                  <div>
+                    <strong>Require GPS Coordinates</strong>
+                    <span>Block self-scan if device denies or fails to send GPS location</span>
+                  </div>
+                  <input type="checkbox" id="cp-gps-require-coords" class="perm-switch" checked />
+                </label>
+              </div>
+
+              <div class="grid-4" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0.65rem;margin-bottom:1.1rem;">
                 <div class="field" style="margin:0;">
                   <label for="cp-gps-lat">Gate Latitude</label>
                   <div class="input-wrap no-icon"><input id="cp-gps-lat" type="number" step="any" placeholder="e.g. 26.4499" /></div>
@@ -1991,18 +2028,60 @@
                   <div class="input-wrap no-icon"><input id="cp-gps-lng" type="number" step="any" placeholder="e.g. 80.3319" /></div>
                 </div>
                 <div class="field" style="margin:0;">
-                  <label for="cp-gps-radius">Allowed Radius (Meters)</label>
-                  <div class="input-wrap no-icon"><input id="cp-gps-radius" type="number" min="10" max="5000" value="150" /></div>
+                  <label for="cp-gps-radius">Allowed Radius (m: 5–10000)</label>
+                  <div class="input-wrap no-icon"><input id="cp-gps-radius" type="number" min="5" max="10000" value="150" /></div>
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="cp-gps-max-acc">Max GPS Accuracy (m, 0=Any)</label>
+                  <div class="input-wrap no-icon"><input id="cp-gps-max-acc" type="number" min="0" max="5000" value="0" /></div>
+                </div>
+              </div>
+
+              <!-- Section 3: Anti-Passback & Cooldown -->
+              <h4 style="margin:0 0 0.5rem;font-size:0.85rem;color:#38bdf8;text-transform:uppercase;letter-spacing:0.04em;">3. Anti-Passback &amp; Cooldown Rules</h4>
+              <div class="perm-grid" style="margin-bottom:0.85rem;">
+                <label class="perm-item">
+                  <div>
+                    <strong>Anti-Passback Protection</strong>
+                    <span>Block duplicate ENTRY when already inside, or EXIT when outside</span>
+                  </div>
+                  <input type="checkbox" id="cp-anti-passback" class="perm-switch" checked />
+                </label>
+                <label class="perm-item">
+                  <div>
+                    <strong>Allow Rider Override on Duplicate</strong>
+                    <span>ON = Rider can confirm override; OFF = Strictly blocked (Guard only)</span>
+                  </div>
+                  <input type="checkbox" id="cp-allow-override" class="perm-switch" checked />
+                </label>
+              </div>
+
+              <div class="grid-2" style="gap:0.65rem;margin-bottom:1rem;">
+                <div class="field" style="margin:0;">
+                  <label for="cp-scan-cooldown">Cooldown Between Scans (Seconds, 0 = Off)</label>
+                  <div class="input-wrap no-icon"><input id="cp-scan-cooldown" type="number" min="0" max="3600" value="0" /></div>
+                </div>
+                <div class="field" style="margin:0;">
+                  <label for="cp-default-scan-mode">Default Rider Scan Action</label>
+                  <div class="input-wrap no-icon">
+                    <select id="cp-default-scan-mode">
+                      <option value="AUTO_TOGGLE" selected>Auto Toggle (IN &harr; OUT)</option>
+                      <option value="ENTRY_FIRST">Always Default ENTRY</option>
+                      <option value="EXIT_FIRST">Always Default EXIT</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
               <div class="modal-actions" style="justify-content:flex-start;gap:0.65rem;flex-wrap:wrap;">
                 <button type="button" class="btn-secondary amber" onclick="fillCurrentGpsForGate()">Use My Current GPS Location</button>
-                <button type="submit" class="btn-primary sm-btn">Save GPS &amp; Gate Policy</button>
+                <button type="submit" class="btn-primary sm-btn">Save All GPS &amp; Gate Policy Settings</button>
               </div>
             </form>
           </div>
         </div>
+      </div>
+    </div>
       </div>
     </div>
   </section>

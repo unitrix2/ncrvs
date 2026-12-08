@@ -140,13 +140,22 @@ async function getGatePolicyMap(db) {
   return {
     gps_enabled: map.gate_gps_enabled === "1",
     gps_strict: map.gate_gps_strict === "1",
+    gps_require_coords: map.gate_gps_require_coords !== "0",
+    gps_max_accuracy_m: Math.min(Math.max(parseInt(map.gate_gps_max_accuracy_m || "0", 10) || 0, 0), 5000),
     gate_lat: gateConfigured ? latNum : null,
     gate_lng: gateConfigured ? lngNum : null,
     gate_configured: gateConfigured,
-    gps_radius_m: Math.min(Math.max(parseInt(map.gate_gps_radius_m || "150", 10) || 150, 10), 5000),
+    gps_radius_m: Math.min(Math.max(parseInt(map.gate_gps_radius_m || "150", 10) || 150, 5), 10000),
     dynamic_qr_enabled: map.gate_dyn_qr_enabled !== "0",
+    dyn_interval_sec: Math.min(Math.max(parseInt(map.gate_dyn_interval_sec || "60", 10) || 60, 10), 3600),
+    dyn_grace_steps: Math.min(Math.max(parseInt(map.gate_dyn_grace_steps ?? "1", 10) || 0, 0), 3),
+    dyn_qr_kiosk: map.gate_dyn_qr_kiosk !== "0",
     static_qr_enabled: map.gate_static_qr_enabled !== "0",
     anti_passback: map.gate_anti_passback !== "0",
+    allow_rider_override: map.gate_allow_rider_override !== "0",
+    scan_cooldown_sec: Math.min(Math.max(parseInt(map.gate_scan_cooldown_sec || "0", 10) || 0, 0), 3600),
+    require_guard_verify: map.gate_require_guard_verify === "1",
+    default_scan_mode: ["AUTO_TOGGLE", "ENTRY_FIRST", "EXIT_FIRST"].includes(map.gate_default_scan_mode) ? map.gate_default_scan_mode : "AUTO_TOGGLE",
     gate_qr_secret: map.gate_qr_secret || ""
   };
 }
@@ -956,15 +965,31 @@ export default {
           policy: {
             gps_enabled: pol.gps_enabled,
             gps_strict: pol.gps_strict,
+            gps_require_coords: pol.gps_require_coords,
+            gps_max_accuracy_m: pol.gps_max_accuracy_m,
             gate_lat: pol.gate_lat,
             gate_lng: pol.gate_lng,
             gate_configured: pol.gate_configured,
             gps_radius_m: pol.gps_radius_m,
             dynamic_qr_enabled: pol.dynamic_qr_enabled,
+            dyn_interval_sec: pol.dyn_interval_sec,
+            dyn_grace_steps: pol.dyn_grace_steps,
+            dyn_qr_kiosk: pol.dyn_qr_kiosk,
             static_qr_enabled: pol.static_qr_enabled,
-            anti_passback: pol.anti_passback
+            anti_passback: pol.anti_passback,
+            allow_rider_override: pol.allow_rider_override,
+            scan_cooldown_sec: pol.scan_cooldown_sec,
+            require_guard_verify: pol.require_guard_verify,
+            default_scan_mode: pol.default_scan_mode
           }
         });
+      }
+
+      if (path === "/api/gate/rotate-secret" && request.method === "POST") {
+        const auth = await requireSuperAdmin(request, env, secret);
+        if (auth.error) return auth.error;
+        await getOrCreateGateQrSecret(env.DB, "");
+        return jsonResponse({ ok: true, message: "Dynamic Gate QR secret rotated! All older QR codes invalidated." });
       }
 
       if (path === "/api/gate/qr-token" && request.method === "GET") {
@@ -980,16 +1005,19 @@ export default {
         }
         const pol = await getGatePolicyMap(env.DB);
         const qrSecret = await getOrCreateGateQrSecret(env.DB, pol.gate_qr_secret);
-        const step = Math.floor(Date.now() / 60000);
+        const intervalSec = pol.dyn_interval_sec;
+        const step = Math.floor(Date.now() / (intervalSec * 1000));
         const sig = await computeGateHmacHex(qrSecret, `NCRVS-GATE|${step}`);
-        const secLeft = 60 - (Math.floor(Date.now() / 1000) % 60);
+        const secLeft = intervalSec - (Math.floor(Date.now() / 1000) % intervalSec);
         return jsonResponse({
           ok: true,
           payload: `NCRVS-GATE-DYN|${step}|${sig}`,
           step,
+          interval_sec: intervalSec,
           expires_in_sec: secLeft,
           dynamic_enabled: pol.dynamic_qr_enabled,
-          static_enabled: pol.static_qr_enabled
+          static_enabled: pol.static_qr_enabled,
+          kiosk_enabled: pol.dyn_qr_kiosk
         });
       }
 
@@ -1050,13 +1078,19 @@ export default {
           policy: {
             gps_enabled: pol.gps_enabled,
             gps_strict: pol.gps_strict,
+            gps_require_coords: pol.gps_require_coords,
+            gps_max_accuracy_m: pol.gps_max_accuracy_m,
             gate_lat: pol.gate_lat,
             gate_lng: pol.gate_lng,
             gate_configured: pol.gate_configured,
             gps_radius_m: pol.gps_radius_m,
             dynamic_qr_enabled: pol.dynamic_qr_enabled,
+            dyn_interval_sec: pol.dyn_interval_sec,
             static_qr_enabled: pol.static_qr_enabled,
-            anti_passback: pol.anti_passback
+            anti_passback: pol.anti_passback,
+            allow_rider_override: pol.allow_rider_override,
+            scan_cooldown_sec: pol.scan_cooldown_sec,
+            default_scan_mode: pol.default_scan_mode
           }
         });
       }
@@ -1083,12 +1117,12 @@ export default {
           const parts = qrCode.split("|");
           const step = parseInt(parts[1] || "0", 10);
           const sig = String(parts[2] || "").trim().toUpperCase();
-          const curStep = Math.floor(Date.now() / 60000);
+          const curStep = Math.floor(Date.now() / (pol.dyn_interval_sec * 1000));
           const qrSecret = await getOrCreateGateQrSecret(env.DB, pol.gate_qr_secret);
           const prefix = qrCode.startsWith("NCC-KANPUR-DYN|") ? "NCC-GATE|" : "NCRVS-GATE|";
           const expected = await computeGateHmacHex(qrSecret, `${prefix}${step}`);
-          if (!sig || sig !== expected || Math.abs(curStep - step) > 1) {
-            return jsonResponse({ ok: false, error: "Dynamic Gate QR expired or invalid! Please scan the fresh Gate screen QR." }, 403);
+          if (!sig || sig !== expected || Math.abs(curStep - step) > pol.dyn_grace_steps) {
+            return jsonResponse({ ok: false, error: `Dynamic Gate QR expired or invalid! Please scan the fresh Gate screen QR (rotates every ${pol.dyn_interval_sec}s).` }, 403);
           }
           entrySource = "RIDER_SELF_DYNAMIC";
         } else if (["NCRVS-GATE-STATIC", "NCRVS-GATE-STATIC-IN", "NCRVS-GATE-STATIC-OUT", "NCC-KANPUR-STATIC-GATE", "NCC-KANPUR-STATIC-IN", "NCC-KANPUR-STATIC-OUT"].includes(qrCode.toUpperCase())) {
@@ -1122,12 +1156,19 @@ export default {
         let gpsInfo = "GPS Check Off";
         let gpsDistM = null;
         const hasCoords = typeof body.lat === "number" && typeof body.lng === "number" && !Number.isNaN(body.lat) && !Number.isNaN(body.lng);
+        const gpsAcc = typeof body.accuracy === "number" && !Number.isNaN(body.accuracy) ? Math.round(body.accuracy) : null;
         if (pol.gps_enabled && pol.gate_configured) {
           if (!hasCoords) {
-            if (pol.gps_strict) {
+            if (pol.gps_strict || pol.gps_require_coords) {
               return jsonResponse({ ok: false, error: "GPS Location is required at the gate! Enable Location permission and retry." }, 403);
             }
             gpsInfo = "GPS Unavailable (Warned)";
+          } else if (pol.gps_max_accuracy_m > 0 && gpsAcc !== null && gpsAcc > pol.gps_max_accuracy_m) {
+            if (pol.gps_strict) {
+              return jsonResponse({ ok: false, error: `GPS signal too weak (±${gpsAcc}m accuracy; Max allowed: ±${pol.gps_max_accuracy_m}m). Step closer to open sky & retry.` }, 403);
+            }
+            gpsDistM = Math.round(haversineMeters(body.lat, body.lng, pol.gate_lat, pol.gate_lng));
+            gpsInfo = `${gpsDistM}m (±${gpsAcc}m Low Acc)`;
           } else {
             gpsDistM = Math.round(haversineMeters(body.lat, body.lng, pol.gate_lat, pol.gate_lng));
             if (gpsDistM > pol.gps_radius_m) {
@@ -1144,6 +1185,23 @@ export default {
           gpsInfo = `${gpsDistM}m (GPS Check Off)`;
         }
 
+        if (pol.scan_cooldown_sec > 0) {
+          const lastVehLog = await env.DB.prepare(
+            "SELECT id, created_at, exit_time, entry_time FROM gate_logs WHERE upper(vehicle_no) = ? ORDER BY id DESC LIMIT 1"
+          ).bind(vehNo).first();
+          if (lastVehLog) {
+            const refTimeStr = lastVehLog.exit_time || lastVehLog.entry_time || lastVehLog.created_at || "";
+            const refMs = new Date(refTimeStr.replace(" ", "T") + "Z").getTime();
+            if (!Number.isNaN(refMs)) {
+              const elapsedSec = Math.floor((Date.now() - refMs) / 1000);
+              if (elapsedSec >= 0 && elapsedSec < pol.scan_cooldown_sec) {
+                const waitSec = pol.scan_cooldown_sec - elapsedSec;
+                return jsonResponse({ ok: false, error: `Cooldown active! Please wait ${waitSec}s before scanning ${vehNo} again.` }, 429);
+              }
+            }
+          }
+        }
+
         const finalAction = forcedAction || requestedAction;
         if (!["ENTRY", "EXIT"].includes(finalAction)) {
           return jsonResponse({ ok: false, error: "Please select ENTRY or EXIT before scanning." }, 400);
@@ -1153,11 +1211,13 @@ export default {
           "SELECT * FROM gate_logs WHERE upper(vehicle_no) = ? AND movement_type = 'ENTRY' AND exit_time IS NULL ORDER BY id DESC LIMIT 1"
         ).bind(vehNo).first();
 
-        if (pol.anti_passback && !body.override) {
+        const effectiveOverride = !!body.override && pol.allow_rider_override;
+        if (pol.anti_passback && !effectiveOverride) {
           if (finalAction === "ENTRY" && openEntry) {
             return jsonResponse({
               ok: false,
               anti_passback: true,
+              allow_override: pol.allow_rider_override,
               current_state: "ENTRY",
               message: `${vehNo} is already marked INSIDE DEPOT. Duplicate entry blocked (select EXIT to leave).`
             }, 409);
@@ -1166,6 +1226,7 @@ export default {
             return jsonResponse({
               ok: false,
               anti_passback: true,
+              allow_override: pol.allow_rider_override,
               current_state: "EXIT",
               message: `${vehNo} is already marked OUTSIDE DEPOT. Duplicate exit blocked (select ENTRY to enter).`
             }, 409);
