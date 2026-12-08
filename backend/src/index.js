@@ -635,6 +635,58 @@ export default {
           vehicle = await env.DB.prepare(
             "SELECT * FROM vehicles WHERE upper(vehicle_no) = ? LIMIT 1"
           ).bind(vehNo).first();
+
+          if (!vehicle && !decoded && !rawInput.toUpperCase().startsWith("NCRVS:VEH:")) {
+            const cleanQ = rawInput.trim();
+            const compactUpper = cleanQ.replace(/\s+/g, "").toUpperCase();
+            const digitsOnly = cleanQ.replace(/\D/g, "");
+            const textLike = `%${cleanQ.toLowerCase()}%`;
+            const vehLike = `%${compactUpper}%`;
+            const digitLike = digitsOnly.length >= 4 ? `%${digitsOnly}%` : "__no_digits__";
+
+            const { results: matchedRows } = await env.DB.prepare(
+              `SELECT v.*, u.username, u.full_name, u.role, u.designation, u.department, u.firm_id, f.firm_name, u.mobile, u.extra_data_json, u.is_active
+               FROM vehicles v
+               JOIN users u ON v.user_id = u.id
+               LEFT JOIN firms f ON u.firm_id = f.id
+               WHERE upper(v.vehicle_no) LIKE ?
+                  OR lower(u.full_name) LIKE ?
+                  OR lower(u.username) LIKE ?
+                  OR (u.mobile != '' AND u.mobile LIKE ?)
+                  OR (? != '__no_digits__' AND COALESCE(json_extract(u.extra_data_json, '$.aadhaar_no'), '') LIKE ?)
+               ORDER BY v.id DESC
+               LIMIT 15`
+            )
+              .bind(vehLike, textLike, textLike, digitLike, digitLike, digitLike)
+              .all();
+
+            if (!matchedRows || matchedRows.length === 0) {
+              return jsonResponse({ ok: false, error: `No registered vehicle or user found for '${cleanQ}'.` }, 404);
+            }
+            if (matchedRows.length === 1) {
+              vehicle = matchedRows[0];
+            } else {
+              const matches = matchedRows.map((r) => {
+                let ex = {};
+                try { ex = JSON.parse(r.extra_data_json || "{}"); } catch { ex = {}; }
+                return {
+                  vehicle_id: r.id,
+                  vehicle_no: r.vehicle_no,
+                  vehicle_type: r.vehicle_type || "2W",
+                  vehicle_model: r.vehicle_model || "",
+                  category: r.category || "",
+                  pass_status: r.pass_status || "ACTIVE",
+                  full_name: r.full_name || "Unknown",
+                  username: r.username || "",
+                  mobile: r.mobile || "",
+                  dept: r.firm_name || r.department || "",
+                  rider_photo: ex.rider_photo || ""
+                };
+              });
+              return jsonResponse({ ok: true, multiple: true, query: cleanQ, matches });
+            }
+          }
+
           if (!vehicle) {
             return jsonResponse({ ok: false, error: `Vehicle ${vehNo} is not registered in NCRVS.` }, 404);
           }

@@ -787,7 +787,7 @@
             <div class="panel-head">
               <div>
                 <h3>Live QR &amp; Vehicle Scanner</h3>
-                <p class="muted-sm">Use camera QR scan, upload QR image, or enter Vehicle No manually.</p>
+                <p class="muted-sm">Use camera QR scan, upload QR image, or search by Vehicle No, Last 4 Digits, Mobile, Aadhaar, or Name.</p>
               </div>
             </div>
 
@@ -816,7 +816,7 @@
 
             <form onsubmit="handleManualGateLookup(event)" class="gate-manual-form">
               <div class="input-wrap no-icon" style="flex:1;">
-                <input id="gate-manual-input" type="text" class="mono uppercase" placeholder="Enter Vehicle No (e.g. UP78AB1234) or QR Code" oninput="this.value=this.value.toUpperCase()" />
+                <input id="gate-manual-input" type="text" placeholder="Vehicle No, Last 4 Digits, Mobile, Aadhaar, or Name" />
               </div>
               <button type="submit" class="btn-primary sm-btn">Lookup</button>
             </form>

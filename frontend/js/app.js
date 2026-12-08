@@ -4128,6 +4128,40 @@ async function lookupGateVehicle(query, scrollToCard = false) {
   }
   try {
     const res = await apiFetch(`/api/gate/lookup?q=${encodeURIComponent(cleanQuery)}`);
+    if (res.multiple && Array.isArray(res.matches)) {
+      host.classList.remove("hidden");
+      host.innerHTML = `
+        <div class="gate-verify-card gv-reveal-anim">
+          <div class="gv-status-strip ok" style="margin-bottom:0.75rem;">
+            <span class="gv-strip-left">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <strong>${res.matches.length} MATCHES FOR "${esc(res.query || cleanQuery)}"</strong>
+            </span>
+            <span class="muted-sm">Tap a vehicle to verify</span>
+          </div>
+          <div class="gv-match-list">
+            ${res.matches.map((m) => `
+              <button type="button" class="gv-match-item" onclick="lookupGateVehicle('${esc(m.vehicle_no)}', true)">
+                <div class="gv-match-avatar">
+                  ${m.rider_photo ? `<img src="${esc(m.rider_photo)}" alt="Rider" />` : `<span>${esc((m.full_name || "U").charAt(0).toUpperCase())}</span>`}
+                </div>
+                <div class="gv-match-info">
+                  <div class="gv-match-top">
+                    <span class="mono gv-match-veh">${esc(m.vehicle_no)}</span>
+                    <span class="u-role-tag ${m.pass_status === "ACTIVE" ? "rider" : "admin"}">${esc(m.pass_status)}</span>
+                  </div>
+                  <strong>${esc(m.full_name)}</strong>
+                  <small>${esc(m.mobile || m.username || "—")}${m.dept ? ` &bull; ${esc(m.dept)}` : ""}</small>
+                </div>
+                <span class="gv-match-go">&rarr;</span>
+              </button>
+            `).join("")}
+          </div>
+        </div>
+      `;
+      if (scrollToCard) host.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     activeGateLookup = res;
     const v = res.vehicle;
     const o = res.owner;
