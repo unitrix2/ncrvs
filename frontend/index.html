@@ -497,7 +497,7 @@
         <div class="section-header">
           <div>
             <h2>User Registration</h2>
-            <p>Select a User Type to register a new user. Fields &amp; order are controlled by Super Admin.</p>
+            <p>Single unified form for all depot personnel. Only Full Name is mandatory — other details &amp; vehicles can be added anytime.</p>
           </div>
           <div class="header-actions">
             <button type="button" class="btn-secondary" onclick="openRoleModal()">
@@ -512,19 +512,23 @@
         </div>
 
         <!-- User Type Pills -->
-        <div id="reg-role-pills" class="role-pills"></div>
+        <!-- Unified Form Role Selector lives inside the panel -->
 
         <div class="reg-layout">
           <!-- Dynamic Registration Form -->
           <div class="glass-panel">
             <div class="panel-head">
               <div>
-                <h3 id="reg-form-title">Register User</h3>
-                <p id="reg-form-sub" class="muted-sm">Fill in the configured fields below.</p>
+                <h3 id="reg-form-title">Register Depot User</h3>
+                <p id="reg-form-sub" class="muted-sm">Quick-Create: Only Full Name is mandatory — Mobile, Vehicle, Category &amp; other fields are optional.</p>
               </div>
               <button type="button" class="btn-ghost-sm" onclick="renderDynamicRegForm()">Reset</button>
             </div>
 
+            <div class="reg-role-bar">
+              <span class="reg-role-label">Assign Role:</span>
+              <div id="reg-role-pills" class="role-pills compact"></div>
+            </div>
             <form id="dynamic-reg-form" onsubmit="handleCreateUser(event)" novalidate>
               <div id="dynamic-fields-grid" class="dyn-grid"></div>
               <div id="reg-form-error" class="alert-error hidden"></div>

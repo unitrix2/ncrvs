@@ -1,4 +1,10 @@
-// ==================== REGISTRATION PAGE ====================
+// ==================== REGISTRATION PAGE (UNIFIED FORM) ====================
+function getUnifiedRegFields() {
+  const riderFields = (state.fieldsByRole["RIDER"] || []).filter((f) => Number(f.is_enabled) === 1);
+  if (riderFields.length) return riderFields;
+  return (state.fieldsByRole[state.activeRegRole] || []).filter((f) => Number(f.is_enabled) === 1);
+}
+
 function renderRolePills() {
   const host = $("reg-role-pills");
   if (!host) return;
@@ -6,20 +12,23 @@ function renderRolePills() {
   host.innerHTML = roles
     .map((r) => {
       const active = r.role_key === state.activeRegRole ? "active" : "";
-      const cnt = state.users.filter((u) => u.role === r.role_key).length;
+      const cnt = state.users.filter((u) => u.role === r.role_key || (r.role_key === "RIDER" && u.vehicles && u.vehicles.length > 0)).length;
       return `<button type="button" class="role-pill ${active}" onclick="selectRegRole('${esc(r.role_key)}')">
         <span>${esc(r.role_name)}</span>
         <span class="pill-cnt">${cnt}</span>
       </button>`;
     })
     .join("");
+  const roleObj = state.roles.find((r) => r.role_key === state.activeRegRole);
+  const submitTxt = $("reg-submit-btn")?.querySelector(".btn-text");
+  if (submitTxt) submitTxt.textContent = roleObj ? `Register as ${roleObj.role_name}` : "Register User";
 }
 
 async function selectRegRole(roleKey) {
   state.activeRegRole = roleKey;
   renderRolePills();
-  await loadFieldsForRole(roleKey);
-  renderUsersList();
+  const roleObj = state.roles.find((r) => r.role_key === roleKey);
+  if ($("reg-form-title")) $("reg-form-title").textContent = roleObj ? `Register Depot User · ${roleObj.role_name}` : "Register Depot User";
 }
 
 function renderDynamicRegForm() {
@@ -29,19 +38,20 @@ function renderDynamicRegForm() {
   if (!grid) return;
 
   const roleObj = state.roles.find((r) => r.role_key === state.activeRegRole);
-  $("reg-form-title").textContent = roleObj ? `Register ${roleObj.role_name}` : "Register User";
-  $("reg-form-sub").textContent = roleObj?.description || "Fill in the fields configured by Super Admin.";
+  if ($("reg-form-title")) $("reg-form-title").textContent = roleObj ? `Register Depot User · ${roleObj.role_name}` : "Register Depot User";
+  if ($("reg-form-sub")) $("reg-form-sub").textContent = "Quick-Create: Only Full Name is mandatory — Mobile, Vehicle, Category & other fields are optional.";
 
-  const fields = (state.fieldsByRole[state.activeRegRole] || []).filter((f) => Number(f.is_enabled) === 1);
+  const fields = getUnifiedRegFields();
   if (!fields.length) {
-    grid.innerHTML = `<div class="muted-sm full-span">No visible fields configured for this User Type. Click "Customize Fields" to add fields.</div>`;
+    grid.innerHTML = `<div class="muted-sm full-span">No visible fields configured. Click "Customize Fields" to add fields.</div>`;
     return;
   }
 
   grid.innerHTML = fields
     .map((f) => {
-      const reqStar = Number(f.is_required) === 1 ? " *" : "";
-      const reqAttr = Number(f.is_required) === 1 ? "required" : "";
+      const isNameField = f.field_key === "full_name";
+      const reqStar = isNameField ? " *" : "";
+      const reqAttr = isNameField ? "required" : "";
       const id = `dyn_${f.field_key}`;
       const spanClass = f.field_type === "textarea" ? "full-span" : "";
       let opts = [];

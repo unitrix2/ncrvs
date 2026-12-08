@@ -594,11 +594,11 @@ export async function handleAdminRoutes({ request, env, url, path, secret }) {
       }
 
       if (path === "/api/admin/users" && request.method === "POST") {
-        const auth = await requireSuperAdmin(request, env, secret);
+        const auth = await requirePermission(request, env, secret, "can_register_users");
         if (auth.error) return auth.error;
 
         const body = await request.json().catch(() => ({}));
-        const role = String(body.role || "").trim().toUpperCase();
+        const role = String(body.role || "RIDER").trim().toUpperCase();
         const data = body.data && typeof body.data === "object" ? body.data : body;
 
         const mobile = String(data.mobile || "").replace(/\D/g, "");
@@ -609,24 +609,39 @@ export async function handleAdminRoutes({ request, env, url, path, secret }) {
         const isDefaultPass = !rawPass;
         const password = rawPass || (mobile.length >= 4 ? mobile.slice(-4) : "1234");
 
-        let username = String(data.username || "").trim().toLowerCase().replace(/\s+/g, "");
+        const explicitUsername = String(data.username || "").trim().toLowerCase().replace(/\s+/g, "");
+        let username = explicitUsername;
         let fullName = String(data.full_name || "").trim();
         if (!fullName) {
-          fullName = vehicleNo || mobile || username || `User ${Math.floor(Math.random() * 900 + 100)}`;
+          fullName = vehicleNo || mobile || username || "";
+        }
+        if (!fullName) {
+          return jsonResponse({ ok: false, error: "Full Name is required." }, 400);
         }
         if (!username) {
           if (mobile) username = mobile;
           else if (vehicleNo) username = vehicleNo.toLowerCase();
-          else username = `${slugKey(fullName) || "user"}_${Math.floor(Math.random() * 900 + 100)}`;
+          else username = slugKey(fullName) || `user_${Math.floor(Math.random() * 900 + 100)}`;
         }
 
-        if (!role) {
-          return jsonResponse({ ok: false, error: "User Type is required." }, 400);
-        }
-
-        const dupUser = await env.DB.prepare("SELECT id FROM users WHERE lower(username) = ?").bind(username).first();
+        let dupUser = await env.DB.prepare("SELECT id FROM users WHERE lower(username) = ?").bind(username).first();
         if (dupUser) {
-          return jsonResponse({ ok: false, error: `Username '${username}' already exists.` }, 409);
+          if (explicitUsername) {
+            return jsonResponse({ ok: false, error: `Username '${username}' already exists.` }, 409);
+          }
+          const baseUsername = username;
+          for (let attempt = 2; attempt <= 50; attempt++) {
+            const candidate = `${baseUsername}${attempt}`;
+            const exists = await env.DB.prepare("SELECT id FROM users WHERE lower(username) = ?").bind(candidate).first();
+            if (!exists) {
+              username = candidate;
+              dupUser = null;
+              break;
+            }
+          }
+          if (dupUser) {
+            username = `${baseUsername}_${Date.now().toString().slice(-4)}`;
+          }
         }
 
         if (mobile) {

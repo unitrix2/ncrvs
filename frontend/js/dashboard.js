@@ -279,7 +279,7 @@ async function handleSaveSelfRegSettings(e) {
 }
 
 function openBuilderForCurrentRole() {
-  state.activeBuilderRole = state.activeRegRole;
+  state.activeBuilderRole = state.roles.some((r) => r.role_key === "RIDER") ? "RIDER" : state.activeRegRole;
   switchDashTab("builder");
   switchControlPanelTab("fields");
   loadFieldsForRole(state.activeBuilderRole);
@@ -298,11 +298,12 @@ async function loadAdminWorkspace() {
     state.firms = firmsRes.firms || [];
 
     const nonAdminRoles = state.roles.filter((r) => r.role_key !== "SUPER_ADMIN");
+    const defaultRoleKey = nonAdminRoles.some((r) => r.role_key === "RIDER") ? "RIDER" : (nonAdminRoles[0]?.role_key || "RIDER");
     if (nonAdminRoles.length && !nonAdminRoles.some((r) => r.role_key === state.activeRegRole)) {
-      state.activeRegRole = nonAdminRoles[0].role_key;
+      state.activeRegRole = defaultRoleKey;
     }
     if (nonAdminRoles.length && !nonAdminRoles.some((r) => r.role_key === state.activeBuilderRole)) {
-      state.activeBuilderRole = nonAdminRoles[0].role_key;
+      state.activeBuilderRole = defaultRoleKey;
     }
 
     $("stat-roles-count").textContent = nonAdminRoles.length;
@@ -311,9 +312,10 @@ async function loadAdminWorkspace() {
     if ($("sb-users-pill")) $("sb-users-pill").textContent = state.users.length;
 
     await Promise.all([
-      loadFieldsForRole(state.activeRegRole),
+      loadFieldsForRole("RIDER"),
+      state.activeRegRole !== "RIDER" ? loadFieldsForRole(state.activeRegRole) : Promise.resolve(),
       loadFieldsForRole("SELF_REG"),
-      state.activeBuilderRole !== state.activeRegRole && state.activeBuilderRole !== "SELF_REG"
+      state.activeBuilderRole !== "RIDER" && state.activeBuilderRole !== state.activeRegRole && state.activeBuilderRole !== "SELF_REG"
         ? loadFieldsForRole(state.activeBuilderRole)
         : Promise.resolve()
     ]);
@@ -337,6 +339,6 @@ async function loadFieldsForRole(roleKey) {
   if (!roleKey) return;
   const res = await apiFetch(`/api/admin/roles/${encodeURIComponent(roleKey)}/fields`);
   state.fieldsByRole[roleKey] = res.fields || [];
-  if (roleKey === state.activeRegRole) renderDynamicRegForm();
+  if (roleKey === "RIDER" || roleKey === state.activeRegRole) renderDynamicRegForm();
   if (roleKey === state.activeBuilderRole) renderBuilderFields();
 }

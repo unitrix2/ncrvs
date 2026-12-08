@@ -143,8 +143,8 @@ const state = {
     vehicle_types: ["2W", "4W", "EV", "Commercial"]
   },
   masterTaxonomy: JSON.parse(JSON.stringify(DEFAULT_MASTER_TAXONOMY_CLIENT)),
-  activeRegRole: "GUARD",
-  activeBuilderRole: "GUARD",
+  activeRegRole: "RIDER",
+  activeBuilderRole: "RIDER",
   fieldsByRole: {},
   users: []
 };

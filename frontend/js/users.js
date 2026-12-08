@@ -65,20 +65,22 @@ async function handleCreateUser(e) {
   const errEl = $("reg-form-error");
   errEl.classList.add("hidden");
 
-  const isSuperAdmin = state.user?.role === "SUPER_ADMIN";
-  const fields = (state.fieldsByRole[state.activeRegRole] || []).filter((f) => Number(f.is_enabled) === 1);
+  const grid = $("dynamic-fields-grid");
+  const fields = typeof getUnifiedRegFields === "function"
+    ? getUnifiedRegFields()
+    : (state.fieldsByRole[state.activeRegRole] || []).filter((f) => Number(f.is_enabled) === 1);
   const payload = {};
   for (const f of fields) {
     const el = $(`dyn_${f.field_key}`);
     if (!el) continue;
     const val = getFieldValue(el);
-    if (!isSuperAdmin && Number(f.is_required) === 1 && !val) {
-      errEl.textContent = `${f.label} is required.`;
+    if (f.field_key === "full_name" && !String(val || "").trim()) {
+      errEl.textContent = "Full Name is required.";
       errEl.classList.remove("hidden");
       el.focus();
       return;
     }
-    if (!isSuperAdmin && f.field_type === "aadhaar" && val && !verifyAadhaarClient(val).valid) {
+    if (f.field_type === "aadhaar" && val && !verifyAadhaarClient(val).valid) {
       errEl.textContent = `Please enter a valid 12-digit ${f.label}.`;
       errEl.classList.remove("hidden");
       el.focus();
@@ -87,10 +89,19 @@ async function handleCreateUser(e) {
     payload[f.field_key] = val;
   }
 
-  grid.querySelectorAll("[data-cascade-field='1']").forEach((el) => {
-    const k = el.dataset.fieldKey;
-    if (k) payload[k] = getFieldValue(el);
-  });
+  if (grid) {
+    grid.querySelectorAll("[data-cascade-field='1']").forEach((el) => {
+      const k = el.dataset.fieldKey;
+      if (k) payload[k] = getFieldValue(el);
+    });
+  }
+
+  if (!String(payload.full_name || "").trim()) {
+    errEl.textContent = "Full Name is required.";
+    errEl.classList.remove("hidden");
+    $("dyn_full_name")?.focus();
+    return;
+  }
 
   setLoading("reg-submit-btn", true);
   try {
@@ -126,6 +137,13 @@ function setUsersRoleFilter(roleKey) {
   renderUsersList();
 }
 
+function matchesUserRoleFilter(u, roleKey) {
+  if (!roleKey) return true;
+  if (u.role === roleKey) return true;
+  if (roleKey === "RIDER" && Array.isArray(u.vehicles) && u.vehicles.length > 0) return true;
+  return false;
+}
+
 function renderUsersRoleFilterPills() {
   const host = $("users-role-filter-pills");
   if (!host) return;
@@ -136,7 +154,7 @@ function renderUsersRoleFilterPills() {
   </button>`;
   const roleBtns = roles
     .map((r) => {
-      const cnt = state.users.filter((u) => u.role === r.role_key).length;
+      const cnt = state.users.filter((u) => matchesUserRoleFilter(u, r.role_key)).length;
       return `<button type="button" class="role-pill ${usersFilterRole === r.role_key ? "active" : ""}" onclick="setUsersRoleFilter('${esc(r.role_key)}')">
         <span>${esc(r.role_name)}</span>
         <span class="pill-cnt">${cnt}</span>
@@ -161,7 +179,7 @@ function renderUsersList() {
   if (!host) return;
   const q = ($("users-search")?.value || "").trim().toLowerCase();
   const filtered = state.users.filter((u) => {
-    if (usersFilterRole && u.role !== usersFilterRole) return false;
+    if (usersFilterRole && !matchesUserRoleFilter(u, usersFilterRole)) return false;
     const vehText = (u.vehicles || []).map((v) => v.vehicle_no).join(" ").toLowerCase();
     const matchesSearch = !q ||
       u.full_name.toLowerCase().includes(q) ||
