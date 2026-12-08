@@ -927,8 +927,27 @@ let exitPassesVehicles = [];
 let exitPassesUsers = [];
 let exitPassCanGrant = false;
 let exitPassFilter = "PENDING";
+let exitPassFormMode = "DIRECT";
+
+function setExitPassMode(mode) {
+  exitPassFormMode = (mode === "REQUEST" || !exitPassCanGrant) ? "REQUEST" : "DIRECT";
+  document.querySelectorAll("#ep-mode-bar .cp-tab").forEach((b) => {
+    b.classList.toggle("active", b.dataset.epMode === exitPassFormMode);
+  });
+  const isReq = exitPassFormMode === "REQUEST";
+  $("ep-approver-wrap")?.classList.toggle("hidden", !isReq);
+  if ($("ep-form-title")) {
+    $("ep-form-title").textContent = isReq ? "Request Gate Exit Permission" : "Grant Gate Exit Pass Immediately";
+  }
+  if ($("ep-remarks-lbl")) {
+    $("ep-remarks-lbl").textContent = isReq ? "Reason for Going Out" : "Approver Remarks (Shown to Guard)";
+  }
+  const submitTxt = $("ep-submit-btn")?.querySelector(".btn-text");
+  if (submitTxt) submitTxt.textContent = isReq ? "Send Exit Permission Request" : "Grant Exit Pass Immediately";
+}
 
 function openRiderExitRequest() {
+  exitPassFormMode = "REQUEST";
   switchDashTab("exit-passes");
 }
 
@@ -958,11 +977,9 @@ async function loadExitPasses() {
     const pendingCnt = exitPassesCache.filter((p) => p.status === "PENDING").length;
     if ($("sb-exit-passes-pill")) $("sb-exit-passes-pill").textContent = pendingCnt;
 
-    if ($("ep-form-title")) {
-      $("ep-form-title").textContent = exitPassCanGrant ? "Grant Exit Pass / Review Requests" : "Request Gate Exit Pass";
-    }
-    const submitTxt = $("ep-submit-btn")?.querySelector(".btn-text");
-    if (submitTxt) submitTxt.textContent = exitPassCanGrant ? "Grant Exit Pass Immediately" : "Submit Exit Request";
+    $("ep-mode-bar")?.classList.toggle("hidden", !exitPassCanGrant);
+    if (!exitPassCanGrant) exitPassFormMode = "REQUEST";
+    setExitPassMode(exitPassFormMode);
 
     const vSel = $("ep-vehicle-no");
     if (vSel) {
@@ -983,6 +1000,16 @@ async function loadExitPasses() {
       syncCustomSelect(uSel);
     }
 
+    const apSel = $("ep-target-approver");
+    if (apSel) {
+      const approvers = exitPassesUsers.filter((u) => u.role === "SUPERVISOR" || u.role === "ADMIN" || /sse|je|incharge|supervisor/i.test(u.designation || ""));
+      const list = approvers.length ? approvers : exitPassesUsers;
+      apSel.innerHTML = `<option value="">Any Authorized SSE / JE / Admin</option>` + list.map((u) =>
+        `<option value="${esc(u.full_name)}">${esc(u.full_name)}${u.designation ? ` (${esc(u.designation)})` : ""}</option>`
+      ).join("");
+      syncCustomSelect(apSel);
+    }
+
     onExitDriverModeChange();
     renderExitPassesList();
   } catch (err) {
@@ -998,11 +1025,17 @@ async function handleSubmitExitPass(e) {
   const driver_name = ($("ep-driver-name")?.value || "").trim();
   const driver_mobile = ($("ep-driver-mobile")?.value || "").trim();
   const textVal = ($("ep-remarks")?.value || "").trim();
+  const targetApprover = ($("ep-target-approver")?.value || "").trim();
+  const isDirect = exitPassCanGrant && exitPassFormMode === "DIRECT";
 
   if (!vehicle_no) {
     showToast("Please select a vehicle.", "error");
     return;
   }
+  const reqReason = !isDirect && targetApprover
+    ? `${textVal ? textVal + " " : ""}(To: ${targetApprover})`.trim()
+    : textVal;
+
   try {
     const res = await apiFetch("/api/gate/exit-passes", {
       method: "POST",
@@ -1012,9 +1045,9 @@ async function handleSubmitExitPass(e) {
         authorized_rider_id,
         driver_name,
         driver_mobile,
-        reason: exitPassCanGrant ? "" : textVal,
-        approver_remarks: exitPassCanGrant ? textVal : "",
-        direct: exitPassCanGrant
+        reason: isDirect ? "" : reqReason,
+        approver_remarks: isDirect ? textVal : "",
+        direct: isDirect
       })
     });
     showToast(res.message || "Exit pass saved!", "success");

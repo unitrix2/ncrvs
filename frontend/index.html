@@ -1321,10 +1321,14 @@
             </div>
 
             <div class="glass-panel reg-form-card" style="margin-bottom:1.25rem;">
-              <div class="panel-head">
+              <div class="panel-head" style="flex-wrap:wrap;gap:0.65rem;">
                 <div>
                   <h3 id="ep-form-title">Issue / Request Gate Exit Pass</h3>
                   <p id="ep-form-sub" class="muted-sm">Supports own vehicle or lending your vehicle to another staff / helper.</p>
+                </div>
+                <div class="cp-subtabs hidden" id="ep-mode-bar">
+                  <button type="button" class="cp-tab active" data-ep-mode="DIRECT" onclick="setExitPassMode('DIRECT')">Grant Direct Pass</button>
+                  <button type="button" class="cp-tab" data-ep-mode="REQUEST" onclick="setExitPassMode('REQUEST')">Request Permission</button>
                 </div>
               </div>
               <form id="exit-pass-form" onsubmit="handleSubmitExitPass(event)">
@@ -1361,6 +1365,12 @@
                     <label for="ep-driver-mobile">Driver Mobile (Optional)</label>
                     <div class="input-wrap no-icon">
                       <input id="ep-driver-mobile" type="tel" maxlength="10" placeholder="10-digit mobile" />
+                    </div>
+                  </div>
+                  <div class="field hidden" id="ep-approver-wrap">
+                    <label for="ep-target-approver">Request Permission From (SSE / JE / Admin)</label>
+                    <div class="input-wrap no-icon">
+                      <select id="ep-target-approver"></select>
                     </div>
                   </div>
                   <div class="field full-span">
@@ -2017,18 +2027,41 @@
                       </div>
                     </div>
                     <div style="display:flex;flex-direction:column;gap:0.5rem;margin-bottom:0.65rem;">
-                      <div class="input-wrap no-icon">
-                        <select id="stk-cat-filter" onchange="selectStickersByCategory(this.value)">
-                          <option value="">Pick Category...</option>
-                        </select>
+                      <div class="grid-2" style="gap:0.45rem;">
+                        <div class="input-wrap no-icon">
+                          <select id="stk-cat-filter" onchange="renderStickerVehiclePicker()">
+                            <option value="">All Categories</option>
+                          </select>
+                        </div>
+                        <div class="input-wrap no-icon">
+                          <select id="stk-dept-filter" onchange="renderStickerVehiclePicker()">
+                            <option value="">All Firms / Depts</option>
+                          </select>
+                        </div>
+                        <div class="input-wrap no-icon">
+                          <select id="stk-desig-filter" onchange="renderStickerVehiclePicker()">
+                            <option value="">All Designations</option>
+                          </select>
+                        </div>
+                        <div class="input-wrap no-icon">
+                          <select id="stk-role-filter" onchange="renderStickerVehiclePicker()">
+                            <option value="">All Roles</option>
+                          </select>
+                        </div>
                       </div>
                       <div class="search-box">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                           <circle cx="11" cy="11" r="8" />
                           <line x1="21" y1="21" x2="16.65" y2="16.65" />
                         </svg>
-                        <input id="stk-search" type="text" placeholder="Filter vehicle, rider, firm..."
+                        <input id="stk-search" type="text" placeholder="Individual search: Name, Vehicle No, Mobile..."
                           oninput="renderStickerVehiclePicker()" />
+                      </div>
+                      <div style="display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center;">
+                        <button type="button" class="btn-secondary emerald" style="padding:0.32rem 0.65rem;font-size:0.73rem;"
+                          onclick="selectFilteredStickers(true)">Select Filtered (<span id="stk-filtered-count">0</span>)</button>
+                        <button type="button" class="btn-ghost-sm" onclick="selectFilteredStickers(false)">Deselect Filtered</button>
+                        <button type="button" class="btn-ghost-sm" onclick="resetStickerFilters()">Reset Filters</button>
                       </div>
                     </div>
                     <div id="stk-vehicle-list" class="stk-vehicle-pills-wrap"></div>

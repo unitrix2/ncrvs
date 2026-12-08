@@ -563,7 +563,11 @@ async function loadStickersStudio() {
           user_id: u.id,
           username: u.username || "",
           full_name: u.full_name || "Rider",
+          role: u.role || "RIDER",
+          role_name: getFriendlyRoleName(u.role),
           designation: u.designation || "",
+          department: u.department || "",
+          firm_name: u.firm_name || "",
           dl_no: v.dl_no || extra.dl_no || "",
           mobile: u.mobile || "",
           aadhaar_no: extra.aadhaar_no || "",
@@ -584,8 +588,26 @@ async function loadStickersStudio() {
     const catSel = $("stk-cat-filter");
     if (catSel) {
       const cats = getMasterStickerCategories();
-      catSel.innerHTML = `<option value="">Pick Category...</option>` + cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+      catSel.innerHTML = `<option value="">All Categories</option>` + cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
       syncCustomSelect(catSel);
+    }
+    const deptSel = $("stk-dept-filter");
+    if (deptSel) {
+      const depts = Array.from(new Set(list.map((i) => i.firm_name || i.department).filter(Boolean))).sort();
+      deptSel.innerHTML = `<option value="">All Firms / Depts</option>` + depts.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
+      syncCustomSelect(deptSel);
+    }
+    const desigSel = $("stk-desig-filter");
+    if (desigSel) {
+      const desigs = Array.from(new Set(list.map((i) => i.designation).filter(Boolean))).sort();
+      desigSel.innerHTML = `<option value="">All Designations</option>` + desigs.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
+      syncCustomSelect(desigSel);
+    }
+    const roleSel = $("stk-role-filter");
+    if (roleSel) {
+      const roles = Array.from(new Set(list.map((i) => i.role_name).filter(Boolean))).sort();
+      roleSel.innerHTML = `<option value="">All Roles</option>` + roles.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join("");
+      syncCustomSelect(roleSel);
     }
     renderCategorySwatches();
     renderStickerVehiclePicker();
@@ -884,20 +906,40 @@ function getSelectedStickerItems() {
   return stickerVehiclesCache.filter((i) => selectedStickerVehNos.has(i.vehicle_no));
 }
 
+function getFilteredStickerItems() {
+  const cat = ($("stk-cat-filter")?.value || "").trim().toLowerCase();
+  const dept = ($("stk-dept-filter")?.value || "").trim().toLowerCase();
+  const desig = ($("stk-desig-filter")?.value || "").trim().toLowerCase();
+  const role = ($("stk-role-filter")?.value || "").trim().toLowerCase();
+  const q = ($("stk-search")?.value || "").trim().toLowerCase();
+
+  return stickerVehiclesCache.filter((item) => {
+    if (cat && (item.category || "").toLowerCase() !== cat) return false;
+    if (dept && ((item.firm_name || item.department || "").toLowerCase() !== dept)) return false;
+    if (desig && (item.designation || "").toLowerCase() !== desig) return false;
+    if (role && (item.role_name || "").toLowerCase() !== role) return false;
+    if (q) {
+      const hit = item.vehicle_no.toLowerCase().includes(q) ||
+        item.full_name.toLowerCase().includes(q) ||
+        item.dept.toLowerCase().includes(q) ||
+        item.designation.toLowerCase().includes(q) ||
+        (item.mobile || "").includes(q) ||
+        item.category.toLowerCase().includes(q);
+      if (!hit) return false;
+    }
+    return true;
+  });
+}
+
 function renderStickerVehiclePicker() {
   const host = $("stk-vehicle-list");
   if (!host) return;
-  const q = ($("stk-search")?.value || "").trim().toLowerCase();
-  const filtered = stickerVehiclesCache.filter((item) => !q ||
-    item.vehicle_no.toLowerCase().includes(q) ||
-    item.full_name.toLowerCase().includes(q) ||
-    item.dept.toLowerCase().includes(q) ||
-    item.category.toLowerCase().includes(q)
-  );
+  const filtered = getFilteredStickerItems();
+  if ($("stk-filtered-count")) $("stk-filtered-count").textContent = filtered.length;
   if ($("stk-sel-count")) $("stk-sel-count").textContent = selectedStickerVehNos.size;
   if ($("dl-zip-count")) $("dl-zip-count").textContent = selectedStickerVehNos.size;
   if (!filtered.length) {
-    host.innerHTML = `<div class="muted-sm">No registered vehicles found.</div>`;
+    host.innerHTML = `<div class="muted-sm">No vehicles match current filters.</div>`;
     return;
   }
   host.innerHTML = filtered.map((item) => {
@@ -908,10 +950,32 @@ function renderStickerVehiclePicker() {
       <span class="stk-cat-dot" style="background:${esc(col)};"></span>
       <div class="stk-veh-meta">
         <strong class="mono">${esc(item.vehicle_no)}</strong> <span>(${esc(item.vehicle_type)} &bull; ${esc(item.category)})</span>
-        <div class="muted-sm">${esc(item.full_name)} &bull; ${esc(item.dept)}</div>
+        <div class="muted-sm">${esc(item.full_name)}${item.designation ? ` (${esc(item.designation)})` : ""} &bull; ${esc(item.dept)}</div>
       </div>
     </label>`;
   }).join("");
+}
+
+function selectFilteredStickers(select = true) {
+  const filtered = getFilteredStickerItems();
+  if (select) {
+    selectedStickerVehNos.clear();
+    filtered.forEach((i) => selectedStickerVehNos.add(i.vehicle_no));
+  } else {
+    filtered.forEach((i) => selectedStickerVehNos.delete(i.vehicle_no));
+  }
+  renderStickerVehiclePicker();
+  if (activeStickerPane === "sheet") renderBigSheetPreview();
+  else updateStickerPreview();
+}
+
+function resetStickerFilters() {
+  ["stk-cat-filter", "stk-dept-filter", "stk-desig-filter", "stk-role-filter"].forEach((id) => {
+    const el = $(id);
+    if (el) { el.value = ""; syncCustomSelect(el); }
+  });
+  if ($("stk-search")) $("stk-search").value = "";
+  renderStickerVehiclePicker();
 }
 
 function toggleStickerVehicle(vehNo, checked) {
