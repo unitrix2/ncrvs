@@ -221,11 +221,12 @@ function showDashboard(user) {
   if (canReports) bootJobs.push(loadReportExportSettings());
   if (canGateControl) bootJobs.push(loadGateDashboard());
 
+  const defaultTab = perms.default_tab || (user.role === "GUARD" ? "gate" : "");
   if (savedTab && savedBtn && !savedBtn.classList.contains("hidden")) {
     switchDashTab(savedTab);
-  } else if (perms.default_tab) {
-    const defBtn = document.querySelector(`.sb-item[data-tab="${perms.default_tab}"]`);
-    if (defBtn && !defBtn.classList.contains("hidden")) switchDashTab(perms.default_tab);
+  } else if (defaultTab) {
+    const defBtn = document.querySelector(`.sb-item[data-tab="${defaultTab}"]`);
+    if (defBtn && !defBtn.classList.contains("hidden")) switchDashTab(defaultTab);
     else {
       const firstVis = document.querySelector(".sb-item[data-tab]:not(.hidden)");
       if (firstVis?.dataset?.tab) switchDashTab(firstVis.dataset.tab);
@@ -1747,6 +1748,7 @@ async function handleSignIn(e) {
       localStorage.removeItem(TOKEN_KEY);
     }
 
+    localStorage.removeItem("ncrvs_active_tab");
     showToast(`Welcome, ${data.user.full_name}!`, "success");
     showDashboard(data.user);
   } catch (err) {
