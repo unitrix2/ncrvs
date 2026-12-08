@@ -2541,7 +2541,18 @@ async function loadPublicDigitalPass(vehNo) {
     if (p.mobile) rows.push(["Mobile", p.mobile]);
     if (p.dl_no) rows.push(["DL No", p.dl_no]);
     if (p.aadhaar_no) rows.push(["Aadhaar", p.aadhaar_no]);
+    if (Array.isArray(p.extra_fields)) {
+      for (const ef of p.extra_fields) {
+        if (ef?.label && ef?.value) rows.push([ef.label, ef.value]);
+      }
+    }
     if (p.entry_time) rows.push(["Last Entry (IST)", formatIST(p.entry_time)]);
+
+    const extraPhotosHtml = Array.isArray(p.extra_photos)
+      ? p.extra_photos.map((ep) => `<div class="pub-photo-box" onclick="openPhotoLightbox('${esc(ep.value)}', '${esc(ep.label)}')">
+            <img src="${esc(ep.value)}" alt="${esc(ep.label)}" /><span>${esc(ep.label)}</span>
+          </div>`).join("")
+      : "";
 
     host.innerHTML = `
       <div class="glass-panel pub-pass-card">
@@ -2560,6 +2571,7 @@ async function loadPublicDigitalPass(vehNo) {
           ${p.vehicle_photo ? `<div class="pub-photo-box" onclick="openPhotoLightbox('${esc(p.vehicle_photo)}', '${esc(p.vehicle_no)} - Vehicle Photo')">
             <img src="${esc(p.vehicle_photo)}" alt="Vehicle" /><span>Vehicle Photo</span>
           </div>` : ""}
+          ${extraPhotosHtml}
         </div>
 
         <div class="pub-pass-hero">
@@ -4412,6 +4424,120 @@ function updateCatColorText(cat, part, inputEl) {
   updateCatColor(cat, part, parsed);
 }
 
+const DIGITAL_PASS_BASE_CATALOG = [
+  { key: "rider_photo", label: "Rider Photo" },
+  { key: "vehicle_photo", label: "Vehicle Photo" },
+  { key: "full_name", label: "Rider Name" },
+  { key: "vehicle_no", label: "Vehicle No" },
+  { key: "vehicle_type", label: "Type & Model" },
+  { key: "category", label: "Category" },
+  { key: "dept", label: "Dept / Firm" },
+  { key: "designation", label: "Designation" },
+  { key: "mobile", label: "Mobile No" },
+  { key: "dl_no", label: "DL No" },
+  { key: "pass_status", label: "Pass Status" },
+  { key: "inside_status", label: "Inside / Outside" },
+  { key: "username", label: "Login Username" }
+];
+const DIGITAL_PASS_DEFAULT_SET = new Set([
+  "rider_photo", "vehicle_photo", "full_name", "vehicle_no", "vehicle_type",
+  "category", "dept", "pass_status", "inside_status"
+]);
+let savedDigitalPassFields = null;
+let savedPrintedExtraFields = [];
+let savedQrExtraFields = [];
+
+function getDigitalPassFieldChoices() {
+  const seen = new Set(DIGITAL_PASS_BASE_CATALOG.map((f) => f.key));
+  const list = [...DIGITAL_PASS_BASE_CATALOG];
+  const skipKeys = new Set(["department", "firm_id", "password", "approver_id", "aadhaar_no"]);
+  const labelMap = getDynamicFieldLabelMap();
+  for (const [k, lbl] of Object.entries(labelMap)) {
+    if (!seen.has(k) && !skipKeys.has(k)) {
+      seen.add(k);
+      list.push({ key: k, label: lbl });
+    }
+  }
+  return list;
+}
+
+function renderDigitalPassFieldsSelector(selectedArr = savedDigitalPassFields) {
+  const grid = $("dp-fields-grid");
+  if (!grid) return;
+  const choices = getDigitalPassFieldChoices();
+  const selectedSet = Array.isArray(selectedArr) ? new Set(selectedArr) : DIGITAL_PASS_DEFAULT_SET;
+  grid.innerHTML = choices.map((c) => `
+    <label class="exp-field-chk">
+      <input type="checkbox" class="dp-field-cb" value="${esc(c.key)}" ${selectedSet.has(c.key) ? "checked" : ""} onchange="updateDigitalPassCountBadge()" />
+      <span>${esc(c.label)}</span>
+    </label>
+  `).join("");
+  updateDigitalPassCountBadge();
+}
+
+function toggleAllDigitalPassFields(checked) {
+  document.querySelectorAll(".dp-field-cb").forEach((cb) => { cb.checked = checked; });
+  updateDigitalPassCountBadge();
+}
+
+function getStickerExtraFieldChoices() {
+  const covered = new Set([
+    "full_name", "vehicle_no", "vehicle_type", "category", "dept", "department",
+    "firm_id", "mobile", "aadhaar_no", "rider_photo", "vehicle_photo", "password", "approver_id"
+  ]);
+  const photoKeys = new Set();
+  for (const list of Object.values(state.fieldsByRole || {})) {
+    for (const f of list || []) {
+      if (f.field_type === "photo" && f.field_key) photoKeys.add(f.field_key);
+    }
+  }
+  const list = [];
+  const labelMap = getDynamicFieldLabelMap();
+  for (const [k, lbl] of Object.entries(labelMap)) {
+    if (!covered.has(k) && !photoKeys.has(k)) {
+      list.push({ key: k, label: lbl });
+    }
+  }
+  return list;
+}
+
+function renderStickerExtraFieldSelectors(pfSelected = savedPrintedExtraFields, qfSelected = savedQrExtraFields) {
+  const choices = getStickerExtraFieldChoices();
+  const pfSet = new Set(Array.isArray(pfSelected) ? pfSelected : []);
+  const qfSet = new Set(Array.isArray(qfSelected) ? qfSelected : []);
+  const pfGrid = $("pf-dyn-fields-grid");
+  if (pfGrid) {
+    if (choices.length) {
+      pfGrid.classList.remove("hidden");
+      pfGrid.innerHTML = choices.map((c) => `
+        <label class="exp-field-chk">
+          <input type="checkbox" class="pf-extra-cb" value="${esc(c.key)}" data-label="${esc(c.label)}" ${pfSet.has(c.key) ? "checked" : ""} onchange="updateStickerPreview()" />
+          <span>${esc(c.label)}</span>
+        </label>
+      `).join("");
+    } else {
+      pfGrid.classList.add("hidden");
+      pfGrid.innerHTML = "";
+    }
+  }
+  const qfGrid = $("qf-dyn-fields-grid");
+  if (qfGrid) {
+    if (choices.length) {
+      qfGrid.classList.remove("hidden");
+      qfGrid.innerHTML = choices.map((c) => `
+        <label class="exp-field-chk">
+          <input type="checkbox" class="qf-extra-cb" value="${esc(c.key)}" data-label="${esc(c.label)}" ${qfSet.has(c.key) ? "checked" : ""} onchange="updateStickerPreview()" />
+          <span>${esc(c.label)}</span>
+        </label>
+      `).join("");
+    } else {
+      qfGrid.classList.add("hidden");
+      qfGrid.innerHTML = "";
+    }
+  }
+  updateStickerFieldCountBadges();
+}
+
 function updateDigitalPassCountBadge() {
   const cnt = document.querySelectorAll(".dp-field-cb:checked").length + (($("dp-aadhaar")?.value || "HIDDEN") !== "HIDDEN" ? 1 : 0);
   if ($("dp-count-badge")) $("dp-count-badge").textContent = `${cnt} active`;
@@ -4420,14 +4546,16 @@ function updateDigitalPassCountBadge() {
 async function loadStickerPolicyOnce() {
   if (stickerPolicyLoaded) return;
   stickerPolicyLoaded = true;
+  renderDigitalPassFieldsSelector(savedDigitalPassFields);
+  renderStickerExtraFieldSelectors(savedPrintedExtraFields, savedQrExtraFields);
   try {
     const res = await apiFetch("/api/stickers/policy");
     if (res.category_colors && typeof res.category_colors === "object") {
       stickerCatColors = { ...stickerCatColors, ...res.category_colors };
     }
     if (Array.isArray(res.digital_pass_fields)) {
-      const dpSet = new Set(res.digital_pass_fields);
-      document.querySelectorAll(".dp-field-cb").forEach((cb) => { cb.checked = dpSet.has(cb.value); });
+      savedDigitalPassFields = res.digital_pass_fields;
+      renderDigitalPassFieldsSelector(savedDigitalPassFields);
     }
     if (res.digital_pass_aadhaar && $("dp-aadhaar")) {
       $("dp-aadhaar").value = res.digital_pass_aadhaar;
@@ -4464,6 +4592,9 @@ async function loadStickerPolicyOnce() {
       if (p.qrFields && typeof p.qrFields === "object") {
         Object.entries(p.qrFields).forEach(([k, v]) => { if ($(k)) $(k).checked = !!v; });
       }
+      if (Array.isArray(p.printedExtraFields)) savedPrintedExtraFields = p.printedExtraFields;
+      if (Array.isArray(p.qrExtraFields)) savedQrExtraFields = p.qrExtraFields;
+      renderStickerExtraFieldSelectors(savedPrintedExtraFields, savedQrExtraFields);
       if (p.qfAadhaar && $("qf-aadhaar")) $("qf-aadhaar").value = p.qfAadhaar;
       if (p.shPageSize && $("sh-page-size")) $("sh-page-size").value = p.shPageSize;
       if (p.shOrient && $("sh-orient")) $("sh-orient").value = p.shOrient;
@@ -4496,6 +4627,10 @@ async function saveStickerPolicy() {
   pfIds.forEach((id) => { if ($(id)) printedFields[id] = !!$(id).checked; });
   const qrFields = {};
   qfIds.forEach((id) => { if ($(id)) qrFields[id] = !!$(id).checked; });
+  const printedExtraFields = Array.from(document.querySelectorAll(".pf-extra-cb:checked")).map((cb) => cb.value);
+  const qrExtraFields = Array.from(document.querySelectorAll(".qf-extra-cb:checked")).map((cb) => cb.value);
+  savedPrintedExtraFields = printedExtraFields;
+  savedQrExtraFields = qrExtraFields;
 
   const payloadPolicy = {
     colorMode: $("stk-color-mode")?.value || "COLOR",
@@ -4515,8 +4650,10 @@ async function saveStickerPolicy() {
     vehFmt: $("stk-veh-fmt")?.value || "COMPACT",
     headerText: $("stk-header-text")?.value || "NCRVS • KANPUR DEPOT",
     printedFields,
+    printedExtraFields,
     pfAadhaar: $("pf-aadhaar")?.value || "MASKED",
     qrFields,
+    qrExtraFields,
     qfAadhaar: $("qf-aadhaar")?.value || "HIDDEN",
     shPageSize: $("sh-page-size")?.value || "A4",
     shOrient: $("sh-orient")?.value || "P",
@@ -4536,6 +4673,7 @@ async function saveStickerPolicy() {
     elementStyles: stickerElementStyles
   };
   const dpFields = Array.from(document.querySelectorAll(".dp-field-cb:checked")).map((cb) => cb.value);
+  savedDigitalPassFields = dpFields;
   const dpAadhaar = $("dp-aadhaar")?.value || "HIDDEN";
   const dpUrlMode = $("dp-url-mode")?.value || "encrypted";
   try {
@@ -4558,6 +4696,8 @@ async function saveStickerPolicy() {
 async function loadStickersStudio() {
   try {
     await loadStickerPolicyOnce();
+    renderDigitalPassFieldsSelector(savedDigitalPassFields);
+    renderStickerExtraFieldSelectors(savedPrintedExtraFields, savedQrExtraFields);
     const res = await apiFetch("/api/reports/directory");
     const users = res.users || [];
     const list = [];
@@ -4570,14 +4710,19 @@ async function loadStickersStudio() {
           vehicle_id: v.id,
           vehicle_no: v.vehicle_no,
           vehicle_type: v.vehicle_type || "2W",
+          vehicle_model: v.vehicle_model || "",
           category: resolvedCat,
           pass_status: v.pass_status || "ACTIVE",
           user_id: u.id,
+          username: u.username || "",
           full_name: u.full_name || "Rider",
+          designation: u.designation || "",
+          dl_no: v.dl_no || extra.dl_no || "",
           mobile: u.mobile || "",
           aadhaar_no: extra.aadhaar_no || "",
           dept: u.firm_name || u.department || u.designation || "Kanpur Depot",
           rider_photo: extra.rider_photo || "",
+          extra,
           digital_token: v.digital_token || "",
           qr_payload: `NCRVS:VEH:${v.vehicle_no}:U${u.id}`
         });
@@ -4827,6 +4972,14 @@ function buildStickerQrPayload(item) {
   if ($("qf-mobile")?.checked && item.mobile) lines.push(`MOB: ${item.mobile}`);
   const aad = formatStickerAadhaar(item.aadhaar_no, $("qf-aadhaar")?.value || "HIDDEN");
   if (aad) lines.push(`AADHAAR: ${aad}`);
+  document.querySelectorAll(".qf-extra-cb:checked").forEach((cb) => {
+    const k = cb.value;
+    const lbl = (cb.dataset.label || k).toUpperCase();
+    const val = item.extra?.[k] ?? item[k];
+    if (val !== undefined && val !== null && String(val).trim() !== "") {
+      lines.push(`${lbl}: ${String(val).trim()}`);
+    }
+  });
   return lines.join("\n");
 }
 
@@ -4945,8 +5098,12 @@ function toggleStkAccordion(bodyId, triggerBtn) {
 function updateStickerFieldCountBadges() {
   const pfIds = ["pf-header", "pf-bike-id", "pf-veh", "pf-rider", "pf-dept", "pf-cat", "pf-mobile", "pf-photo"];
   const qfIds = ["qf-veh", "qf-rider", "qf-cat", "qf-dept", "qf-mobile"];
-  const pfCnt = pfIds.filter((id) => $(id)?.checked).length + (($("pf-aadhaar")?.value || "HIDDEN") !== "HIDDEN" ? 1 : 0);
-  const qfCnt = qfIds.filter((id) => $(id)?.checked).length + (($("qf-aadhaar")?.value || "HIDDEN") !== "HIDDEN" ? 1 : 0);
+  const pfCnt = pfIds.filter((id) => $(id)?.checked).length
+    + document.querySelectorAll(".pf-extra-cb:checked").length
+    + (($("pf-aadhaar")?.value || "HIDDEN") !== "HIDDEN" ? 1 : 0);
+  const qfCnt = qfIds.filter((id) => $(id)?.checked).length
+    + document.querySelectorAll(".qf-extra-cb:checked").length
+    + (($("qf-aadhaar")?.value || "HIDDEN") !== "HIDDEN" ? 1 : 0);
   if ($("pf-count-badge")) $("pf-count-badge").textContent = `${pfCnt} active`;
   if ($("qf-count-badge")) $("qf-count-badge").textContent = `${qfCnt} active`;
 }
@@ -5045,6 +5202,16 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
   if ($("pf-cat")?.checked && item.category) rawDetLines.push(item.category);
   if ($("pf-mobile")?.checked && !compactRider && item.mobile) rawDetLines.push(`Mob: ${item.mobile}`);
   if (aadPrint && !compactRider) rawDetLines.push(`UID: ${aadPrint}`);
+  if (!compactRider) {
+    document.querySelectorAll(".pf-extra-cb:checked").forEach((cb) => {
+      const k = cb.value;
+      const lbl = cb.dataset.label || k;
+      const val = item.extra?.[k] ?? item[k];
+      if (val !== undefined && val !== null && String(val).trim() !== "") {
+        rawDetLines.push(`${lbl}: ${String(val).trim()}`);
+      }
+    });
+  }
   if (rawDetLines.length) {
     const s = { ...st.details, border: true };
     const detLines = wrapLinesToFit(rawDetLines, s.size_pt || 7, s.bold, s.uppercase, 10);
@@ -5838,6 +6005,7 @@ applyTheme(localStorage.getItem("ncrvs_theme") || "dark");
   toggleStyleCustomizer,
   toggleStkAccordion,
   updateDigitalPassCountBadge,
+  toggleAllDigitalPassFields,
   closePublicPassView,
   applyStickerStylePreset,
   selectStyleTarget,

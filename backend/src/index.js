@@ -316,7 +316,7 @@ export default {
         if (!vehicle) return jsonResponse({ ok: false, error: `No NCRVS pass found.` }, 404);
 
         const owner = await env.DB.prepare(
-          `SELECT u.id, u.full_name, u.role, u.designation, u.department, u.firm_id, f.firm_name, u.mobile, u.extra_data_json, u.is_active
+          `SELECT u.id, u.username, u.full_name, u.role, u.designation, u.department, u.firm_id, f.firm_name, u.mobile, u.extra_data_json, u.is_active
            FROM users u LEFT JOIN firms f ON u.firm_id = f.id WHERE u.id = ?`
         ).bind(vehicle.user_id).first();
 
@@ -342,8 +342,45 @@ export default {
         if (rawAad && aadMode === "FULL") aadhaarVal = rawAad;
         else if (rawAad && aadMode === "MASKED") aadhaarVal = rawAad.length >= 4 ? `XXXX-XXXX-${rawAad.slice(-4)}` : "XXXX-XXXX";
 
+        const { results: formFieldRows } = await env.DB.prepare(
+          "SELECT field_key, label, field_type FROM form_fields ORDER BY sort_order ASC, id ASC"
+        ).all();
+        const fieldMetaMap = new Map();
+        for (const ff of formFieldRows || []) {
+          if (ff.field_key && !fieldMetaMap.has(ff.field_key)) {
+            fieldMetaMap.set(ff.field_key, { label: ff.label || ff.field_key, field_type: ff.field_type || "text" });
+          }
+        }
+
+        const handledKeys = new Set([
+          "rider_photo", "vehicle_photo", "full_name", "vehicle_no", "vehicle_type",
+          "category", "dept", "department", "firm_id", "designation", "mobile",
+          "dl_no", "pass_status", "inside_status", "aadhaar_no", "password", "approver_id"
+        ]);
+        const extraFields = [];
+        const extraPhotos = [];
+        for (const key of allowed) {
+          if (handledKeys.has(key) || String(key).startsWith("_")) continue;
+          let val = extra[key];
+          if (val === undefined || val === null || String(val).trim() === "") {
+            if (key === "username") val = owner?.username;
+            else if (key === "role") val = owner?.role;
+            else if (key === "vehicle_model") val = vehicle.vehicle_model;
+            else if (vehicle[key] !== undefined) val = vehicle[key];
+          }
+          if (val === undefined || val === null || String(val).trim() === "") continue;
+          const strVal = String(val).trim();
+          const meta = fieldMetaMap.get(key) || {};
+          const label = meta.label || key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+          if (meta.field_type === "photo" || strVal.startsWith("data:image/")) {
+            extraPhotos.push({ key, label, value: strVal });
+          } else {
+            extraFields.push({ key, label, value: strVal });
+          }
+        }
+
         const passData = {
-          vehicle_no: vehicle.vehicle_no,
+          vehicle_no: allowSet.has("vehicle_no") ? vehicle.vehicle_no : "",
           pass_status: allowSet.has("pass_status") ? (vehicle.pass_status || "ACTIVE") : undefined,
           vehicle_type: allowSet.has("vehicle_type") ? (vehicle.vehicle_type || "2W") : undefined,
           vehicle_model: allowSet.has("vehicle_type") ? (vehicle.vehicle_model || "") : undefined,
@@ -359,6 +396,8 @@ export default {
           aadhaar_no: aadhaarVal || undefined,
           inside_status: allowSet.has("inside_status") ? (openEntry ? "INSIDE DEPOT" : "OUTSIDE") : undefined,
           entry_time: (allowSet.has("inside_status") && openEntry) ? openEntry.entry_time : undefined,
+          extra_fields: extraFields.length ? extraFields : undefined,
+          extra_photos: extraPhotos.length ? extraPhotos : undefined,
           user_active: owner ? Number(owner.is_active) === 1 : true
         };
 
@@ -1001,6 +1040,7 @@ export default {
             extraData[k] = String(v).trim();
           }
         }
+        if (isDefaultPass) extraData._must_change_password = 1;
 
         const countRow = await env.DB.prepare("SELECT COUNT(*) as cnt FROM self_registration_requests").first();
         const nextNum = (countRow?.cnt || 0) + 1;
@@ -1120,6 +1160,8 @@ export default {
         if (action === "APPROVE") {
           let extra = {};
           try { extra = JSON.parse(reqRow.extra_data_json || "{}"); } catch { extra = {}; }
+          const mustChangePass = extra._must_change_password ? 1 : 0;
+          if ("_must_change_password" in extra) delete extra._must_change_password;
           const vehNo = String(reqRow.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
           const mobNo = String(reqRow.mobile || "").replace(/\D/g, "");
           const username = mobNo || (vehNo ? vehNo.toLowerCase() : `user_${reqId}`);
@@ -1129,8 +1171,8 @@ export default {
           if (!userId) {
             const roleRow = await env.DB.prepare("SELECT default_permissions_json FROM roles WHERE role_key = 'RIDER'").first();
             const info = await env.DB.prepare(
-              `INSERT INTO users (username, password_hash, full_name, role, designation, department, firm_id, mobile, permissions_json, extra_data_json, is_active, created_by)
-               VALUES (?, ?, ?, 'RIDER', ?, ?, ?, ?, ?, ?, 1, ?)`
+              `INSERT INTO users (username, password_hash, full_name, role, designation, department, firm_id, mobile, permissions_json, extra_data_json, must_change_password, is_active, created_by)
+               VALUES (?, ?, ?, 'RIDER', ?, ?, ?, ?, ?, ?, ?, 1, ?)`
             )
               .bind(
                 username,
@@ -1141,7 +1183,8 @@ export default {
                 reqRow.firm_id || null,
                 reqRow.mobile || "",
                 roleRow?.default_permissions_json || "{}",
-                reqRow.extra_data_json || "{}",
+                JSON.stringify(extra),
+                mustChangePass,
                 u.id
               )
               .run();
@@ -1424,6 +1467,9 @@ export default {
         const role = String(body.role || "").trim().toUpperCase();
         const data = body.data && typeof body.data === "object" ? body.data : body;
 
+        const mobile = String(data.mobile || "").replace(/\D/g, "");
+        const designation = String(data.designation || "").trim();
+        const department = String(data.department || "").trim();
         const vehicleNo = String(data.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
         const rawPass = String(data.password || "").trim();
         const isDefaultPass = !rawPass;

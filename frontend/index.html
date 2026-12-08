@@ -1027,6 +1027,7 @@
                               <label class="exp-field-chk"><input id="pf-mobile" type="checkbox" onchange="updateStickerPreview()" /><span>Mobile</span></label>
                               <label class="exp-field-chk"><input id="pf-photo" type="checkbox" onchange="updateStickerPreview()" /><span>Rider Photo</span></label>
                             </div>
+                            <div id="pf-dyn-fields-grid" class="exp-fields-grid hidden" style="margin-bottom:0.65rem;"></div>
                             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.55rem;">
                               <div class="field" style="margin:0;">
                                 <label for="stk-header-text">Header Text</label>
@@ -1079,6 +1080,7 @@
                               <label class="exp-field-chk"><input id="qf-dept" type="checkbox" checked onchange="updateStickerPreview()" /><span>Dept / Firm</span></label>
                               <label class="exp-field-chk"><input id="qf-mobile" type="checkbox" onchange="updateStickerPreview()" /><span>Mobile</span></label>
                             </div>
+                            <div id="qf-dyn-fields-grid" class="exp-fields-grid hidden" style="margin-bottom:0.65rem;"></div>
                             <div class="field" style="margin:0;max-width:260px;">
                               <label for="qf-aadhaar">Aadhaar Inside QR</label>
                               <div class="input-wrap no-icon">
@@ -1107,20 +1109,14 @@
                             </span>
                           </button>
                           <div id="stk-acc-digitalpass" class="stk-acc-body hidden">
-                            <div class="exp-fields-grid" style="margin-bottom:0.65rem;">
-                              <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="rider_photo" checked onchange="updateDigitalPassCountBadge()" /><span>Rider Photo</span></label>
-                              <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="vehicle_photo" checked onchange="updateDigitalPassCountBadge()" /><span>Vehicle Photo</span></label>
-                              <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="full_name" checked onchange="updateDigitalPassCountBadge()" /><span>Rider Name</span></label>
-                              <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="vehicle_no" checked onchange="updateDigitalPassCountBadge()" /><span>Vehicle No</span></label>
-                              <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="vehicle_type" checked onchange="updateDigitalPassCountBadge()" /><span>Type &amp; Model</span></label>
-                              <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="category" checked onchange="updateDigitalPassCountBadge()" /><span>Category</span></label>
-                              <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="dept" checked onchange="updateDigitalPassCountBadge()" /><span>Dept / Firm</span></label>
-                              <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="designation" onchange="updateDigitalPassCountBadge()" /><span>Designation</span></label>
-                              <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="mobile" onchange="updateDigitalPassCountBadge()" /><span>Mobile No</span></label>
-                              <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="dl_no" onchange="updateDigitalPassCountBadge()" /><span>DL No</span></label>
-                              <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="pass_status" checked onchange="updateDigitalPassCountBadge()" /><span>Pass Status</span></label>
-                              <label class="exp-field-chk"><input type="checkbox" class="dp-field-cb" value="inside_status" checked onchange="updateDigitalPassCountBadge()" /><span>Inside / Outside</span></label>
+                            <div class="flex-between" style="margin-bottom:0.45rem;gap:0.5rem;flex-wrap:wrap;">
+                              <span class="muted-sm">All core &amp; custom Form Builder fields appear here automatically:</span>
+                              <div style="display:flex;gap:0.4rem;">
+                                <button type="button" class="btn-ghost-sm" onclick="toggleAllDigitalPassFields(true)">Select All</button>
+                                <button type="button" class="btn-ghost-sm" onclick="toggleAllDigitalPassFields(false)">Clear All</button>
+                              </div>
                             </div>
+                            <div id="dp-fields-grid" class="exp-fields-grid" style="margin-bottom:0.65rem;"></div>
                             <div class="flex-between" style="flex-wrap:wrap;gap:0.65rem;">
                               <div class="field" style="margin:0;min-width:210px;">
                                 <label for="dp-url-mode">Digital QR URL Format</label>
