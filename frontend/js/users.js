@@ -242,10 +242,6 @@ function renderUsersList() {
               <button type="button" class="tbl-icon-btn" title="Edit User &amp; Password" onclick="openEditUserModal(${u.id})">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
               </button>
-              ${(u.vehicles && u.vehicles.length) ? `<button type="button" class="u-act-btn" onclick="openQrPassModal(${u.id})">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-            QR Pass
-          </button>` : ""}
           ${isMainAdmin ? "" : `<button type="button" class="tbl-icon-btn promote" title="Promote / Change Role" onclick="openPromoteModal(${u.id})">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/></svg>
               </button>
@@ -292,8 +288,9 @@ function renderUsersList() {
       try { permsObj = JSON.parse(u.permissions_json || "{}"); } catch { permsObj = {}; }
       const permCount = permsObj.all ? "All Rights" : `${Object.values(permsObj).filter(Boolean).length} Perms`;
 
+      const shortCardVehType = (t) => (/4-?w/i.test(t) ? "4W" : /comm/i.test(t) ? "CV" : /2-?w/i.test(t) ? "2W" : /ev/i.test(t) ? "EV" : t);
       const vehChipsHtml = vehicles
-        .map((v) => `<span class="veh-chip">${esc(v.vehicle_no)} <small>${esc(v.vehicle_type)}</small><button type="button" class="veh-chip-del" title="Remove vehicle" onclick="deleteExtraVehicle(${v.id}, '${esc(v.vehicle_no)}')">&times;</button></span>`)
+        .map((v) => `<span class="veh-chip" title="${esc(v.vehicle_type)}"><span class="veh-plate-dot"></span><strong>${esc(v.vehicle_no)}</strong><small>${esc(shortCardVehType(v.vehicle_type))}</small><button type="button" class="veh-chip-del" title="Remove vehicle" onclick="deleteExtraVehicle(${v.id}, '${esc(v.vehicle_no)}')">&times;</button></span>`)
         .join("");
       let extra = {};
       try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
@@ -302,18 +299,20 @@ function renderUsersList() {
       const cardAvatarInner = extra.rider_photo
         ? `<img src="${esc(extra.rider_photo)}" alt="${esc(u.full_name)}" class="u-avatar-img" title="Click to enlarge Rider Photo" onclick="openPhotoLightbox('${esc(extra.rider_photo)}', '${esc(u.full_name)} - Rider Photo')" />`
         : esc(u.full_name.charAt(0).toUpperCase());
+      const camSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`;
+      const bikeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="6" rx="2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 11l2-5h10l2 5"/></svg>`;
       const cardPhotoBar = (hasRider || hasVeh)
-        ? `<div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.45rem;">
-            ${hasRider ? `<button type="button" class="ap-photo-chip" onclick="openUserPhotoLightbox(${u.id}, 'rider', '${esc(u.full_name)} - Rider Photo')">${extra.rider_photo ? `<img src="${esc(extra.rider_photo)}" alt="Rider" />` : "&#128247;"}<span>Rider Photo</span></button>` : ""}
-            ${hasVeh ? `<button type="button" class="ap-photo-chip" onclick="openUserPhotoLightbox(${u.id}, 'vehicle', '${esc(u.full_name)} - Vehicle Photo')">${extra.vehicle_photo ? `<img src="${esc(extra.vehicle_photo)}" alt="Vehicle" />` : "&#128661;"}<span>Vehicle Photo</span></button>` : ""}
+        ? `<div class="u-card-photos">
+            ${hasRider ? `<button type="button" class="ap-photo-chip" onclick="openUserPhotoLightbox(${u.id}, 'rider', '${esc(u.full_name)} - Rider Photo')">${extra.rider_photo ? `<img src="${esc(extra.rider_photo)}" alt="Rider" />` : camSvg}<span>Rider Photo</span></button>` : ""}
+            ${hasVeh ? `<button type="button" class="ap-photo-chip" onclick="openUserPhotoLightbox(${u.id}, 'vehicle', '${esc(u.full_name)} - Vehicle Photo')">${extra.vehicle_photo ? `<img src="${esc(extra.vehicle_photo)}" alt="Vehicle" />` : bikeSvg}<span>Vehicle Photo</span></button>` : ""}
           </div>`
         : "";
 
-      return `<article class="u-card">
-        <div>
+      return `<article class="u-card ${roleClass}">
+        <div class="u-card-body">
           <div class="u-card-head">
             <div class="u-card-identity">
-              <div class="u-card-avatar">
+              <div class="u-card-avatar ${roleClass}">
                 ${cardAvatarInner}
                 <span class="u-status-dot ${isActive ? "" : "off"}" title="${isActive ? "Active" : "Disabled"}"></span>
               </div>
@@ -326,55 +325,65 @@ function renderUsersList() {
           </div>
 
           <div class="u-card-meta">
-            <div class="u-meta-item" title="Designation / Department">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-              <span>${esc(u.designation || u.department || "Depot User")}</span>
+            <div class="u-meta-tile" title="Designation / Department">
+              <div class="u-meta-k">Role / Dept</div>
+              <div class="u-meta-v">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                <span>${esc(u.designation || u.department || "Depot User")}</span>
+              </div>
             </div>
-            <div class="u-meta-item" title="Mobile Number">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-              <span class="mono">${esc(u.mobile || "Not set")}</span>
+            <div class="u-meta-tile" title="Mobile Number">
+              <div class="u-meta-k">Mobile</div>
+              <div class="u-meta-v">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                <span class="mono">${esc(u.mobile || "Not set")}</span>
+              </div>
             </div>
-            <div class="u-meta-item" title="Click to reveal password">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
-              <button type="button" class="pass-pill" onclick="toggleShowPass(this, '${esc(u.admin_plain_pass || "1234")}')">&#128273; &bull;&bull;&bull;&bull;</button>
+            <div class="u-meta-tile" title="Click to reveal password">
+              <div class="u-meta-k">Access Pin</div>
+              <div class="u-meta-v">
+                <button type="button" class="pass-pill" onclick="toggleShowPass(this, '${esc(u.admin_plain_pass || "1234")}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg><span>&bull;&bull;&bull;&bull;</span></button>
+              </div>
             </div>
-            <div class="u-meta-item" title="Account Status &amp; Rights">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-              <span>${esc(permCount)} &bull; ${isActive ? "Active" : "Disabled"}</span>
+            <div class="u-meta-tile" title="Account Status &amp; Rights">
+              <div class="u-meta-k">Rights &amp; State</div>
+              <div class="u-meta-v">
+                <span class="u-state-badge ${isActive ? "on" : "off"}">${isActive ? "Active" : "Disabled"}</span>
+                <span class="u-perm-txt">${esc(permCount)}</span>
+              </div>
             </div>
           </div>
 
-          ${(u.vehicles && u.vehicles.length) ? `<button type="button" class="u-act-btn" onclick="openQrPassModal(${u.id})">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-            QR Pass
-          </button>` : ""}
-          ${isMainAdmin ? "" : `<div class="u-card-vehicles">
-            ${vehChipsHtml}
-            <button type="button" class="btn-add-veh" onclick="openVehicleModal(${u.id}, '${esc(u.full_name)}')">+ Add Vehicle</button>
-          </div>${cardPhotoBar}`}
+          ${isMainAdmin ? "" : `<div class="u-card-assets">
+            <div class="u-card-vehicles">
+              ${vehChipsHtml || `<span class="u-no-veh">No vehicle linked</span>`}
+              <button type="button" class="btn-add-veh" onclick="openVehicleModal(${u.id}, '${esc(u.full_name)}')">+ Add Vehicle</button>
+            </div>
+            ${cardPhotoBar}
+          </div>`}
         </div>
 
         <div class="u-card-footer ${isMainAdmin ? "single" : ""}">
           <button type="button" class="u-act-btn" onclick="openEditUserModal(${u.id})">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-            Edit
+            <span>Edit</span>
           </button>
-          ${(u.vehicles && u.vehicles.length) ? `<button type="button" class="u-act-btn" onclick="openQrPassModal(${u.id})">
+          ${(u.vehicles && u.vehicles.length) ? `<button type="button" class="u-act-btn qr" onclick="openQrPassModal(${u.id})">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-            QR Pass
+            <span>QR Pass</span>
           </button>` : ""}
           ${isMainAdmin ? "" : `
           <button type="button" class="u-act-btn promote" onclick="openPromoteModal(${u.id})">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 11 12 6 7 11"/><polyline points="17 18 12 13 7 18"/></svg>
-            Promote
+            <span>Promote</span>
           </button>
           <button type="button" class="u-act-btn perms" onclick="openUserPermsModal(${u.id})">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            Perms
+            <span>Perms</span>
           </button>
           <button type="button" class="u-act-btn danger" onclick="deleteUser(${u.id}, '${esc(u.full_name)}')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            Delete
+            <span>Delete</span>
           </button>`}
         </div>
       </article>`;
@@ -384,12 +393,15 @@ function renderUsersList() {
 
 function toggleShowPass(btn, plain) {
   const shown = btn.dataset.shown === "1";
+  const keyIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>`;
   if (shown) {
     btn.dataset.shown = "0";
-    btn.innerHTML = "&#128273; &bull;&bull;&bull;&bull;";
+    btn.classList.remove("revealed");
+    btn.innerHTML = `${keyIcon}<span>&bull;&bull;&bull;&bull;</span>`;
   } else {
     btn.dataset.shown = "1";
-    btn.textContent = `🔑 ${plain}`;
+    btn.classList.add("revealed");
+    btn.innerHTML = `${keyIcon}<span class="mono">${esc(plain)}</span>`;
   }
 }
 
