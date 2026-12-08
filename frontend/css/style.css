@@ -5123,4 +5123,128 @@ html, body {
     break-inside: avoid !important;
   }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .coder-footer-bar { display: none !important; }
+}
+
+/* ==================== FIXED PREMIUM CODER FOOTER STRIP ==================== */
+body {
+  padding-bottom: 34px;
+}
+
+.coder-footer-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 950;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1rem;
+  background: rgba(7, 12, 24, 0.86);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
+  user-select: none;
+  overflow: hidden;
+}
+
+.coder-footer-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 5%, rgba(16, 185, 129, 0.65) 35%, rgba(56, 189, 248, 0.65) 50%, rgba(245, 158, 11, 0.65) 65%, transparent 95%);
+  opacity: 0.85;
+}
+
+.coder-footer-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.03em;
+  color: #94a3b8;
+}
+
+.coder-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.85);
+  animation: coderPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes coderPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+.coder-term-ico {
+  width: 14px;
+  height: 14px;
+  color: #38bdf8;
+  flex-shrink: 0;
+}
+
+.coder-label {
+  font-weight: 500;
+  color: #cbd5e1;
+}
+
+.coder-name-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.14));
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace;
+  font-size: 0.73rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.coder-bracket {
+  color: #f59e0b;
+  font-weight: 800;
+}
+
+.coder-name {
+  background: linear-gradient(90deg, #34d399, #38bdf8, #fbbf24);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 800;
+}
+
+[data-theme="light"] .coder-footer-bar {
+  background: rgba(255, 255, 255, 0.9);
+  border-top: 1px solid rgba(15, 23, 42, 0.12);
+  box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="light"] .coder-label {
+  color: #475569;
+}
+
+[data-theme="light"] .coder-term-ico {
+  color: #0284c7;
+}
+
+[data-theme="light"] .coder-name-badge {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(14, 165, 233, 0.12));
+  border-color: rgba(2, 132, 199, 0.28);
+}
+
+[data-theme="light"] .coder-name {
+  background: linear-gradient(90deg, #059669, #0284c7, #d97706);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
