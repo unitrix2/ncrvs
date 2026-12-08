@@ -7681,3 +7681,86 @@ body {
 [data-theme="light"] .pp-row { background: #f8fafc; border-color: rgba(15, 23, 42, 0.08); }
 [data-theme="light"] .pp-footer { background: #f3efe7; }
 [data-theme="light"] .pp-btn.logout { color: #e11d48; }
+
+
+/* ==================== GATE EXIT PERMISSION BANNERS & PROXY BADGES ==================== */
+.gv-exit-pass-banner {
+  margin: 0.75rem 0;
+  padding: 0.85rem 1rem;
+  border-radius: 14px;
+  border: 1px solid transparent;
+}
+
+.gv-exit-pass-banner.ok {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(6, 78, 59, 0.2));
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.gv-exit-pass-banner.warn {
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.14), rgba(136, 19, 55, 0.2));
+  border-color: rgba(244, 63, 94, 0.45);
+}
+
+.gv-ep-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.45rem;
+}
+
+.gv-ep-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  font-size: 0.82rem;
+  color: #34d399;
+}
+
+.gv-exit-pass-banner.warn .gv-ep-title {
+  color: #fda4af;
+}
+
+.gv-ep-title svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.gv-proxy-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  color: #fbbf24;
+}
+
+.gv-ep-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.77rem;
+  color: var(--text-soft);
+}
+
+[data-theme="light"] .gv-exit-pass-banner.ok {
+  background: #ecfdf5;
+  border-color: rgba(5, 150, 105, 0.35);
+}
+[data-theme="light"] .gv-exit-pass-banner.ok .gv-ep-title { color: #047857; }
+[data-theme="light"] .gv-exit-pass-banner.warn {
+  background: #fff1f2;
+  border-color: rgba(225, 29, 72, 0.35);
+}
+[data-theme="light"] .gv-exit-pass-banner.warn .gv-ep-title { color: #be123c; }
+[data-theme="light"] .gv-proxy-badge {
+  background: #fffbeb;
+  border-color: rgba(217, 119, 6, 0.4);
+  color: #b45309;
+}

@@ -33,6 +33,7 @@ import {
   getMasterListsFromSettings,
   getMasterLists,
   ensureGateLogExtensions,
+  ensureEarlyExitSchema,
   getGatePolicyMap,
   getOrCreateGateQrSecret,
   ensureSuperAdmin,
@@ -55,9 +56,19 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
 
         const rawInput = String(url.searchParams.get("q") || "").trim();
         if (!rawInput) return jsonResponse({ ok: false, error: "Please scan a QR code or enter a Vehicle Number." }, 400);
+        await ensureEarlyExitSchema(env.DB);
 
         const decoded = await decodeDigitalPassToken(rawInput, secret);
         let vehicle = null;
+        if (decoded?.type !== "id" && /^EXT-\d+$/i.test(rawInput)) {
+          const passMatch = await env.DB.prepare(
+            "SELECT vehicle_no FROM early_exit_passes WHERE upper(pass_code) = ? LIMIT 1"
+          ).bind(rawInput.toUpperCase()).first();
+          if (passMatch?.vehicle_no) {
+            vehicle = await env.DB.prepare("SELECT * FROM vehicles WHERE upper(vehicle_no) = ? LIMIT 1")
+              .bind(passMatch.vehicle_no.toUpperCase()).first();
+          }
+        }
         if (decoded?.type === "id") {
           vehicle = await env.DB.prepare("SELECT * FROM vehicles WHERE id = ? LIMIT 1").bind(decoded.value).first();
         } else {
@@ -99,9 +110,21 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
               .all();
 
             if (!matchedRows || matchedRows.length === 0) {
-              return jsonResponse({ ok: false, error: `No registered vehicle or user found for '${cleanQ}'.` }, 404);
-            }
-            if (matchedRows.length === 1) {
+              const proxyPass = await env.DB.prepare(
+                `SELECT ep.vehicle_no FROM early_exit_passes ep
+                 LEFT JOIN users u ON ep.authorized_rider_id = u.id
+                 WHERE ep.status = 'APPROVED'
+                   AND (lower(ep.driver_name) LIKE ? OR lower(COALESCE(u.username, '')) LIKE ? OR (u.mobile != '' AND u.mobile LIKE ?))
+                 ORDER BY ep.id DESC LIMIT 1`
+              ).bind(textLike, textLike, digitLike).first();
+              if (proxyPass?.vehicle_no) {
+                vehicle = await env.DB.prepare("SELECT * FROM vehicles WHERE upper(vehicle_no) = ? LIMIT 1")
+                  .bind(proxyPass.vehicle_no.toUpperCase()).first();
+              }
+              if (!vehicle) {
+                return jsonResponse({ ok: false, error: `No registered vehicle or user found for '${cleanQ}'.` }, 404);
+              }
+            } else if (matchedRows.length === 1) {
               vehicle = matchedRows[0];
             } else {
               const matches = matchedRows.map((r) => {
@@ -145,6 +168,11 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
           "SELECT * FROM gate_logs WHERE upper(vehicle_no) = ? AND movement_type = 'ENTRY' AND exit_time IS NULL ORDER BY id DESC LIMIT 1"
         ).bind((vehicle.vehicle_no || "").toUpperCase()).first();
 
+        const pol = await getGatePolicyMap(env.DB);
+        const activeExitPass = await env.DB.prepare(
+          "SELECT * FROM early_exit_passes WHERE upper(vehicle_no) = ? AND status = 'APPROVED' ORDER BY id DESC LIMIT 1"
+        ).bind((vehicle.vehicle_no || "").toUpperCase()).first();
+
         return jsonResponse({
           ok: true,
           vehicle,
@@ -162,7 +190,9 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
             rider_photo: extra.rider_photo || ""
           } : null,
           inside: !!openEntry,
-          open_entry: openEntry || null
+          open_entry: openEntry || null,
+          active_exit_pass: activeExitPass || null,
+          require_exit_permission: !!pol.require_exit_permission
         });
       }
 
@@ -257,6 +287,24 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
 
           return jsonResponse({ ok: true, movement_type: "ENTRY", message: `ENTRY recorded for ${vehNo} at ${gateName}.` }, 201);
         } else {
+          await ensureEarlyExitSchema(env.DB);
+          const pol = await getGatePolicyMap(env.DB);
+          const activePass = await env.DB.prepare(
+            "SELECT * FROM early_exit_passes WHERE upper(vehicle_no) = ? AND status = 'APPROVED' ORDER BY id DESC LIMIT 1"
+          ).bind(vehNo).first();
+
+          if (pol.require_exit_permission && !activePass && !isSuper && !body.override_exit_perm) {
+            return jsonResponse({
+              ok: false,
+              require_exit_permission: true,
+              error: `Exit Permission Required for ${vehNo}! Ask SSE / JE or authorized Admin to grant a Gate Exit Pass first.`
+            }, 403);
+          }
+
+          const exitPermNote = activePass
+            ? `Exit Pass ${activePass.pass_code} | By: ${activePass.approver_name}${activePass.is_proxy ? ` | Proxy Driver: ${activePass.driver_name}` : ""}${activePass.approver_remarks ? ` | Remark: ${activePass.approver_remarks}` : ""}`
+            : "";
+
           const openEntry = await env.DB.prepare(
             "SELECT * FROM gate_logs WHERE upper(vehicle_no) = ? AND movement_type = 'ENTRY' AND exit_time IS NULL ORDER BY id DESC LIMIT 1"
           ).bind(vehNo).first();
@@ -265,7 +313,7 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
             const entryMs = new Date((openEntry.entry_time || "").replace(" ", "T") + "Z").getTime();
             const durMin = isNaN(entryMs) ? 0 : Math.max(0, Math.round((Date.now() - entryMs) / 60000));
             const isOverstay = durMin > 720 ? 1 : 0; // >12h flagged as overstay
-            const combinedNotes = [openEntry.safety_notes, safetyNotes ? `Exit: ${safetyNotes}` : ""].filter(Boolean).join(" | ");
+            const combinedNotes = [openEntry.safety_notes, safetyNotes ? `Exit: ${safetyNotes}` : "", exitPermNote].filter(Boolean).join(" | ");
             await env.DB.prepare(
               `UPDATE gate_logs
                SET movement_type = 'EXIT', exit_time = datetime('now'), duration_minutes = ?, is_overstay = ?, safety_notes = ?
@@ -273,8 +321,14 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
             )
               .bind(durMin, isOverstay, combinedNotes, openEntry.id)
               .run();
+            if (activePass) {
+              await env.DB.prepare(
+                "UPDATE early_exit_passes SET status = 'USED', used_at = datetime('now'), updated_at = datetime('now') WHERE id = ?"
+              ).bind(activePass.id).run();
+            }
             return jsonResponse({ ok: true, movement_type: "EXIT", duration_minutes: durMin, message: `EXIT recorded for ${vehNo} (${durMin} min inside).` });
           } else {
+            const combinedNotes = [safetyNotes, exitPermNote].filter(Boolean).join(" | ");
             await env.DB.prepare(
               `INSERT INTO gate_logs
                (vehicle_no, vehicle_type, user_id, owner_name, category, department, firm_id, firm_name, movement_type, gate_name, guard_id, guard_name, safety_status, safety_notes, exit_time, duration_minutes)
@@ -293,9 +347,14 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
                 u.id,
                 u.full_name || u.username,
                 safetyStatus,
-                safetyNotes
+                combinedNotes
               )
               .run();
+            if (activePass) {
+              await env.DB.prepare(
+                "UPDATE early_exit_passes SET status = 'USED', used_at = datetime('now'), updated_at = datetime('now') WHERE id = ?"
+              ).bind(activePass.id).run();
+            }
             return jsonResponse({ ok: true, movement_type: "EXIT", message: `EXIT recorded for ${vehNo} at ${gateName}.` }, 201);
           }
         }
@@ -326,6 +385,7 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
             allow_rider_override: pol.allow_rider_override,
             scan_cooldown_sec: pol.scan_cooldown_sec,
             require_guard_verify: pol.require_guard_verify,
+            require_exit_permission: pol.require_exit_permission,
             default_scan_mode: pol.default_scan_mode
           }
         });
@@ -620,76 +680,302 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
             log_id: info.meta?.last_row_id || null,
             message: `Self ENTRY recorded for ${vehNo} (${gpsInfo}).`
           }, 201);
-        } else if (openEntry) {
-          const entryMs = new Date((openEntry.entry_time || "").replace(" ", "T") + "Z").getTime();
-          const durMin = isNaN(entryMs) ? 0 : Math.max(0, Math.round((Date.now() - entryMs) / 60000));
-          const isOverstay = durMin > 720 ? 1 : 0;
-          const combinedNotes = [openEntry.safety_notes, note ? `Exit: ${note}` : ""].filter(Boolean).join(" | ");
-          await env.DB.prepare(
-            `UPDATE gate_logs
-             SET movement_type = 'EXIT', exit_time = datetime('now'), duration_minutes = ?, is_overstay = ?, safety_notes = ?,
-                 entry_source = ?, gps_lat = ?, gps_lng = ?, gps_distance_m = ?, gps_info = ?, verification_flag = ?
-             WHERE id = ?`
-          )
-            .bind(
-              durMin,
-              isOverstay,
-              combinedNotes,
-              entrySource,
-              hasCoords ? body.lat : null,
-              hasCoords ? body.lng : null,
-              gpsDistM,
-              gpsInfo,
-              verFlag,
-              openEntry.id
-            )
-            .run();
-          return jsonResponse({
-            ok: true,
-            movement_type: "EXIT",
-            entry_source: entrySource,
-            gps_info: gpsInfo,
-            gps_distance_m: gpsDistM,
-            duration_minutes: durMin,
-            log_id: openEntry.id,
-            message: `Self EXIT recorded for ${vehNo} (${durMin} min inside • ${gpsInfo}).`
-          });
         } else {
-          const info = await env.DB.prepare(
-            `INSERT INTO gate_logs
-             (vehicle_no, vehicle_type, user_id, owner_name, category, department, firm_id, firm_name, movement_type, gate_name, guard_id, guard_name, safety_status, safety_notes, exit_time, duration_minutes, entry_source, gps_lat, gps_lng, gps_distance_m, gps_info, verification_flag)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'EXIT', 'Gate Self-Scan', ?, ?, 'PASS', ?, datetime('now'), 0, ?, ?, ?, ?, ?, ?)`
-          )
-            .bind(
-              vehNo,
-              vehicle.vehicle_type || "2W",
-              u.id,
-              ownerRow?.full_name || u.full_name || "",
-              vehicle.category || "",
-              ownerRow?.department || "",
-              ownerRow?.firm_id || null,
-              ownerRow?.firm_name || "",
-              u.id,
-              `Self (${u.full_name || u.username})`,
-              note,
-              entrySource,
-              hasCoords ? body.lat : null,
-              hasCoords ? body.lng : null,
-              gpsDistM,
-              gpsInfo,
-              verFlag
+          await ensureEarlyExitSchema(env.DB);
+          const activeSelfPass = await env.DB.prepare(
+            "SELECT * FROM early_exit_passes WHERE upper(vehicle_no) = ? AND status = 'APPROVED' ORDER BY id DESC LIMIT 1"
+          ).bind(vehNo).first();
+          const isSuperSelf = u.role === "SUPER_ADMIN" || !!perms.all;
+          if (pol.require_exit_permission && !activeSelfPass && !isSuperSelf) {
+            return jsonResponse({
+              ok: false,
+              error: `Exit Permission Required for ${vehNo}! Request a Gate Exit Pass from SSE / JE first.`
+            }, 403);
+          }
+          const selfExitPermNote = activeSelfPass
+            ? `Exit Pass ${activeSelfPass.pass_code} | By: ${activeSelfPass.approver_name}${activeSelfPass.is_proxy ? ` | Proxy Driver: ${activeSelfPass.driver_name}` : ""}${activeSelfPass.approver_remarks ? ` | Remark: ${activeSelfPass.approver_remarks}` : ""}`
+            : "";
+
+          if (openEntry) {
+            const entryMs = new Date((openEntry.entry_time || "").replace(" ", "T") + "Z").getTime();
+            const durMin = isNaN(entryMs) ? 0 : Math.max(0, Math.round((Date.now() - entryMs) / 60000));
+            const isOverstay = durMin > 720 ? 1 : 0;
+            const combinedNotes = [openEntry.safety_notes, note ? `Exit: ${note}` : "", selfExitPermNote].filter(Boolean).join(" | ");
+            await env.DB.prepare(
+              `UPDATE gate_logs
+               SET movement_type = 'EXIT', exit_time = datetime('now'), duration_minutes = ?, is_overstay = ?, safety_notes = ?,
+                   entry_source = ?, gps_lat = ?, gps_lng = ?, gps_distance_m = ?, gps_info = ?, verification_flag = ?
+               WHERE id = ?`
             )
-            .run();
-          return jsonResponse({
-            ok: true,
-            movement_type: "EXIT",
-            entry_source: entrySource,
-            gps_info: gpsInfo,
-            gps_distance_m: gpsDistM,
-            log_id: info.meta?.last_row_id || null,
-            message: `Self EXIT recorded for ${vehNo} (${gpsInfo}).`
-          }, 201);
+              .bind(
+                durMin,
+                isOverstay,
+                combinedNotes,
+                entrySource,
+                hasCoords ? body.lat : null,
+                hasCoords ? body.lng : null,
+                gpsDistM,
+                gpsInfo,
+                verFlag,
+                openEntry.id
+              )
+              .run();
+            if (activeSelfPass) {
+              await env.DB.prepare(
+                "UPDATE early_exit_passes SET status = 'USED', used_at = datetime('now'), updated_at = datetime('now') WHERE id = ?"
+              ).bind(activeSelfPass.id).run();
+            }
+            return jsonResponse({
+              ok: true,
+              movement_type: "EXIT",
+              entry_source: entrySource,
+              gps_info: gpsInfo,
+              gps_distance_m: gpsDistM,
+              duration_minutes: durMin,
+              log_id: openEntry.id,
+              message: `Self EXIT recorded for ${vehNo} (${durMin} min inside • ${gpsInfo}).`
+            });
+          } else {
+            const combinedNotes = [note, selfExitPermNote].filter(Boolean).join(" | ");
+            const info = await env.DB.prepare(
+              `INSERT INTO gate_logs
+               (vehicle_no, vehicle_type, user_id, owner_name, category, department, firm_id, firm_name, movement_type, gate_name, guard_id, guard_name, safety_status, safety_notes, exit_time, duration_minutes, entry_source, gps_lat, gps_lng, gps_distance_m, gps_info, verification_flag)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'EXIT', 'Gate Self-Scan', ?, ?, 'PASS', ?, datetime('now'), 0, ?, ?, ?, ?, ?, ?)`
+            )
+              .bind(
+                vehNo,
+                vehicle.vehicle_type || "2W",
+                u.id,
+                ownerRow?.full_name || u.full_name || "",
+                vehicle.category || "",
+                ownerRow?.department || "",
+                ownerRow?.firm_id || null,
+                ownerRow?.firm_name || "",
+                u.id,
+                `Self (${u.full_name || u.username})`,
+                combinedNotes,
+                entrySource,
+                hasCoords ? body.lat : null,
+                hasCoords ? body.lng : null,
+                gpsDistM,
+                gpsInfo,
+                verFlag
+              )
+              .run();
+            if (activeSelfPass) {
+              await env.DB.prepare(
+                "UPDATE early_exit_passes SET status = 'USED', used_at = datetime('now'), updated_at = datetime('now') WHERE id = ?"
+              ).bind(activeSelfPass.id).run();
+            }
+            return jsonResponse({
+              ok: true,
+              movement_type: "EXIT",
+              entry_source: entrySource,
+              gps_info: gpsInfo,
+              gps_distance_m: gpsDistM,
+              log_id: info.meta?.last_row_id || null,
+              message: `Self EXIT recorded for ${vehNo} (${gpsInfo}).`
+            }, 201);
+          }
         }
+      }
+
+      // ==================== GATE EXIT PERMISSION PASSES (DIRECT + REQUEST/APPROVE + PROXY RIDER) ====================
+      if (path === "/api/gate/exit-passes" && request.method === "GET") {
+        await ensureEarlyExitSchema(env.DB);
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        let perms = {};
+        try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+        const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
+        const canGrant = isSuper || !!perms.grant_early_exit || u.role === "SUPERVISOR";
+        const canGate = isSuper || !!perms.gate_scan || u.role === "GUARD";
+
+        const statusFilter = String(url.searchParams.get("status") || "").trim().toUpperCase();
+        let sql = "SELECT * FROM early_exit_passes";
+        const where = [];
+        const params = [];
+        if (statusFilter && statusFilter !== "ALL") {
+          where.push("status = ?");
+          params.push(statusFilter);
+        }
+        if (!canGrant && !canGate) {
+          where.push("(owner_user_id = ? OR authorized_rider_id = ? OR requested_by = ?)");
+          params.push(u.id, u.id, u.id);
+        }
+        if (where.length) sql += " WHERE " + where.join(" AND ");
+        sql += " ORDER BY CASE status WHEN 'PENDING' THEN 0 WHEN 'APPROVED' THEN 1 ELSE 2 END, id DESC LIMIT 120";
+
+        const stmt = env.DB.prepare(sql);
+        const { results: passes } = params.length ? await stmt.bind(...params).all() : await stmt.all();
+
+        const { results: vehiclesList } = await env.DB.prepare(
+          `SELECT v.id as vehicle_id, v.vehicle_no, v.vehicle_type, v.user_id, u.full_name as owner_name, u.designation as owner_desig, u.department as owner_dept
+           FROM vehicles v
+           JOIN users u ON v.user_id = u.id
+           WHERE u.is_active = 1
+           ORDER BY v.vehicle_no ASC`
+        ).all();
+
+        const { results: usersList } = await env.DB.prepare(
+          "SELECT id, full_name, username, role, designation, department, mobile FROM users WHERE is_active = 1 AND role != 'SUPER_ADMIN' ORDER BY full_name ASC"
+        ).all();
+
+        return jsonResponse({
+          ok: true,
+          can_grant: canGrant,
+          passes: passes || [],
+          vehicles: vehiclesList || [],
+          users: usersList || []
+        });
+      }
+
+      if (path === "/api/gate/exit-passes" && request.method === "POST") {
+        await ensureEarlyExitSchema(env.DB);
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        let perms = {};
+        try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+        const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
+        const canGrant = isSuper || !!perms.grant_early_exit || u.role === "SUPERVISOR";
+
+        const body = await request.json().catch(() => ({}));
+        const rawVehNo = String(body.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
+        if (!rawVehNo) return jsonResponse({ ok: false, error: "Vehicle Number is required." }, 400);
+
+        const vehicleRow = await env.DB.prepare(
+          `SELECT v.*, u.full_name as owner_name FROM vehicles v LEFT JOIN users u ON v.user_id = u.id WHERE upper(v.vehicle_no) = ? LIMIT 1`
+        ).bind(rawVehNo).first();
+        if (!vehicleRow) return jsonResponse({ ok: false, error: `Vehicle ${rawVehNo} is not registered.` }, 404);
+
+        const driverMode = String(body.driver_mode || "SELF").toUpperCase();
+        let authRiderId = null;
+        let driverName = vehicleRow.owner_name || "";
+        let driverMobile = "";
+        let isProxy = 0;
+
+        if (driverMode === "USER" && body.authorized_rider_id) {
+          const riderRow = await env.DB.prepare("SELECT id, full_name, mobile FROM users WHERE id = ?").bind(Number(body.authorized_rider_id)).first();
+          if (!riderRow) return jsonResponse({ ok: false, error: "Selected driver user not found." }, 404);
+          authRiderId = riderRow.id;
+          driverName = riderRow.full_name;
+          driverMobile = riderRow.mobile || "";
+          if (Number(riderRow.id) !== Number(vehicleRow.user_id)) isProxy = 1;
+        } else if (driverMode === "CUSTOM") {
+          driverName = String(body.driver_name || "").trim();
+          driverMobile = String(body.driver_mobile || "").replace(/\D/g, "");
+          if (!driverName) return jsonResponse({ ok: false, error: "Enter the name of the person taking the vehicle." }, 400);
+          isProxy = 1;
+        } else {
+          authRiderId = vehicleRow.user_id || u.id;
+          if (Number(u.id) !== Number(vehicleRow.user_id)) {
+            authRiderId = u.id;
+            driverName = u.full_name || u.username;
+            isProxy = 1;
+          }
+        }
+
+        const reason = String(body.reason || "").trim();
+        const remarks = String(body.approver_remarks || "").trim();
+        const isDirect = Boolean(body.direct) && canGrant;
+        const status = isDirect ? "APPROVED" : "PENDING";
+
+        // Cancel any previous active PENDING/APPROVED pass for same vehicle if issuing directly
+        if (isDirect) {
+          await env.DB.prepare(
+            "UPDATE early_exit_passes SET status = 'CANCELLED', updated_at = datetime('now') WHERE upper(vehicle_no) = ? AND status IN ('PENDING', 'APPROVED')"
+          ).bind(rawVehNo).run();
+        }
+
+        const info = await env.DB.prepare(
+          `INSERT INTO early_exit_passes
+           (pass_code, vehicle_id, vehicle_no, owner_user_id, owner_name, authorized_rider_id, driver_name, driver_mobile, is_proxy, reason, approver_remarks, status, requested_by, approved_by, approver_name, approver_designation)
+           VALUES ('', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+          .bind(
+            vehicleRow.id,
+            rawVehNo,
+            vehicleRow.user_id || null,
+            vehicleRow.owner_name || "",
+            authRiderId,
+            driverName,
+            driverMobile,
+            isProxy,
+            reason,
+            remarks,
+            status,
+            u.id,
+            isDirect ? u.id : null,
+            isDirect ? (u.full_name || u.username) : "",
+            isDirect ? (u.designation || u.role || "") : ""
+          )
+          .run();
+
+        const newId = info.meta?.last_row_id;
+        const passCode = `EXT-${String(newId).padStart(4, "0")}`;
+        await env.DB.prepare("UPDATE early_exit_passes SET pass_code = ? WHERE id = ?").bind(passCode, newId).run();
+
+        if (isDirect) {
+          await logAudit(env, u.id, u.username, "ISSUE_EXIT_PASS", rawVehNo, { pass_code: passCode, driver: driverName, is_proxy: !!isProxy, remarks });
+        }
+
+        return jsonResponse({
+          ok: true,
+          id: newId,
+          pass_code: passCode,
+          status,
+          message: isDirect
+            ? `Exit Pass ${passCode} granted for ${rawVehNo} (${driverName}).`
+            : `Exit request ${passCode} submitted for approval.`
+        }, 201);
+      }
+
+      const exitPassReviewMatch = path.match(/^\/api\/gate\/exit-passes\/(\d+)\/review$/);
+      if (exitPassReviewMatch && request.method === "POST") {
+        await ensureEarlyExitSchema(env.DB);
+        const auth = await requireAuth(request, env, secret);
+        if (auth.error) return auth.error;
+        const u = auth.user;
+        let perms = {};
+        try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
+        const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
+        const canGrant = isSuper || !!perms.grant_early_exit || u.role === "SUPERVISOR";
+        if (!canGrant) {
+          return jsonResponse({ ok: false, error: "Only SSE / JE or authorized Admin can approve/reject Gate Exit Passes." }, 403);
+        }
+
+        const passId = Number(exitPassReviewMatch[1]);
+        const passRow = await env.DB.prepare("SELECT * FROM early_exit_passes WHERE id = ?").bind(passId).first();
+        if (!passRow) return jsonResponse({ ok: false, error: "Exit pass not found." }, 404);
+        if (passRow.status !== "PENDING") {
+          return jsonResponse({ ok: false, error: `Exit pass is already ${passRow.status}.` }, 400);
+        }
+
+        const body = await request.json().catch(() => ({}));
+        const action = String(body.action || "").trim().toUpperCase();
+        const remarks = String(body.approver_remarks || "").trim();
+        if (!["APPROVE", "REJECT"].includes(action)) {
+          return jsonResponse({ ok: false, error: "Action must be APPROVE or REJECT." }, 400);
+        }
+
+        const nextStatus = action === "APPROVE" ? "APPROVED" : "REJECTED";
+        await env.DB.prepare(
+          `UPDATE early_exit_passes
+           SET status = ?, approver_remarks = ?, approved_by = ?, approver_name = ?, approver_designation = ?, updated_at = datetime('now')
+           WHERE id = ?`
+        )
+          .bind(nextStatus, remarks, u.id, u.full_name || u.username, u.designation || u.role || "", passId)
+          .run();
+
+        await logAudit(env, u.id, u.username, `EXIT_PASS_${nextStatus}`, passRow.vehicle_no, { pass_code: passRow.pass_code, driver: passRow.driver_name, remarks });
+
+        return jsonResponse({
+          ok: true,
+          status: nextStatus,
+          message: action === "APPROVE" ? `Exit Pass ${passRow.pass_code} approved!` : `Exit Pass ${passRow.pass_code} rejected.`
+        });
       }
 
   return null;

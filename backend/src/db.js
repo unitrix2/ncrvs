@@ -278,6 +278,7 @@ export async function getGatePolicyMap(db) {
     allow_rider_override: map.gate_allow_rider_override !== "0",
     scan_cooldown_sec: Math.min(Math.max(parseInt(map.gate_scan_cooldown_sec || "0", 10) || 0, 0), 3600),
     require_guard_verify: map.gate_require_guard_verify === "1",
+    require_exit_permission: map.gate_require_exit_permission === "1",
     default_scan_mode: ["AUTO_TOGGLE", "ENTRY_FIRST", "EXIT_FIRST"].includes(map.gate_default_scan_mode) ? map.gate_default_scan_mode : "AUTO_TOGGLE",
     gate_qr_secret: map.gate_qr_secret || ""
   };
@@ -328,4 +329,36 @@ export async function logAudit(env, actorId, actorUsername, action, target = "",
   } catch {
     // Non-blocking audit log
   }
+}
+
+let earlyExitSchemaReady = false;
+export async function ensureEarlyExitSchema(db) {
+  if (earlyExitSchemaReady || !db) return;
+  try {
+    await db.prepare(`
+      CREATE TABLE IF NOT EXISTS early_exit_passes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        pass_code TEXT NOT NULL DEFAULT '',
+        vehicle_id INTEGER,
+        vehicle_no TEXT NOT NULL,
+        owner_user_id INTEGER,
+        owner_name TEXT DEFAULT '',
+        authorized_rider_id INTEGER,
+        driver_name TEXT DEFAULT '',
+        driver_mobile TEXT DEFAULT '',
+        is_proxy INTEGER DEFAULT 0,
+        reason TEXT DEFAULT '',
+        approver_remarks TEXT DEFAULT '',
+        status TEXT DEFAULT 'PENDING',
+        requested_by INTEGER,
+        approved_by INTEGER,
+        approver_name TEXT DEFAULT '',
+        approver_designation TEXT DEFAULT '',
+        used_at TEXT,
+        created_at TEXT DEFAULT (datetime('now')),
+        updated_at TEXT DEFAULT (datetime('now'))
+      )
+    `).run();
+    earlyExitSchemaReady = true;
+  } catch {}
 }

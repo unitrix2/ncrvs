@@ -444,6 +444,31 @@ async function lookupGateVehicle(query, scrollToCard = false) {
           </div>
         </div>
 
+        ${res.active_exit_pass ? `<div class="gv-exit-pass-banner ok">
+          <div class="gv-ep-head">
+            <span class="gv-ep-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+              <strong>EXIT PERMISSION APPROVED (${esc(res.active_exit_pass.pass_code)})</strong>
+            </span>
+            ${res.active_exit_pass.is_proxy ? `<span class="gv-proxy-badge">PROXY DRIVER</span>` : ""}
+          </div>
+          <div class="gv-ep-meta">
+            <span><strong>Approved By:</strong> ${esc(res.active_exit_pass.approver_name || "SSE / Admin")}${res.active_exit_pass.approver_designation ? ` (${esc(res.active_exit_pass.approver_designation)})` : ""}</span>
+            <span><strong>Driver Taking Vehicle:</strong> ${esc(res.active_exit_pass.driver_name || o?.full_name || "Owner")}${res.active_exit_pass.driver_mobile ? ` (${esc(res.active_exit_pass.driver_mobile)})` : ""}</span>
+            ${(res.active_exit_pass.approver_remarks || res.active_exit_pass.reason) ? `<span><strong>Remark:</strong> ${esc(res.active_exit_pass.approver_remarks || res.active_exit_pass.reason)}</span>` : ""}
+          </div>
+        </div>` : (isInside && res.require_exit_permission ? `<div class="gv-exit-pass-banner warn">
+          <div class="gv-ep-head">
+            <span class="gv-ep-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              <strong>EXIT PERMISSION REQUIRED (NO ACTIVE PASS)</strong>
+            </span>
+          </div>
+          <div class="gv-ep-meta">
+            <span>Ask SSE / JE or authorized Admin to grant a Gate Exit Pass before marking EXIT.</span>
+          </div>
+        </div>` : "")}
+
         <div class="gv-controls-box">
           <div class="grid-2" style="gap:0.65rem;margin-bottom:0.65rem;">
             <div class="field" style="margin:0;">
@@ -893,4 +918,215 @@ async function submitRiderSelfScan(qrCode, override = false) {
     }
     showToast(err.message, "error");
   }
+}
+
+
+// ==================== GATE EXIT PERMISSION PASSES (FRONTEND) ====================
+let exitPassesCache = [];
+let exitPassesVehicles = [];
+let exitPassesUsers = [];
+let exitPassCanGrant = false;
+let exitPassFilter = "PENDING";
+
+function openRiderExitRequest() {
+  switchDashTab("exit-passes");
+}
+
+function setExitPassFilter(status) {
+  exitPassFilter = status || "PENDING";
+  document.querySelectorAll("#ep-filter-pills .role-pill").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.ep === exitPassFilter);
+  });
+  renderExitPassesList();
+}
+
+function onExitDriverModeChange() {
+  const mode = $("ep-driver-mode")?.value || "SELF";
+  $("ep-driver-user-wrap")?.classList.toggle("hidden", mode !== "USER");
+  $("ep-driver-custom-wrap")?.classList.toggle("hidden", mode !== "CUSTOM");
+  $("ep-driver-mob-wrap")?.classList.toggle("hidden", mode !== "CUSTOM");
+}
+
+async function loadExitPasses() {
+  try {
+    const res = await apiFetch("/api/gate/exit-passes?status=ALL");
+    exitPassesCache = res.passes || [];
+    exitPassesVehicles = res.vehicles || [];
+    exitPassesUsers = res.users || [];
+    exitPassCanGrant = !!res.can_grant;
+
+    const pendingCnt = exitPassesCache.filter((p) => p.status === "PENDING").length;
+    if ($("sb-exit-passes-pill")) $("sb-exit-passes-pill").textContent = pendingCnt;
+
+    if ($("ep-form-title")) {
+      $("ep-form-title").textContent = exitPassCanGrant ? "Grant Exit Pass / Review Requests" : "Request Gate Exit Pass";
+    }
+    const submitTxt = $("ep-submit-btn")?.querySelector(".btn-text");
+    if (submitTxt) submitTxt.textContent = exitPassCanGrant ? "Grant Exit Pass Immediately" : "Submit Exit Request";
+
+    const vSel = $("ep-vehicle-no");
+    if (vSel) {
+      const prevV = vSel.value;
+      vSel.innerHTML = `<option value="">Select Vehicle</option>` + exitPassesVehicles.map((v) =>
+        `<option value="${esc(v.vehicle_no)}">${esc(v.vehicle_no)} (${esc(v.vehicle_type)}) — ${esc(v.owner_name)}</option>`
+      ).join("");
+      if (prevV) vSel.value = prevV;
+      else if (state.user?.vehicles?.length) vSel.value = state.user.vehicles[0].vehicle_no;
+      syncCustomSelect(vSel);
+    }
+
+    const uSel = $("ep-driver-user");
+    if (uSel) {
+      uSel.innerHTML = `<option value="">Select Staff / Rider</option>` + exitPassesUsers.map((u) =>
+        `<option value="${u.id}">${esc(u.full_name)} (@${esc(u.username)})${u.designation ? ` · ${esc(u.designation)}` : ""}</option>`
+      ).join("");
+      syncCustomSelect(uSel);
+    }
+
+    onExitDriverModeChange();
+    renderExitPassesList();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function handleSubmitExitPass(e) {
+  e.preventDefault();
+  const vehicle_no = $("ep-vehicle-no")?.value || "";
+  const driver_mode = $("ep-driver-mode")?.value || "SELF";
+  const authorized_rider_id = $("ep-driver-user")?.value || null;
+  const driver_name = ($("ep-driver-name")?.value || "").trim();
+  const driver_mobile = ($("ep-driver-mobile")?.value || "").trim();
+  const textVal = ($("ep-remarks")?.value || "").trim();
+
+  if (!vehicle_no) {
+    showToast("Please select a vehicle.", "error");
+    return;
+  }
+  try {
+    const res = await apiFetch("/api/gate/exit-passes", {
+      method: "POST",
+      body: JSON.stringify({
+        vehicle_no,
+        driver_mode,
+        authorized_rider_id,
+        driver_name,
+        driver_mobile,
+        reason: exitPassCanGrant ? "" : textVal,
+        approver_remarks: exitPassCanGrant ? textVal : "",
+        direct: exitPassCanGrant
+      })
+    });
+    showToast(res.message || "Exit pass saved!", "success");
+    if ($("ep-remarks")) $("ep-remarks").value = "";
+    if ($("ep-driver-name")) $("ep-driver-name").value = "";
+    if ($("ep-driver-mobile")) $("ep-driver-mobile").value = "";
+    if ($("ep-driver-mode")) {
+      $("ep-driver-mode").value = "SELF";
+      syncCustomSelect($("ep-driver-mode"));
+      onExitDriverModeChange();
+    }
+    if (exitPassCanGrant && exitPassFilter === "PENDING") setExitPassFilter("APPROVED");
+    await loadExitPasses();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+async function reviewExitPass(passId, action) {
+  let approver_remarks = "";
+  const resDlg = await openInAppDialog({
+    title: action === "APPROVE" ? "Approve Exit Pass" : "Reject Exit Pass",
+    message: action === "APPROVE" ? "Optional remarks for Guard (e.g. Spare parts / Bank work):" : "Reason for rejection:",
+    confirmLabel: action === "APPROVE" ? "Approve Exit Pass" : "Reject",
+    danger: action === "REJECT",
+    withInput: true,
+    placeholder: "Enter remarks..."
+  });
+  if (resDlg === null) return;
+  approver_remarks = resDlg;
+
+  try {
+    const res = await apiFetch(`/api/gate/exit-passes/${passId}/review`, {
+      method: "POST",
+      body: JSON.stringify({ action, approver_remarks })
+    });
+    showToast(res.message || "Updated!", "success");
+    await loadExitPasses();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function renderExitPassesList() {
+  const host = $("exit-passes-list");
+  if (!host) return;
+  const counts = {
+    PENDING: exitPassesCache.filter((p) => p.status === "PENDING").length,
+    APPROVED: exitPassesCache.filter((p) => p.status === "APPROVED").length,
+    USED: exitPassesCache.filter((p) => p.status === "USED").length,
+    REJECTED: exitPassesCache.filter((p) => p.status === "REJECTED").length,
+    ALL: exitPassesCache.length
+  };
+  document.querySelectorAll("#ep-filter-pills .role-pill").forEach((btn) => {
+    const k = btn.dataset.ep;
+    const labels = { PENDING: "Pending", APPROVED: "Approved (Active)", USED: "Used at Gate", REJECTED: "Rejected", ALL: "All" };
+    if (k && labels[k]) btn.innerHTML = `<span>${labels[k]}</span><span class="pill-cnt">${counts[k] ?? 0}</span>`;
+  });
+
+  const filtered = exitPassesCache.filter((p) => exitPassFilter === "ALL" || p.status === exitPassFilter);
+  if (!filtered.length) {
+    host.className = "";
+    host.innerHTML = `<div class="glass-panel muted-sm">No ${exitPassFilter === "ALL" ? "" : exitPassFilter.toLowerCase() + " "}gate exit passes found.</div>`;
+    return;
+  }
+
+  host.className = "dir-cards-grid";
+  host.innerHTML = filtered.map((p) => {
+    const st = (p.status || "PENDING").toUpperCase();
+    const cls = st === "APPROVED" || st === "USED" ? "rider" : st === "REJECTED" ? "danger" : "admin";
+    return `<article class="u-card ${cls}">
+      <div class="u-card-body">
+        <div class="u-card-head">
+          <div class="u-card-identity">
+            <div class="u-card-avatar ${cls}">${esc((p.driver_name || p.owner_name || "V").charAt(0).toUpperCase())}</div>
+            <div class="u-card-title">
+              <h4>${esc(p.vehicle_no)}</h4>
+              <div class="ap-sub-badges">
+                <span class="ap-req-code mono">${esc(p.pass_code)}</span>
+                ${p.is_proxy ? `<span class="gv-proxy-badge">PROXY DRIVER</span>` : ""}
+              </div>
+            </div>
+          </div>
+          <span class="ap-status-pill ${cls}"><span>${esc(st)}</span></span>
+        </div>
+        <div class="u-card-meta">
+          <div class="u-meta-tile">
+            <div class="u-meta-k">Vehicle Owner</div>
+            <div class="u-meta-v"><span>${esc(p.owner_name || "—")}</span></div>
+          </div>
+          <div class="u-meta-tile">
+            <div class="u-meta-k">Taken By (Driver)</div>
+            <div class="u-meta-v"><span>${esc(p.driver_name || p.owner_name || "Self")}${p.driver_mobile ? ` (${esc(p.driver_mobile)})` : ""}</span></div>
+          </div>
+          <div class="u-meta-tile">
+            <div class="u-meta-k">Approved By</div>
+            <div class="u-meta-v"><span>${esc(p.approver_name || "Awaiting Approval")}</span></div>
+          </div>
+          <div class="u-meta-tile">
+            <div class="u-meta-k">Created</div>
+            <div class="u-meta-v"><span class="mono">${esc(formatIST(p.created_at))}</span></div>
+          </div>
+        </div>
+        ${(p.reason || p.approver_remarks) ? `<div class="ap-remarks-box">
+          ${p.reason ? `<div><strong>Reason:</strong> ${esc(p.reason)}</div>` : ""}
+          ${p.approver_remarks ? `<div><strong>Approver Remark:</strong> ${esc(p.approver_remarks)}</div>` : ""}
+        </div>` : ""}
+      </div>
+      ${(st === "PENDING" && exitPassCanGrant) ? `<div class="u-card-footer">
+        <button type="button" class="u-act-btn perms" onclick="reviewExitPass(${p.id}, 'APPROVE')"><span>Approve</span></button>
+        <button type="button" class="u-act-btn danger" onclick="reviewExitPass(${p.id}, 'REJECT')"><span>Reject</span></button>
+      </div>` : ""}
+    </article>`;
+  }).join("");
 }

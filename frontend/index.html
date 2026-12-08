@@ -495,6 +495,19 @@
               <span class="sb-pill emerald" id="sb-inside-pill">0</span>
             </button>
 
+            <button type="button" class="sb-item" data-tab="exit-passes" data-tooltip="Gate Exit Permissions"
+              onclick="switchDashTab('exit-passes')">
+              <span class="sb-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+              </span>
+              <span class="sb-label">Exit Permissions</span>
+              <span class="sb-pill" id="sb-exit-passes-pill">0</span>
+            </button>
+
             <button type="button" class="sb-item" data-tab="stickers" data-tooltip="Sticker Print Studio"
               onclick="switchDashTab('stickers')">
               <span class="sb-icon">
@@ -1212,6 +1225,7 @@
                 <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
                   <button type="button" id="rider-switch-gate-btn" class="btn-secondary amber hidden"
                     onclick="switchDashTab('gate')">Open Gate Console (Scan Others) &rarr;</button>
+                  <button type="button" class="btn-secondary" onclick="openRiderExitRequest()">Request Exit Pass</button>
                   <button type="button" class="btn-secondary emerald" onclick="openMyDigitalPass()">View My Digital QR
                     Pass</button>
                 </div>
@@ -1294,6 +1308,86 @@
           </div>
 
           <!-- TAB 2F: QR STICKER CUSTOMIZER, TVS LP 46 TRIO, BIG SHEET & GATE POSTERS -->
+          <!-- TAB 3A-2: GATE EXIT PERMISSIONS (DIRECT GRANT + REQUEST/APPROVE + PROXY DRIVER) -->
+          <div id="tab-exit-passes" class="dash-tab-pane hidden">
+            <div class="section-header">
+              <div>
+                <h2>Gate Exit Permissions</h2>
+                <p>Grant direct exit passes or approve mid-duty &amp; proxy-driver vehicle exit requests (SSE / JE / Authorized Admin).</p>
+              </div>
+              <div class="header-actions">
+                <button type="button" class="btn-secondary" onclick="loadExitPasses()">Refresh</button>
+              </div>
+            </div>
+
+            <div class="glass-panel reg-form-card" style="margin-bottom:1.25rem;">
+              <div class="panel-head">
+                <div>
+                  <h3 id="ep-form-title">Issue / Request Gate Exit Pass</h3>
+                  <p id="ep-form-sub" class="muted-sm">Supports own vehicle or lending your vehicle to another staff / helper.</p>
+                </div>
+              </div>
+              <form id="exit-pass-form" onsubmit="handleSubmitExitPass(event)">
+                <div class="dyn-grid">
+                  <div class="field">
+                    <label for="ep-vehicle-no">Select Vehicle *</label>
+                    <div class="input-wrap no-icon">
+                      <select id="ep-vehicle-no" required></select>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="ep-driver-mode">Who Is Taking Vehicle Out? *</label>
+                    <div class="input-wrap no-icon">
+                      <select id="ep-driver-mode" onchange="onExitDriverModeChange()">
+                        <option value="SELF">Vehicle Owner (Self)</option>
+                        <option value="USER">Another Registered User (Proxy Driver)</option>
+                        <option value="CUSTOM">Other Helper / Custom Name</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="field hidden" id="ep-driver-user-wrap">
+                    <label for="ep-driver-user">Select Driver / Staff *</label>
+                    <div class="input-wrap no-icon">
+                      <select id="ep-driver-user"></select>
+                    </div>
+                  </div>
+                  <div class="field hidden" id="ep-driver-custom-wrap">
+                    <label for="ep-driver-name">Driver / Helper Name *</label>
+                    <div class="input-wrap no-icon">
+                      <input id="ep-driver-name" type="text" placeholder="Enter person's full name" />
+                    </div>
+                  </div>
+                  <div class="field hidden" id="ep-driver-mob-wrap">
+                    <label for="ep-driver-mobile">Driver Mobile (Optional)</label>
+                    <div class="input-wrap no-icon">
+                      <input id="ep-driver-mobile" type="tel" maxlength="10" placeholder="10-digit mobile" />
+                    </div>
+                  </div>
+                  <div class="field full-span">
+                    <label for="ep-remarks" id="ep-remarks-lbl">Reason / Approver Remarks</label>
+                    <div class="input-wrap no-icon">
+                      <input id="ep-remarks" type="text" placeholder="e.g. Official spare parts pickup / Bank work / Medical" />
+                    </div>
+                  </div>
+                </div>
+                <div style="margin-top:1rem;display:flex;justify-content:flex-end;">
+                  <button type="submit" id="ep-submit-btn" class="btn-primary sm-btn">
+                    <span class="btn-text">Grant Exit Pass</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div class="role-pills" id="ep-filter-pills" style="margin-bottom:1rem;">
+              <button type="button" class="role-pill active" data-ep="PENDING" onclick="setExitPassFilter('PENDING')">Pending</button>
+              <button type="button" class="role-pill" data-ep="APPROVED" onclick="setExitPassFilter('APPROVED')">Approved (Active)</button>
+              <button type="button" class="role-pill" data-ep="USED" onclick="setExitPassFilter('USED')">Used at Gate</button>
+              <button type="button" class="role-pill" data-ep="REJECTED" onclick="setExitPassFilter('REJECTED')">Rejected</button>
+              <button type="button" class="role-pill" data-ep="ALL" onclick="setExitPassFilter('ALL')">All</button>
+            </div>
+            <div id="exit-passes-list"></div>
+          </div>
+
           <div id="tab-stickers" class="dash-tab-pane hidden">
             <div class="section-header">
               <div>
@@ -2681,6 +2775,13 @@
                         <span>ON = Rider can confirm override; OFF = Strictly blocked (Guard only)</span>
                       </div>
                       <input type="checkbox" id="cp-allow-override" class="perm-switch" checked />
+                    </label>
+                    <label class="perm-item">
+                      <div>
+                        <strong>Require Gate Exit Permission (Strict Mode)</strong>
+                        <span>ON = Exit requires approved SSE/JE Exit Pass; OFF = Advisory (shows pass &amp; remarks if granted)</span>
+                      </div>
+                      <input type="checkbox" id="cp-require-exit-perm" class="perm-switch" />
                     </label>
                   </div>
 

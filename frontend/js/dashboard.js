@@ -120,6 +120,7 @@ function showDashboard(user) {
   const canAuditLogs = isSuper || !!perms.view_audit_logs;
   const canReports = canGateLogs || canAuditLogs;
   const canRiderScan = isSuper || (perms.rider_self_scan !== false);
+  const canExitPasses = isSuper || perms.exit_passes !== false;
 
   const setTabVis = (tab, show) => {
     const btn = document.querySelector(`.sb-item[data-tab="${tab}"]`);
@@ -132,6 +133,7 @@ function showDashboard(user) {
   setTabVis("reports", canReports);
   setTabVis("rider-scan", canRiderScan);
   setTabVis("gate", canGateControl);
+  setTabVis("exit-passes", canExitPasses);
   setTabVis("stickers", canStickers);
   setTabVis("builder", canBuilder);
   applySidebarNavOrder(perms.nav_order);
@@ -263,13 +265,14 @@ function switchDashTab(tabName) {
     reports: "Reports & Logs",
     "rider-scan": "My Pass & Gate Self-Scan",
     gate: "Gate Control & QR Scanner",
+    "exit-passes": "Gate Exit Permissions",
     stickers: "QR Sticker Print Studio",
     builder: "Control Panel"
   };
   if ($("page-title")) $("page-title").textContent = titles[tabName] || "NCRVS";
   toggleMobileSidebar(false);
 
-  ["overview", "registration", "approvals", "users", "reports", "rider-scan", "gate", "stickers", "builder"].forEach((t) => {
+  ["overview", "registration", "approvals", "users", "reports", "rider-scan", "gate", "exit-passes", "stickers", "builder"].forEach((t) => {
     const el = $(`tab-${t}`);
     if (el) el.classList.toggle("hidden", t !== tabName);
   });
@@ -290,6 +293,8 @@ function switchDashTab(tabName) {
     loadRiderSelfDashboard();
   } else if (tabName === "gate") {
     loadGateDashboard();
+  } else if (tabName === "exit-passes") {
+    loadExitPasses();
   } else if (tabName === "stickers") {
     loadStickersStudio();
   } else if (tabName === "builder") {

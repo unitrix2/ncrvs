@@ -6,12 +6,14 @@ const PERMISSION_CATALOG = [
   { key: "register_users", group: "tabs", label: "User Registration", desc: "Create new users and attach vehicles" },
   { key: "users_directory", group: "tabs", label: "Users & Directory", desc: "View registered users & vehicle directory" },
   { key: "approvals", group: "tabs", label: "Approvals Queue (Tab)", desc: "View self-registration requests tab" },
+  { key: "exit_passes", group: "tabs", label: "Gate Exit Permissions (Tab)", desc: "Access Gate Exit Permission queue & direct pass issuer" },
   { key: "view_gate_logs", group: "tabs", label: "Reports: Gate & Vehicle Logs", desc: "View full vehicle movement & safety reports" },
   { key: "view_audit_logs", group: "tabs", label: "Reports: Admin & Audit Logs", desc: "View system security & admin audit trail" },
   { key: "print_stickers", group: "tabs", label: "QR Print Studio", desc: "Generate & print thermal QR stickers & posters" },
   { key: "manage_roles_fields", group: "tabs", label: "Control Panel (Roles & Fields)", desc: "Create user types & customize form fields" },
   { key: "edit_users", group: "actions", label: "Edit / Disable / Delete Users", desc: "Modify user details, passwords & status" },
   { key: "approve_requests", group: "actions", label: "Approve Self-Registrations", desc: "Review & approve pending vehicle requests" },
+  { key: "grant_early_exit", group: "actions", label: "Grant / Approve Gate Exit Pass (SSE/JE)", desc: "Issue direct exit passes or approve mid-duty & proxy-driver exit requests" },
   { key: "manage_permissions", group: "actions", label: "Assign Permissions & Promote", desc: "Promote users & grant/revoke rights" },
   { key: "safety_check", group: "actions", label: "Safety Checklist Inspection", desc: "Perform pre-entry vehicle safety checks" },
   { key: "force_exit", group: "actions", label: "Force Mark Exit", desc: "Override & close stuck inside-depot entries" },
@@ -48,6 +50,7 @@ function selectPermRole(roleKey) {
 const NAV_ORDER_CATALOG = [
   { key: "overview", label: "Overview" },
   { key: "gate", label: "Gate Control & QR" },
+  { key: "exit-passes", label: "Exit Permissions" },
   { key: "registration", label: "Registration" },
   { key: "approvals", label: "Approvals" },
   { key: "users", label: "Users & Directory" },
@@ -280,6 +283,7 @@ async function loadGatePolicyAdminSettings() {
     if ($("cp-static-qr-enabled")) $("cp-static-qr-enabled").checked = s.gate_static_qr_enabled !== "0";
     if ($("cp-anti-passback")) $("cp-anti-passback").checked = s.gate_anti_passback !== "0";
     if ($("cp-allow-override")) $("cp-allow-override").checked = s.gate_allow_rider_override !== "0";
+    if ($("cp-require-exit-perm")) $("cp-require-exit-perm").checked = s.gate_require_exit_permission === "1";
     if ($("cp-gps-lat")) $("cp-gps-lat").value = s.gate_gps_lat || "";
     if ($("cp-gps-lng")) $("cp-gps-lng").value = s.gate_gps_lng || "";
     if ($("cp-gps-radius")) $("cp-gps-radius").value = s.gate_gps_radius_m || "150";
@@ -341,6 +345,7 @@ async function handleSaveGatePolicy(e) {
     gate_static_qr_enabled: $("cp-static-qr-enabled")?.checked ? "1" : "0",
     gate_anti_passback: $("cp-anti-passback")?.checked ? "1" : "0",
     gate_allow_rider_override: $("cp-allow-override")?.checked ? "1" : "0",
+    gate_require_exit_permission: $("cp-require-exit-perm")?.checked ? "1" : "0",
     gate_gps_lat: ($("cp-gps-lat")?.value || "").trim(),
     gate_gps_lng: ($("cp-gps-lng")?.value || "").trim(),
     gate_gps_radius_m: String(Math.min(Math.max(Number($("cp-gps-radius")?.value || 150), 5), 10000)),
