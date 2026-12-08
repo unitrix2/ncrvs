@@ -6982,6 +6982,14 @@ async function loadMasterLists() {
   } catch {}
 }
 
+function slugifyFieldKey(label) {
+  return String(label || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 32) || `field_${Date.now().toString().slice(-4)}`;
+}
+
 // ==================== CASCADING MASTER TAXONOMY ENGINE (FORMS + BUILDER) ====================
 function applyTaxonomyCascade(prefix, grid) {
   if (!grid || !state.masterTaxonomy?.nodes) return;
@@ -7274,7 +7282,15 @@ function renderMasterListsUI() {
               <button type="button" class="btn-ghost-sm" style="color:#f87171;" onclick="removeMasterSubField(${sfIdx})">Delete Field</button>
             </div>
             ${sf.type === "firm_select"
-              ? `<div class="muted-sm">Automatically shows all active firms from <strong>Control Panel &rarr; Firms &amp; Contractors</strong>.</div>`
+              ? `<div>
+                  <div class="flex-between" style="margin-bottom:0.5rem;gap:0.5rem;flex-wrap:wrap;">
+                    <span class="muted-sm">Synced live from <strong>Firms &amp; Contractors</strong> (${getFirmsList().length} active):</span>
+                    <button type="button" class="btn-ghost-sm" onclick="switchControlPanelTab('firms')">Manage Firms &rarr;</button>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
+                    ${getFirmsList().length ? getFirmsList().map((fm) => `<span class="pass-pill">${esc(fm.firm_name)}</span>`).join("") : `<span class="muted-sm">No firms added yet. Click Manage Firms to add.</span>`}
+                  </div>
+                </div>`
               : sf.type === "text"
                 ? `<div class="muted-sm">Free text input field shown when "${esc(node.label)}" is selected.</div>`
                 : `
