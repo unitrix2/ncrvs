@@ -4437,14 +4437,14 @@ function stepActiveFontSize(delta) {
 
 function stepActiveGap(delta) {
   const cur = Number(stickerElementStyles[activeStyleTarget]?.gap_top_mm ?? 1.0);
-  const next = Math.round(Math.max(-2, Math.min(15, cur + delta)) * 10) / 10;
+  const next = Math.round(Math.max(-5, Math.min(40, cur + delta)) * 10) / 10;
   if ($("st-el-gap")) $("st-el-gap").value = next;
   patchActiveStyle({ gap_top_mm: next });
 }
 
 function stepQrGap(delta) {
   const cur = Number(stickerElementStyles.qr?.gap_top_mm ?? 1.2);
-  const next = Math.round(Math.max(-2, Math.min(15, cur + delta)) * 10) / 10;
+  const next = Math.round(Math.max(-5, Math.min(40, cur + delta)) * 10) / 10;
   if ($("st-qr-gap")) $("st-qr-gap").value = next;
   patchQrStyle({ gap_top_mm: next });
 }
@@ -4740,13 +4740,12 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
   };
 
   const availH = Math.max(80, H - m.t - m.b - tagSpace);
-  const totalGapsRaw = blocks.reduce((acc, b, idx) => acc + (idx === 0 && !copyLabel ? 0 : (b.gapTop ?? 10)), 0);
+  const totalGapsRaw = blocks.reduce((acc, b) => acc + (b.gapTop ?? 10), 0);
   const rawContentH = blocks.reduce((acc, b) => acc + calcBlockH(b, 1), 0);
   const rawTotal = rawContentH + totalGapsRaw;
   const scale = rawTotal > availH ? Math.max(0.45, (availH - Math.max(0, totalGapsRaw * 0.6)) / Math.max(rawContentH, 1)) : 1.0;
-  const scaledTotal = blocks.reduce((acc, b, idx) => acc + calcBlockH(b, scale) + (idx === 0 && !copyLabel ? 0 : (b.gapTop ?? 10)), 0);
 
-  let y = m.t + tagSpace + Math.max(0, (availH - scaledTotal) / 2);
+  let y = m.t + tagSpace;
   const out = [`<rect x="0" y="0" width="${W}" height="${H}" fill="${esc(slipBg)}"/>`];
   const frameStroke = isColor ? catColor : "#0f172a";
   out.push(`<rect x="2.5" y="2.5" width="${W - 5}" height="${H - 5}" rx="8" fill="none" stroke="${esc(frameStroke)}" stroke-width="${isColor ? "3.5" : "2.5"}"/>`);
@@ -4764,7 +4763,7 @@ function renderStickerHalfSvg(item, W, H, halfRole = "") {
 
   for (let bi = 0; bi < blocks.length; bi++) {
     const b = blocks[bi];
-    if (bi > 0 || copyLabel) y += (b.gapTop ?? 10);
+    y += (b.gapTop ?? 10);
     const bh = calcBlockH(b, scale);
     if (b.id === "qr") {
       const qSz = Math.min(innerW * 0.88, b.qrSize * scale);
