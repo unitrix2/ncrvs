@@ -2378,9 +2378,10 @@ html, body {
 .sidebar-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(4, 8, 16, 0.7);
+  background: rgba(4, 8, 16, 0.72);
   backdrop-filter: blur(4px);
-  z-index: 35;
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 45;
 }
 
 @media (max-width: 860px) {
@@ -2404,10 +2405,12 @@ html, body {
     height: calc(100vh - 30px);
     height: calc(100dvh - 30px);
     width: 264px !important;
+    z-index: 65;
     transform: translateX(-105%);
   }
   .sidebar.mobile-open {
     transform: translateX(0);
+    z-index: 65;
   }
 }
 
