@@ -781,7 +781,7 @@
           </div>
         </div>
 
-        <div class="gate-grid">
+        <div class="gate-grid gate-top-grid">
           <!-- Left: QR Camera Scanner + Manual Lookup -->
           <div class="glass-panel gate-scanner-panel">
             <div class="panel-head">
@@ -822,29 +822,29 @@
             </form>
           </div>
 
-          <!-- Right: Scanned Vehicle Verification & Action Card (hidden until scan/lookup) -->
-          <div class="glass-panel gate-verify-panel hidden" id="gate-verify-host"></div>
+          <!-- Right: Scanned Vehicle Verification Card (when active) + Currently Inside Depot -->
+          <div class="gate-right-col">
+            <div class="glass-panel gate-verify-panel hidden" id="gate-verify-host"></div>
+            <div class="glass-panel gate-inside-panel">
+              <div class="panel-head">
+                <div>
+                  <h3>Currently Inside Depot</h3>
+                  <p class="muted-sm">Vehicles with open Entry awaiting Exit.</p>
+                </div>
+              </div>
+              <div id="gate-inside-host"></div>
+            </div>
+          </div>
         </div>
 
-        <div class="gate-lists-grid" style="margin-top:1.1rem;">
-          <div class="glass-panel">
-            <div class="panel-head">
-              <div>
-                <h3>Currently Inside Depot</h3>
-                <p class="muted-sm">Vehicles with open Entry awaiting Exit.</p>
-              </div>
+        <div class="glass-panel gate-recent-panel" style="margin-top:1.1rem;">
+          <div class="panel-head">
+            <div>
+              <h3>Recent Gate Movements</h3>
+              <p class="muted-sm">Latest 25 gate scans.</p>
             </div>
-            <div id="gate-inside-host"></div>
           </div>
-          <div class="glass-panel">
-            <div class="panel-head">
-              <div>
-                <h3>Recent Gate Movements</h3>
-                <p class="muted-sm">Latest 25 gate scans.</p>
-              </div>
-            </div>
-            <div id="gate-recent-host"></div>
-          </div>
+          <div id="gate-recent-host"></div>
         </div>
       </div>
 

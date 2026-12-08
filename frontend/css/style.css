@@ -5578,9 +5578,31 @@ body {
 }
 
 /* ==================== ENHANCED SCANNER CTA, GLOW & VERIFIED RESULT CARDS ==================== */
-.gate-grid:has(.gate-verify-panel.hidden) {
-  grid-template-columns: minmax(0, 1fr);
-  max-width: 680px;
+.gate-top-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+}
+
+@media (max-width: 960px) {
+  .gate-top-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.gate-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.gate-right-col .gate-inside-panel {
+  flex: 1;
+}
+
+.gate-recent-panel {
+  width: 100%;
+  min-width: 0;
 }
 
 .gate-cam-hero-btn {
