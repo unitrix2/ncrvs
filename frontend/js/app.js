@@ -3911,12 +3911,15 @@ async function openQrPassModal(userId, vehicleNo = "") {
     if (window.QRCode) {
       const ecKey = String(stickerElementStyles.qr?.ec || "M").toUpperCase();
       const ecLvl = window.QRCode.CorrectLevel?.[ecKey] ?? window.QRCode.CorrectLevel.M;
+      const qrDark = (stickerElementStyles.qr?.color && stickerElementStyles.qr.color !== "#000000") ? stickerElementStyles.qr.color : "#000000";
+      const qrBgMode = stickerElementStyles.qr?.bg_mode || "MATCH";
+      const qrLight = qrBgMode === "CUSTOM" ? (stickerElementStyles.qr?.bg_color || "#ffffff") : "#ffffff";
       new window.QRCode(canvasHost, {
         text: qrPayload,
         width: 156,
         height: 156,
-        colorDark: "#000000",
-        colorLight: "#ffffff",
+        colorDark: qrDark,
+        colorLight: qrLight,
         correctLevel: ecLvl
       });
     } else {
@@ -5047,6 +5050,7 @@ function selectStyleTarget(target) {
     if ($("st-el-font")) $("st-el-font").value = s.font;
     if ($("st-el-size")) $("st-el-size").value = s.size_pt;
     if ($("st-el-gap")) $("st-el-gap").value = s.gap_top_mm ?? 1.0;
+    if ($("st-el-wpct")) $("st-el-wpct").value = s.box_w_pct ?? 100;
     if ($("st-el-color")) $("st-el-color").value = s.color;
     $("st-btn-bold")?.classList.toggle("active-fx", !!s.bold);
     $("st-btn-italic")?.classList.toggle("active-fx", !!s.italic);
@@ -5076,26 +5080,26 @@ function patchActiveStyle(patch) {
 
 function stepActiveFontSize(delta) {
   const cur = Number(stickerElementStyles[activeStyleTarget]?.size_pt || 8);
-  const next = Math.max(5, Math.min(28, cur + delta));
+  const next = Math.round(Math.max(1, cur + delta) * 10) / 10;
   if ($("st-el-size")) $("st-el-size").value = next;
   patchActiveStyle({ size_pt: next });
 }
 
 function stepActiveGap(delta) {
   const cur = Number(stickerElementStyles[activeStyleTarget]?.gap_top_mm ?? 1.0);
-  const next = Math.round(Math.max(-5, Math.min(40, cur + delta)) * 10) / 10;
+  const next = Math.round((cur + delta) * 10) / 10;
   if ($("st-el-gap")) $("st-el-gap").value = next;
   patchActiveStyle({ gap_top_mm: next });
 }
 
 function stepQrGap(delta) {
   const cur = Number(stickerElementStyles.qr?.gap_top_mm ?? 1.2);
-  const next = Math.round(Math.max(-5, Math.min(40, cur + delta)) * 10) / 10;
+  const next = Math.round((cur + delta) * 10) / 10;
   if ($("st-qr-gap")) $("st-qr-gap").value = next;
   patchQrStyle({ gap_top_mm: next });
 }
 
-function stepBorderProp(prop, delta, minV, maxV) {
+function stepBorderProp(prop, delta, minV = 0, maxV = Infinity) {
   const defaults = { box_w_pct: 100, box_pad_mm: 0.7, border_w: 2.6, border_rx: 7 };
   const cur = Number(stickerElementStyles[activeStyleTarget]?.[prop] ?? defaults[prop] ?? 1);
   const next = Math.round(Math.max(minV, Math.min(maxV, cur + delta)) * 10) / 10;
@@ -5106,6 +5110,7 @@ function stepBorderProp(prop, delta, minV, maxV) {
     border_rx: "st-border-rx"
   };
   if ($(inputMap[prop])) $(inputMap[prop]).value = next;
+  if (prop === "box_w_pct" && $("st-el-wpct")) $("st-el-wpct").value = next;
   patchActiveStyle({ [prop]: next });
 }
 
@@ -5132,7 +5137,7 @@ function patchQrStyle(patch) {
 
 function stepQrSize(delta) {
   const cur = Number(stickerElementStyles.qr?.size_mm || 26);
-  const next = Math.max(12, Math.min(50, cur + delta));
+  const next = Math.round(Math.max(2, cur + delta) * 10) / 10;
   if ($("st-qr-size")) $("st-qr-size").value = next;
   patchQrStyle({ size_mm: next });
 }
@@ -5280,8 +5285,8 @@ function selectStickersByCategory(cat) {
 }
 
 function getStickerUnitDimsMm() {
-  const rawW = Math.max(15, Math.min(300, Number($("stk-width")?.value || 100)));
-  const rawH = Math.max(15, Math.min(300, Number($("stk-height")?.value || 75)));
+  const rawW = Math.max(5, Number($("stk-width")?.value || 100));
+  const rawH = Math.max(5, Number($("stk-height")?.value || 75));
   const mode = $("stk-cols")?.value || "PAIR_SIDE";
   if (mode === "PAIR_SIDE" || mode === "CLUB_2UP") {
     return { w: rawW, h: rawH, halfW: rawW / 2, halfH: rawH, isSplit: true, splitDir: "SIDE", mode };
@@ -5331,18 +5336,18 @@ function renderStickerHalfSvg(item, W, H, halfRole = "", forceColor = false) {
   const copyLabel = halfRole === "VEHICLE" ? "VEHICLE STICKER" : (halfRole === "RIDER" ? "RIDER / I-CARD COPY" : "");
   const tagSpace = copyLabel ? 26 : 0;
 
-  const fitTextSize = (lines, desiredPt, isBold, isUpper, padPx = 14) => {
-    let f = Math.max(10, desiredPt * 3.4);
+  const fitTextSize = (lines, desiredPt, isBold, isUpper, padPx = 14, areaW = innerW) => {
+    let f = Math.max(4, desiredPt * 3.4);
     const maxChars = Math.max(...lines.map((l) => String(l || "").length), 1);
-    const factor = (isBold ? 0.62 : 0.53) * (isUpper ? 1.05 : 1.0);
-    const maxByWidth = Math.max(7, (innerW - padPx) / (maxChars * factor));
+    const factor = (isBold ? 0.58 : 0.49) * (isUpper ? 1.04 : 1.0);
+    const maxByWidth = Math.max(4, (areaW - padPx) / (maxChars * factor));
     return Math.min(f, maxByWidth);
   };
 
-  const wrapLinesToFit = (rawLines, desiredPt, isBold, isUpper, padPx = 10) => {
-    const factor = (isBold ? 0.62 : 0.53) * (isUpper ? 1.05 : 1.0);
-    const targetF = Math.max(10, desiredPt * 3.4);
-    const maxCharsPerLine = Math.max(10, Math.floor((innerW - padPx) / (targetF * factor)));
+  const wrapLinesToFit = (rawLines, desiredPt, isBold, isUpper, padPx = 10, areaW = innerW) => {
+    const factor = (isBold ? 0.56 : 0.47) * (isUpper ? 1.04 : 1.0);
+    const targetF = Math.max(4, desiredPt * 3.4);
+    const maxCharsPerLine = Math.max(8, Math.floor((areaW - padPx) / (targetF * factor)));
     const outLines = [];
     for (const ln of rawLines) {
       const str = String(ln || "").trim();
@@ -5366,38 +5371,41 @@ function renderStickerHalfSvg(item, W, H, halfRole = "", forceColor = false) {
     return outLines.length ? outLines : rawLines;
   };
 
+  const getAreaW = (s) => innerW * (Math.max(10, Number(s?.box_w_pct ?? 100)) / 100);
   const blocks = [];
 
   if ($("pf-header")?.checked) {
     const s = st.header;
+    const hW = getAreaW(s);
     const hLines = headerText.includes("•") && W <= 550 ? headerText.split("•").map((x) => x.trim()).filter(Boolean) : [headerText];
     const finalHLines = hLines.map((l) => (s.uppercase ? l.toUpperCase() : l));
-    const fSize = fitTextSize(finalHLines, s.size_pt || 7.5, s.bold, s.uppercase, 10);
+    const fSize = fitTextSize(finalHLines, s.size_pt || 7.5, s.bold, s.uppercase, 10, hW);
     blocks.push({ id: "header", cfg: s, fSize, lineH: fSize * 1.24, lines: finalHLines, gapTop: Number(s.gap_top_mm ?? 0.8) * 10 });
   }
 
-  const qrPrefVb = Number(st.qr?.size_mm || 26) * 10;
-  blocks.push({ id: "qr", qrSize: Math.min(innerW * 0.84, qrPrefVb), gapTop: Number(st.qr?.gap_top_mm ?? 1.2) * 10 });
+  const qrPrefVb = Math.max(20, Number(st.qr?.size_mm || 26) * 10);
+  blocks.push({ id: "qr", qrSize: qrPrefVb, gapTop: Number(st.qr?.gap_top_mm ?? 1.2) * 10 });
 
   if ($("pf-bike-id")?.checked) {
     const s = st.bike_id;
     const idLines = [`NCR-${item.vehicle_type}-${String(item.vehicle_id || item.user_id).padStart(3, "0")}`];
-    const fSize = fitTextSize(idLines, s.size_pt || 7, s.bold, s.uppercase, 12);
+    const fSize = fitTextSize(idLines, s.size_pt || 7, s.bold, s.uppercase, 12, getAreaW(s));
     blocks.push({ id: "bike_id", cfg: s, fSize, lineH: fSize * 1.2, lines: idLines, gapTop: Number(s.gap_top_mm ?? 1.0) * 10 });
   }
 
   if ($("pf-veh")?.checked) {
     const s = st.vehicle_no;
     const vLines = [s.uppercase ? fmtVeh.toUpperCase() : fmtVeh];
-    const fSize = fitTextSize(vLines, s.size_pt || 11, s.bold, s.uppercase, 22);
+    const fSize = fitTextSize(vLines, s.size_pt || 11, s.bold, s.uppercase, 22, getAreaW(s));
     blocks.push({ id: "vehicle_no", cfg: s, fSize, lineH: fSize * 1.25, lines: vLines, gapTop: Number(s.gap_top_mm ?? 1.0) * 10 });
   }
 
   if ($("pf-rider")?.checked) {
     const s = st.rider_name;
+    const rW = getAreaW(s);
     const nm = s.uppercase ? (item.full_name || "").toUpperCase() : (item.full_name || "");
-    const rLines = wrapLinesToFit([nm], s.size_pt || 8.5, s.bold, s.uppercase, 12);
-    const fSize = fitTextSize(rLines, s.size_pt || 8.5, s.bold, s.uppercase, 12);
+    const rLines = wrapLinesToFit([nm], s.size_pt || 8.5, s.bold, s.uppercase, 12, rW);
+    const fSize = fitTextSize(rLines, s.size_pt || 8.5, s.bold, s.uppercase, 12, rW);
     blocks.push({ id: "rider_name", cfg: s, fSize, lineH: fSize * 1.22, lines: rLines, gapTop: Number(s.gap_top_mm ?? 1.0) * 10 });
   }
 
@@ -5418,8 +5426,9 @@ function renderStickerHalfSvg(item, W, H, halfRole = "", forceColor = false) {
   }
   if (rawDetLines.length) {
     const s = { ...st.details, border: true };
-    const detLines = wrapLinesToFit(rawDetLines, s.size_pt || 7, s.bold, s.uppercase, 10);
-    const fSize = fitTextSize(detLines, s.size_pt || 7, s.bold, s.uppercase, 10);
+    const dW = getAreaW(s);
+    const detLines = wrapLinesToFit(rawDetLines, s.size_pt || 7, s.bold, s.uppercase, 8, dW);
+    const fSize = fitTextSize(detLines, s.size_pt || 7, s.bold, s.uppercase, 8, dW);
     blocks.push({ id: "details", cfg: s, fSize, lineH: fSize * 1.25, lines: detLines, gapTop: Number(s.gap_top_mm ?? 1.2) * 10 });
   }
 
@@ -5463,7 +5472,7 @@ function renderStickerHalfSvg(item, W, H, halfRole = "", forceColor = false) {
     y += (b.gapTop ?? 10);
     const bh = calcBlockH(b, scale);
     if (b.id === "qr") {
-      const qSz = Math.min(innerW * 0.88, b.qrSize);
+      const qSz = b.qrSize;
       const qx = m.l + (innerW - qSz) / 2;
       const qrBgMode = st.qr?.bg_mode || "MATCH";
       let resolvedQrBg = "";
@@ -5519,9 +5528,13 @@ function buildStickerInnerSvg(item, qrOnly = false, secondItem = null, forceColo
     const th = getCategoryTheme(item.category, forceColor);
     const qrInk = isColor ? (stickerElementStyles.qr?.color && stickerElementStyles.qr.color !== "#000000" ? stickerElementStyles.qr.color : th.ink) : "#000000";
     const ec = stickerElementStyles.qr?.ec || "L";
+    const qrBgMode = stickerElementStyles.qr?.bg_mode || "MATCH";
+    let qrBg = "";
+    if (qrBgMode === "WHITE") qrBg = "#ffffff";
+    else if (qrBgMode === "CUSTOM") qrBg = stickerElementStyles.qr?.bg_color || "#ffffff";
     return {
       wMm: 50, hMm: 50, vbW: 500, vbH: 500,
-      inner: `<rect x="0" y="0" width="500" height="500" fill="${esc(th.bg)}"/>` + buildQrSvgPath(buildStickerQrPayload(item), ec, 35, 35, 430, qrInk)
+      inner: `<rect x="0" y="0" width="500" height="500" fill="${esc(th.bg)}"/>` + buildQrSvgPath(buildStickerQrPayload(item), ec, 35, 35, 430, qrInk, qrBg)
     };
   }
 
