@@ -171,7 +171,7 @@ function showDashboard(user) {
   const canReg = isSuper || !!perms.register_users;
   const canUsers = isSuper || !!perms.users_directory || !!perms.edit_users || !!perms.register_users;
   const canBuilder = isSuper || !!perms.manage_roles_fields || !!perms.manage_permissions;
-  const canGateLogs = isSuper || !!perms.view_gate_logs || !!perms.view_logs_reports || (!hasExplicitPerms && user.role === "SUPERVISOR");
+  const canGateLogs = isSuper || (perms.view_gate_logs !== false && (!!perms.view_gate_logs || !!perms.view_logs_reports || user.role === "GUARD" || (!hasExplicitPerms && user.role === "SUPERVISOR")));
   const canGateControl = isSuper || !!perms.gate_scan || (!hasExplicitPerms && (user.role === "GUARD" || user.role === "SUPERVISOR"));
   const canStickers = isSuper || !!perms.print_stickers;
   const canAuditLogs = isSuper || !!perms.view_audit_logs;
