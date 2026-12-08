@@ -167,7 +167,7 @@ function showDashboard(user) {
   const isSuper = user.role === "SUPER_ADMIN" || !!perms.all;
   const hasExplicitPerms = Object.entries(perms).some(([k, v]) => k !== "default_tab" && typeof v === "boolean");
   const canOverview = isSuper || !!perms.view_overview;
-  const canApprove = isSuper || !!perms.approve_requests || (!hasExplicitPerms && user.role === "SUPERVISOR");
+  const canApprove = isSuper || !!perms.approve_requests || !!perms.approvals || (!hasExplicitPerms && user.role === "SUPERVISOR");
   const canReg = isSuper || !!perms.register_users;
   const canUsers = isSuper || !!perms.users_directory || !!perms.edit_users || !!perms.register_users;
   const canBuilder = isSuper || !!perms.manage_roles_fields || !!perms.manage_permissions;
@@ -2064,6 +2064,7 @@ async function handleCheckStatus(e) {
 function handleLogout() {
   localStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem("ncrvs_active_tab");
   $("signin-form").reset();
   showAuth();
   showToast("Signed out safely.", "success");
