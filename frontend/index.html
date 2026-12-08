@@ -3125,6 +3125,7 @@
       </div>
       <form onsubmit="handleSaveEditUser(event)" novalidate>
         <input type="hidden" id="edit-user-id" value="" />
+        <div class="modal-scroll-body">
         <div id="edit-user-dyn-grid" class="dyn-grid"></div>
         <div class="grid-2" style="margin-top:0.95rem;">
           <div class="field">
@@ -3173,8 +3174,9 @@
             </div>
           </div>
         </div>
+        </div>
 
-        <div class="modal-actions" style="justify-content: space-between; margin-top: 1.15rem;">
+        <div class="modal-actions" style="justify-content: space-between;">
           <button type="button" id="edit-user-delete-btn" class="btn-secondary"
             style="background:rgba(244,63,94,0.14);border-color:rgba(244,63,94,0.35);color:#fda4af;"
             onclick="deleteUserFromModal()">Delete User</button>
