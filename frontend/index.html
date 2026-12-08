@@ -3311,6 +3311,59 @@
             </div>
           </div>
         </div>
+
+        <div class="eu-approval-section eu-exit-section" id="eu-exit-perm-section" style="margin-top:1rem;">
+          <div class="eu-approval-head">
+            <div class="eu-approval-title-wrap">
+              <span class="eu-approval-ico" style="background:rgba(245,158,11,0.18);border-color:rgba(245,158,11,0.42);color:#fbbf24;">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              </span>
+              <div>
+                <h4>Gate Exit Permission Power (SSE / Manager / Admin)</h4>
+                <p>Control whether this user can grant/approve Gate Exit Passes for own vehicle, own firm, other firms, or specific rail departments.</p>
+              </div>
+            </div>
+            <label class="switch-toggle" title="Enable / Disable Gate Exit Permission Power">
+              <input type="checkbox" id="eu-exit-enabled" onchange="toggleEditExitPermUI()" />
+              <span class="switch-slider"></span>
+            </label>
+          </div>
+
+          <div id="eu-exit-perm-body" class="eu-approval-body hidden">
+            <div class="grid-2" style="gap:0.75rem;align-items:center;">
+              <div class="field" style="margin:0;">
+                <label for="eu-exit-scope-mode">Permission Scope Level</label>
+                <div class="input-wrap no-icon">
+                  <select id="eu-exit-scope-mode" onchange="onEditExitModeChange()">
+                    <option value="OWN_VEHICLE">Only Own Registered Vehicle(s)</option>
+                    <option value="CUSTOM">Custom Scope (Categories / Depts / Firms)</option>
+                  </select>
+                </div>
+              </div>
+              <label class="perm-item" style="margin:0;padding:0.55rem 0.75rem;">
+                <div>
+                  <strong>Allow Proxy / Lending Vehicle</strong>
+                  <span>Can authorize another staff/helper to drive</span>
+                </div>
+                <input type="checkbox" id="eu-exit-allow-proxy" class="perm-switch" checked />
+              </label>
+            </div>
+            <div id="eu-exit-custom-scopes" class="hidden" style="display:flex;flex-direction:column;gap:0.85rem;">
+              <div class="eu-scope-group">
+                <div class="eu-scope-lbl">1. Exit Categories <small>(Multi-select)</small></div>
+                <div id="eu-exit-categories" class="eu-scope-chips"></div>
+              </div>
+              <div class="eu-scope-group">
+                <div class="eu-scope-lbl">2. Rail Departments / Sections <small>(Multi-select · e.g. C&amp;W + Electrical)</small></div>
+                <div id="eu-exit-departments" class="eu-scope-chips"></div>
+              </div>
+              <div class="eu-scope-group">
+                <div class="eu-scope-lbl">3. Contractor Firms <small>(Multi-select · e.g. Own Firm or Multiple Firms)</small></div>
+                <div id="eu-exit-firms" class="eu-scope-chips"></div>
+              </div>
+            </div>
+          </div>
+        </div>
         </div>
 
         <div class="modal-actions" style="justify-content: space-between;">

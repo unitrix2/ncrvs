@@ -924,10 +924,26 @@ async function submitRiderSelfScan(qrCode, override = false) {
 // ==================== GATE EXIT PERMISSION PASSES (FRONTEND) ====================
 let exitPassesCache = [];
 let exitPassesVehicles = [];
+let exitPassesGrantableVehicles = [];
 let exitPassesUsers = [];
 let exitPassCanGrant = false;
 let exitPassFilter = "PENDING";
 let exitPassFormMode = "DIRECT";
+
+function populateExitVehicleDropdown() {
+  const vSel = $("ep-vehicle-no");
+  if (!vSel) return;
+  const prevV = vSel.value;
+  const list = (exitPassCanGrant && exitPassFormMode === "DIRECT") ? exitPassesGrantableVehicles : exitPassesVehicles;
+  vSel.innerHTML = `<option value="">${list.length ? "Select Vehicle" : "No authorized vehicles in your scope"}</option>` + list.map((v) =>
+    `<option value="${esc(v.vehicle_no)}">${esc(v.vehicle_no)} (${esc(v.vehicle_type)}) — ${esc(v.owner_name)}</option>`
+  ).join("");
+  if (prevV && list.some((v) => v.vehicle_no === prevV)) vSel.value = prevV;
+  else if (state.user?.vehicles?.length && list.some((v) => v.vehicle_no === state.user.vehicles[0].vehicle_no)) {
+    vSel.value = state.user.vehicles[0].vehicle_no;
+  }
+  syncCustomSelect(vSel);
+}
 
 function setExitPassMode(mode) {
   exitPassFormMode = (mode === "REQUEST" || !exitPassCanGrant) ? "REQUEST" : "DIRECT";
@@ -944,6 +960,7 @@ function setExitPassMode(mode) {
   }
   const submitTxt = $("ep-submit-btn")?.querySelector(".btn-text");
   if (submitTxt) submitTxt.textContent = isReq ? "Send Exit Permission Request" : "Grant Exit Pass Immediately";
+  populateExitVehicleDropdown();
 }
 
 function openRiderExitRequest() {
@@ -971,6 +988,7 @@ async function loadExitPasses() {
     const res = await apiFetch("/api/gate/exit-passes?status=ALL");
     exitPassesCache = res.passes || [];
     exitPassesVehicles = res.vehicles || [];
+    exitPassesGrantableVehicles = res.grantable_vehicles || res.vehicles || [];
     exitPassesUsers = res.users || [];
     exitPassCanGrant = !!res.can_grant;
 
@@ -980,17 +998,6 @@ async function loadExitPasses() {
     $("ep-mode-bar")?.classList.toggle("hidden", !exitPassCanGrant);
     if (!exitPassCanGrant) exitPassFormMode = "REQUEST";
     setExitPassMode(exitPassFormMode);
-
-    const vSel = $("ep-vehicle-no");
-    if (vSel) {
-      const prevV = vSel.value;
-      vSel.innerHTML = `<option value="">Select Vehicle</option>` + exitPassesVehicles.map((v) =>
-        `<option value="${esc(v.vehicle_no)}">${esc(v.vehicle_no)} (${esc(v.vehicle_type)}) — ${esc(v.owner_name)}</option>`
-      ).join("");
-      if (prevV) vSel.value = prevV;
-      else if (state.user?.vehicles?.length) vSel.value = state.user.vehicles[0].vehicle_no;
-      syncCustomSelect(vSel);
-    }
 
     const uSel = $("ep-driver-user");
     if (uSel) {

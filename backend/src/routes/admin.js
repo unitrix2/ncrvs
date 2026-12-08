@@ -888,6 +888,16 @@ export async function handleAdminRoutes({ request, env, url, path, secret }) {
             if (firstNumFirm) nextFirmId = Number(firstNumFirm);
           }
         }
+        if (body.exit_permission_scope && typeof body.exit_permission_scope === "object") {
+          ex.exit_permission_scope = body.exit_permission_scope;
+          const permsObj = safeJsonParse(nextPermsJson, {});
+          if (body.exit_permission_scope.enabled) {
+            permsObj.grant_early_exit = true;
+          } else if (!permsObj.all) {
+            permsObj.grant_early_exit = false;
+          }
+          nextPermsJson = JSON.stringify(permsObj);
+        }
         nextExtraJson = JSON.stringify(ex);
 
         await env.DB.prepare(

@@ -532,6 +532,87 @@ let euApprovalScope = {
   firm_ids: []
 };
 
+let euExitPermScope = {
+  enabled: false,
+  scope_mode: "OWN_VEHICLE",
+  allow_proxy: true,
+  categories: [],
+  departments: [],
+  firm_ids: []
+};
+
+function toggleEditExitPermUI() {
+  const checked = !!$("eu-exit-enabled")?.checked;
+  euExitPermScope.enabled = checked;
+  const body = $("eu-exit-perm-body");
+  if (body) {
+    body.classList.toggle("hidden", !checked);
+    if (checked) {
+      onEditExitModeChange();
+      renderEditExitScopeChips();
+    }
+  }
+}
+
+function onEditExitModeChange() {
+  const mode = $("eu-exit-scope-mode")?.value || "OWN_VEHICLE";
+  euExitPermScope.scope_mode = mode;
+  $("eu-exit-custom-scopes")?.classList.toggle("hidden", mode !== "CUSTOM");
+}
+
+function toggleExitScopeChip(group, value) {
+  const arr = euExitPermScope[group] || [];
+  if (value === "ALL") {
+    euExitPermScope[group] = arr.includes("ALL") ? [] : ["ALL"];
+  } else {
+    const clean = arr.filter((x) => x !== "ALL");
+    const idx = clean.findIndex((x) => String(x) === String(value));
+    if (idx >= 0) clean.splice(idx, 1);
+    else clean.push(value);
+    euExitPermScope[group] = clean;
+  }
+  renderEditExitScopeChips();
+}
+
+function renderEditExitScopeChips() {
+  const catHost = $("eu-exit-categories");
+  const deptHost = $("eu-exit-departments");
+  const firmHost = $("eu-exit-firms");
+  const master = getMasterOptionsForCategory("");
+  const checkSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>`;
+
+  if (catHost) {
+    const sel = euExitPermScope.categories || [];
+    const allOn = sel.includes("ALL");
+    catHost.innerHTML =
+      `<button type="button" class="scope-chip all-chip ${allOn ? "selected" : ""}" onclick="toggleExitScopeChip('categories', 'ALL')">${allOn ? checkSvg : ""}<span>All Categories</span></button>` +
+      master.categories.map((c) => {
+        const on = !allOn && sel.some((x) => String(x).toLowerCase() === c.toLowerCase());
+        return `<button type="button" class="scope-chip ${on ? "selected" : ""}" onclick="toggleExitScopeChip('categories', '${esc(c)}')">${on ? checkSvg : ""}<span>${esc(c)}</span></button>`;
+      }).join("");
+  }
+  if (deptHost) {
+    const sel = euExitPermScope.departments || [];
+    const allOn = sel.includes("ALL");
+    deptHost.innerHTML =
+      `<button type="button" class="scope-chip all-chip ${allOn ? "selected" : ""}" onclick="toggleExitScopeChip('departments', 'ALL')">${allOn ? checkSvg : ""}<span>All Departments</span></button>` +
+      master.departments.map((d) => {
+        const on = !allOn && sel.some((x) => String(x).toLowerCase() === d.toLowerCase());
+        return `<button type="button" class="scope-chip ${on ? "selected" : ""}" onclick="toggleExitScopeChip('departments', '${esc(d)}')">${on ? checkSvg : ""}<span>${esc(d)}</span></button>`;
+      }).join("");
+  }
+  if (firmHost) {
+    const sel = euExitPermScope.firm_ids || [];
+    const allOn = sel.includes("ALL");
+    firmHost.innerHTML =
+      `<button type="button" class="scope-chip all-chip ${allOn ? "selected" : ""}" onclick="toggleExitScopeChip('firm_ids', 'ALL')">${allOn ? checkSvg : ""}<span>All Firms</span></button>` +
+      (state.firms || []).map((fm) => {
+        const on = !allOn && sel.some((x) => String(x) === String(fm.id));
+        return `<button type="button" class="scope-chip firm-chip ${on ? "selected" : ""}" onclick="toggleExitScopeChip('firm_ids', '${fm.id}')">${on ? checkSvg : ""}<span>${esc(fm.firm_name)}</span></button>`;
+      }).join("");
+  }
+}
+
 function toggleEditApprovalScopeUI() {
   const checked = !!$("eu-approval-enabled")?.checked;
   euApprovalScope.enabled = checked;
@@ -765,6 +846,26 @@ function openEditUserModal(userId) {
   if (apSection) apSection.classList.toggle("hidden", u.username === "admin");
   toggleEditApprovalScopeUI();
 
+  const savedExitScope = extra.exit_permission_scope || null;
+  const exitEnabled = savedExitScope ? !!savedExitScope.enabled : (u.role === "SUPERVISOR" || !!permsObj.grant_early_exit);
+  euExitPermScope = {
+    enabled: exitEnabled,
+    scope_mode: savedExitScope?.scope_mode || (u.role === "SUPERVISOR" ? "CUSTOM" : "OWN_VEHICLE"),
+    allow_proxy: savedExitScope ? savedExitScope.allow_proxy !== false : true,
+    categories: savedExitScope?.categories ? [...savedExitScope.categories] : (exitEnabled ? ["ALL"] : []),
+    departments: savedExitScope?.departments ? [...savedExitScope.departments] : (u.department ? [u.department] : []),
+    firm_ids: savedExitScope?.firm_ids ? [...savedExitScope.firm_ids] : (u.firm_id ? [String(u.firm_id)] : [])
+  };
+  if ($("eu-exit-enabled")) $("eu-exit-enabled").checked = exitEnabled;
+  if ($("eu-exit-scope-mode")) {
+    $("eu-exit-scope-mode").value = euExitPermScope.scope_mode;
+    syncCustomSelect($("eu-exit-scope-mode"));
+  }
+  if ($("eu-exit-allow-proxy")) $("eu-exit-allow-proxy").checked = euExitPermScope.allow_proxy;
+  const exSection = $("eu-exit-perm-section");
+  if (exSection) exSection.classList.toggle("hidden", u.username === "admin");
+  toggleEditExitPermUI();
+
   const delBtn = $("edit-user-delete-btn");
   if (delBtn) delBtn.classList.toggle("hidden", u.username === "admin");
   $("edit-user-modal").classList.remove("hidden");
@@ -809,7 +910,13 @@ async function handleSaveEditUser(e) {
     username: $("edit-user-username").value.trim(),
     password: $("edit-user-pass").value.trim(),
     extra_data: extraData,
-    approval_scope: euApprovalScope
+    approval_scope: euApprovalScope,
+    exit_permission_scope: {
+      ...euExitPermScope,
+      enabled: !!$("eu-exit-enabled")?.checked,
+      scope_mode: $("eu-exit-scope-mode")?.value || "OWN_VEHICLE",
+      allow_proxy: !!$("eu-exit-allow-proxy")?.checked
+    }
   };
 
   if (allValues.vehicle_no) {

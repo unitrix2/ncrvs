@@ -41,6 +41,33 @@ import {
   logAudit
 } from "../db.js";
 
+function canUserGrantForVehicle(granterUser, granterScope, isSuper, vehicleRow, ownerRow) {
+  if (isSuper) return true;
+  if (!granterScope || !granterScope.enabled) return true; // Legacy fallback when scope not customized
+  if (granterScope.scope_mode === "OWN_VEHICLE") {
+    return Number(vehicleRow.user_id) === Number(granterUser.id);
+  }
+  const cats = Array.isArray(granterScope.categories) ? granterScope.categories.map((c) => String(c).toLowerCase()) : [];
+  const depts = Array.isArray(granterScope.departments) ? granterScope.departments.map((d) => String(d).toLowerCase()) : [];
+  const firms = Array.isArray(granterScope.firm_ids) ? granterScope.firm_ids : [];
+
+  let ownerExtra = {};
+  try { ownerExtra = JSON.parse(ownerRow?.extra_data_json || "{}"); } catch { ownerExtra = {}; }
+  const vCat = String(vehicleRow.category || ownerExtra.category || "").trim().toLowerCase();
+  const oDept = String(ownerRow?.department || "").trim().toLowerCase();
+  const oFirmId = ownerRow?.firm_id ? Number(ownerRow.firm_id) : null;
+
+  const catOk = !cats.length || cats.includes("all") || (vCat && cats.includes(vCat));
+  if (!catOk) return false;
+
+  if (oFirmId) {
+    const firmOk = firms.includes("ALL") || firms.includes("all") || firms.map(Number).includes(oFirmId);
+    const deptOk = depts.includes("all") || (!firms.length && oDept && depts.includes(oDept));
+    return firmOk || deptOk;
+  }
+  return depts.includes("all") || (oDept && depts.some((d) => d === oDept || oDept.includes(d) || d.includes(oDept)));
+}
+
 export async function handleGateRoutes({ request, env, url, path, secret }) {
       if (path === "/api/gate/lookup" && request.method === "GET") {
         const auth = await requireAuth(request, env, secret);
@@ -789,7 +816,10 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
         let perms = {};
         try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
         const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
-        const canGrant = isSuper || !!perms.grant_early_exit || u.role === "SUPERVISOR";
+        const granterFull = await env.DB.prepare("SELECT extra_data_json FROM users WHERE id = ?").bind(u.id).first();
+        const granterExtra = safeJsonParse(granterFull?.extra_data_json, {});
+        const granterScope = granterExtra.exit_permission_scope || null;
+        const canGrant = isSuper || !!perms.grant_early_exit || !!(granterScope && granterScope.enabled) || u.role === "SUPERVISOR";
         const canGate = isSuper || !!perms.gate_scan || u.role === "GUARD";
 
         const statusFilter = String(url.searchParams.get("status") || "").trim().toUpperCase();
@@ -808,15 +838,31 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
         sql += " ORDER BY CASE status WHEN 'PENDING' THEN 0 WHEN 'APPROVED' THEN 1 ELSE 2 END, id DESC LIMIT 120";
 
         const stmt = env.DB.prepare(sql);
-        const { results: passes } = params.length ? await stmt.bind(...params).all() : await stmt.all();
+        const { results: rawPasses } = params.length ? await stmt.bind(...params).all() : await stmt.all();
 
         const { results: vehiclesList } = await env.DB.prepare(
-          `SELECT v.id as vehicle_id, v.vehicle_no, v.vehicle_type, v.user_id, u.full_name as owner_name, u.designation as owner_desig, u.department as owner_dept
+          `SELECT v.id as vehicle_id, v.vehicle_no, v.vehicle_type, v.category, v.user_id,
+                  u.full_name as owner_name, u.designation as owner_desig, u.department as owner_dept, u.firm_id, u.extra_data_json
            FROM vehicles v
            JOIN users u ON v.user_id = u.id
            WHERE u.is_active = 1
            ORDER BY v.vehicle_no ASC`
         ).all();
+
+        const vehByNo = new Map((vehiclesList || []).map((v) => [String(v.vehicle_no || "").toUpperCase(), v]));
+        const grantableVehicles = canGrant
+          ? (vehiclesList || []).filter((v) => canUserGrantForVehicle(u, granterScope, isSuper, v, { department: v.owner_dept, firm_id: v.firm_id, extra_data_json: v.extra_data_json }))
+          : [];
+
+        const passes = (rawPasses || []).filter((p) => {
+          if (isSuper || canGate) return true;
+          const isMine = [p.owner_user_id, p.authorized_rider_id, p.requested_by].some((x) => x && Number(x) === Number(u.id));
+          if (isMine) return true;
+          if (!canGrant) return false;
+          const vRow = vehByNo.get(String(p.vehicle_no || "").toUpperCase());
+          if (!vRow) return false;
+          return canUserGrantForVehicle(u, granterScope, isSuper, vRow, { department: vRow.owner_dept, firm_id: vRow.firm_id, extra_data_json: vRow.extra_data_json });
+        });
 
         const { results: usersList } = await env.DB.prepare(
           "SELECT id, full_name, username, role, designation, department, mobile FROM users WHERE is_active = 1 AND role != 'SUPER_ADMIN' ORDER BY full_name ASC"
@@ -825,8 +871,10 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
         return jsonResponse({
           ok: true,
           can_grant: canGrant,
-          passes: passes || [],
-          vehicles: vehiclesList || [],
+          exit_scope: granterScope,
+          passes,
+          grantable_vehicles: grantableVehicles.map(({ extra_data_json, ...rest }) => rest),
+          vehicles: (vehiclesList || []).map(({ extra_data_json, ...rest }) => rest),
           users: usersList || []
         });
       }
@@ -839,14 +887,18 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
         let perms = {};
         try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
         const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
-        const canGrant = isSuper || !!perms.grant_early_exit || u.role === "SUPERVISOR";
+        const granterFull = await env.DB.prepare("SELECT extra_data_json FROM users WHERE id = ?").bind(u.id).first();
+        const granterExtra = safeJsonParse(granterFull?.extra_data_json, {});
+        const granterScope = granterExtra.exit_permission_scope || null;
+        const canGrant = isSuper || !!perms.grant_early_exit || !!(granterScope && granterScope.enabled) || u.role === "SUPERVISOR";
 
         const body = await request.json().catch(() => ({}));
         const rawVehNo = String(body.vehicle_no || "").replace(/\s+/g, "").toUpperCase();
         if (!rawVehNo) return jsonResponse({ ok: false, error: "Vehicle Number is required." }, 400);
 
         const vehicleRow = await env.DB.prepare(
-          `SELECT v.*, u.full_name as owner_name FROM vehicles v LEFT JOIN users u ON v.user_id = u.id WHERE upper(v.vehicle_no) = ? LIMIT 1`
+          `SELECT v.*, u.full_name as owner_name, u.department as owner_dept, u.firm_id as owner_firm_id, u.extra_data_json as owner_extra_json
+           FROM vehicles v LEFT JOIN users u ON v.user_id = u.id WHERE upper(v.vehicle_no) = ? LIMIT 1`
         ).bind(rawVehNo).first();
         if (!vehicleRow) return jsonResponse({ ok: false, error: `Vehicle ${rawVehNo} is not registered.` }, 404);
 
@@ -880,6 +932,19 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
         const reason = String(body.reason || "").trim();
         const remarks = String(body.approver_remarks || "").trim();
         const isDirect = Boolean(body.direct) && canGrant;
+        if (isDirect) {
+          const allowed = canUserGrantForVehicle(u, granterScope, isSuper, vehicleRow, {
+            department: vehicleRow.owner_dept,
+            firm_id: vehicleRow.owner_firm_id,
+            extra_data_json: vehicleRow.owner_extra_json
+          });
+          if (!allowed) {
+            return jsonResponse({ ok: false, error: `You do not have Exit Permission authority for ${rawVehNo}.` }, 403);
+          }
+          if (isProxy && granterScope && granterScope.enabled && granterScope.allow_proxy === false) {
+            return jsonResponse({ ok: false, error: "Proxy / third-party driver authorization is disabled for your account." }, 403);
+          }
+        }
         const status = isDirect ? "APPROVED" : "PENDING";
 
         // Cancel any previous active PENDING/APPROVED pass for same vehicle if issuing directly
@@ -941,7 +1006,10 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
         let perms = {};
         try { perms = JSON.parse(u.permissions_json || "{}"); } catch { perms = {}; }
         const isSuper = u.role === "SUPER_ADMIN" || !!perms.all;
-        const canGrant = isSuper || !!perms.grant_early_exit || u.role === "SUPERVISOR";
+        const granterFull = await env.DB.prepare("SELECT extra_data_json FROM users WHERE id = ?").bind(u.id).first();
+        const granterExtra = safeJsonParse(granterFull?.extra_data_json, {});
+        const granterScope = granterExtra.exit_permission_scope || null;
+        const canGrant = isSuper || !!perms.grant_early_exit || !!(granterScope && granterScope.enabled) || u.role === "SUPERVISOR";
         if (!canGrant) {
           return jsonResponse({ ok: false, error: "Only SSE / JE or authorized Admin can approve/reject Gate Exit Passes." }, 403);
         }
@@ -951,6 +1019,18 @@ export async function handleGateRoutes({ request, env, url, path, secret }) {
         if (!passRow) return jsonResponse({ ok: false, error: "Exit pass not found." }, 404);
         if (passRow.status !== "PENDING") {
           return jsonResponse({ ok: false, error: `Exit pass is already ${passRow.status}.` }, 400);
+        }
+
+        const vRow = await env.DB.prepare(
+          `SELECT v.*, u.department as owner_dept, u.firm_id as owner_firm_id, u.extra_data_json as owner_extra_json
+           FROM vehicles v LEFT JOIN users u ON v.user_id = u.id WHERE upper(v.vehicle_no) = ? LIMIT 1`
+        ).bind(String(passRow.vehicle_no || "").toUpperCase()).first();
+        if (vRow && !canUserGrantForVehicle(u, granterScope, isSuper, vRow, {
+          department: vRow.owner_dept,
+          firm_id: vRow.owner_firm_id,
+          extra_data_json: vRow.owner_extra_json
+        })) {
+          return jsonResponse({ ok: false, error: `You do not have Exit Permission authority for ${passRow.vehicle_no}.` }, 403);
         }
 
         const body = await request.json().catch(() => ({}));
