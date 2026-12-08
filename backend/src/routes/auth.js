@@ -115,9 +115,12 @@ export async function handleAuthRoutes({ request, env, url, path, secret }) {
         const user = auth.user;
         let permissions = {};
         try { permissions = JSON.parse(user.permissions_json || "{}"); } catch { permissions = {}; }
-        const extra = safeJsonParse(user.extra_data_json, {});
+        const profileRow = await env.DB.prepare(
+          "SELECT extra_data_json, must_change_password FROM users WHERE id = ?"
+        ).bind(user.id).first();
+        const extra = safeJsonParse(profileRow?.extra_data_json, {});
         const { results: userVehs } = await env.DB.prepare(
-          "SELECT id, vehicle_no, vehicle_type FROM vehicles WHERE user_id = ? ORDER BY is_primary DESC, id ASC"
+          "SELECT id, vehicle_no, vehicle_type, vehicle_model, category FROM vehicles WHERE user_id = ? ORDER BY is_primary DESC, id ASC"
         ).bind(user.id).all();
         return jsonResponse({
           ok: true,
@@ -131,7 +134,7 @@ export async function handleAuthRoutes({ request, env, url, path, secret }) {
             category: extra.category || "",
             rider_photo: extra.rider_photo || "",
             vehicles: userVehs || [],
-            must_change_password: Boolean(user.must_change_password),
+            must_change_password: Boolean(profileRow?.must_change_password),
             permissions
           }
         });

@@ -7,7 +7,8 @@ let activeGateLookup = null;
 
 async function openQrPassModal(userId, vehicleNo = "") {
   const u = (state.users || []).find((x) => Number(x.id) === Number(userId)) ||
-            (directoryReportCache || []).find((x) => Number(x.id) === Number(userId));
+            (directoryReportCache || []).find((x) => Number(x.id) === Number(userId)) ||
+            (state.user && Number(state.user.id) === Number(userId) ? state.user : null);
   if (!u) {
     showToast("User record not loaded.", "error");
     return;
@@ -26,7 +27,7 @@ async function openQrPassModal(userId, vehicleNo = "") {
   let extra = {};
   try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
 
-  const resolvedCat = veh.category || extra.category || (u.firm_id || u.firm_name ? "Contractor" : "Staff");
+  const resolvedCat = veh.category || extra.category || u.category || (u.firm_id || u.firm_name ? "Contractor" : "Staff");
   const qrItem = {
     vehicle_id: veh.id,
     vehicle_no: veh.vehicle_no,
