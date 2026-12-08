@@ -27,7 +27,9 @@ async function openQrPassModal(userId, vehicleNo = "") {
   let extra = {};
   try { extra = JSON.parse(u.extra_data_json || "{}"); } catch { extra = {}; }
 
-  const resolvedCat = veh.category || extra.category || u.category || (u.firm_id || u.firm_name ? "Contractor" : "Staff");
+  let resolvedCat = veh.category || extra.category || u.category || (u.firm_id || u.firm_name ? "Contractual Staff" : "Railway Staff");
+  if (/^contractor$/i.test(resolvedCat)) resolvedCat = "Contractual Staff";
+  else if (/^staff$/i.test(resolvedCat)) resolvedCat = "Railway Staff";
   const qrItem = {
     vehicle_id: veh.id,
     vehicle_no: veh.vehicle_no,
@@ -51,7 +53,7 @@ async function openQrPassModal(userId, vehicleNo = "") {
 
   const qrPayload = buildStickerQrPayload(qrItem);
   $("qr-pass-name").textContent = u.full_name || "Rider";
-  $("qr-pass-meta").textContent = `@${u.username} • ${u.role} • ${u.mobile || "No Mobile"}`;
+  $("qr-pass-meta").textContent = `@${u.username} • ${getFriendlyRoleName(u.role, u.role_name)} • ${u.mobile || "No Mobile"}`;
   $("qr-pass-veh").textContent = `${veh.vehicle_no} (${veh.vehicle_type || "2W"})`;
   $("qr-pass-dept").textContent = u.firm_name || u.department || u.designation || "Coaching Depot Kanpur";
   const qrMode = $("stk-qr-mode")?.value || "COMPACT_ID";

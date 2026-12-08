@@ -31,6 +31,20 @@ function slugifyFieldKey(label) {
   );
 }
 
+function getFriendlyRoleName(roleKey, fallbackName = "") {
+  const k = String(roleKey || "").toUpperCase();
+  const found = (typeof state !== "undefined" && Array.isArray(state.roles))
+    ? state.roles.find((r) => String(r.role_key || "").toUpperCase() === k)
+    : null;
+  if (found?.role_name) return found.role_name;
+  if (fallbackName) return fallbackName;
+  if (k === "SUPER_ADMIN") return "Super Admin";
+  if (k === "SUPERVISOR") return "Admin";
+  if (k === "GUARD") return "Security Guard";
+  if (k === "RIDER") return "Rider / Staff";
+  return roleKey || "User";
+}
+
 const ncrvsStore = {
   _listeners: {},
   subscribe(event, fn) {

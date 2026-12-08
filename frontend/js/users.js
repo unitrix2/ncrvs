@@ -214,9 +214,8 @@ function renderUsersList() {
     const shortType = (t) => (/4-?w/i.test(t) ? "4W" : /comm/i.test(t) ? "CV" : /2-?w/i.test(t) ? "2W" : t);
     const rowsHtml = filtered
       .map((u) => {
-        const roleObj = state.roles.find((r) => r.role_key === u.role);
-        const roleLabel = roleObj ? roleObj.role_name : u.role;
-        const roleClass = u.role === "SUPER_ADMIN" ? "admin" : u.role === "GUARD" ? "guard" : u.role === "RIDER" ? "rider" : "";
+        const roleLabel = getFriendlyRoleName(u.role);
+        const roleClass = (u.role === "SUPER_ADMIN" || u.role === "SUPERVISOR" || u.role === "ADMIN") ? "admin" : u.role === "GUARD" ? "guard" : u.role === "RIDER" ? "rider" : "";
         const isActive = Number(u.is_active) === 1;
         const isMainAdmin = u.username === "admin";
         const vehicles = u.vehicles || [];
@@ -305,9 +304,8 @@ function renderUsersList() {
 
   host.innerHTML = filtered
     .map((u) => {
-      const roleObj = state.roles.find((r) => r.role_key === u.role);
-      const roleLabel = roleObj ? roleObj.role_name : u.role;
-      const roleClass = u.role === "SUPER_ADMIN" ? "admin" : u.role === "GUARD" ? "guard" : u.role === "RIDER" ? "rider" : "";
+      const roleLabel = getFriendlyRoleName(u.role);
+      const roleClass = (u.role === "SUPER_ADMIN" || u.role === "SUPERVISOR" || u.role === "ADMIN") ? "admin" : u.role === "GUARD" ? "guard" : u.role === "RIDER" ? "rider" : "";
       const isActive = Number(u.is_active) === 1;
       const isMainAdmin = u.username === "admin";
       const vehicles = u.vehicles || [];
@@ -615,7 +613,7 @@ function openEditUserModal(userId) {
   const u = state.users.find((x) => x.id === userId);
   if (!u) return;
   $("edit-user-id").value = u.id;
-  $("edit-user-lbl").textContent = `${u.full_name} (@${u.username}) · ${u.role}`;
+  $("edit-user-lbl").textContent = `${u.full_name} (@${u.username}) · ${getFriendlyRoleName(u.role)}`;
   $("edit-user-username").value = u.username || "";
   $("edit-user-username").disabled = u.username === "admin";
   $("edit-user-pass").value = u.admin_plain_pass || "";
@@ -842,7 +840,7 @@ function openPromoteModal(userId) {
   const user = state.users.find((u) => u.id === userId);
   if (!user) return;
   $("promote-user-id").value = user.id;
-  $("promote-user-lbl").textContent = `${user.full_name} (@${user.username}) — Current: ${user.role}`;
+  $("promote-user-lbl").textContent = `${user.full_name} (@${user.username}) — Current: ${getFriendlyRoleName(user.role)}`;
   const sel = $("promote-role-select");
   sel.innerHTML = state.roles
     .filter((r) => r.role_key !== "SUPER_ADMIN")

@@ -108,7 +108,7 @@ function renderApprovalsList() {
               <div class="u-meta-k">Category / Role</div>
               <div class="u-meta-v">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
-                <span>${esc(extra.category || "Staff")}${r.designation ? ` &bull; ${esc(r.designation)}` : ""}</span>
+                <span>${esc(extra.category || (r.linked_firm_name ? "Contractual Staff" : "Railway Staff"))}${r.designation ? ` &bull; ${esc(r.designation)}` : ""}</span>
               </div>
             </div>
             <div class="u-meta-tile" title="Mobile Number">

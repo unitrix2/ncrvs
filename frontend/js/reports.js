@@ -507,7 +507,7 @@ function renderCurrentReport() {
     </table></div>`;
   } else if (activeReportTab === "directory") {
     const trs = rows.map((r) => `<tr>
-      <td><strong>${esc(r.full_name)}</strong><span class="tbl-sub-txt mono">@${esc(r.username)} &bull; ${esc(r.role)}</span></td>
+      <td><strong>${esc(r.full_name)}</strong><span class="tbl-sub-txt mono">@${esc(r.username)} &bull; ${esc(getFriendlyRoleName(r.role))}</span></td>
       <td class="mono">${esc(r.mobile || "—")}<span class="tbl-sub-txt">${esc(r.firm_or_dept || "—")}</span></td>
       <td class="mono" style="font-weight:700;">${esc(r.vehicle_no)}<span class="tbl-sub-txt">${esc(r.vehicle_type)} ${r.vehicle_model ? `• ${esc(r.vehicle_model)}` : ""}</span></td>
       <td>${esc(r.category || r.designation || "—")}<span class="tbl-sub-txt">${esc(r.dl_no ? `DL: ${r.dl_no}` : r.is_primary)}</span></td>
@@ -681,7 +681,7 @@ function buildDirectoryExcelPayload(rows) {
     { key: "user_id", header: "User ID", get: (r) => r.user_id },
     { key: "full_name", header: "Full Name", get: (r) => r.full_name },
     { key: "username", header: "Username", get: (r) => `@${r.username}` },
-    { key: "role", header: "Role", get: (r) => r.role },
+    { key: "role", header: "Role", get: (r) => getFriendlyRoleName(r.role) },
     { key: "mobile", header: "Mobile", get: (r) => r.mobile },
     { key: "designation", header: "Designation", get: (r) => r.designation },
     { key: "firm_or_dept", header: "Dept / Firm", get: (r) => r.firm_or_dept },

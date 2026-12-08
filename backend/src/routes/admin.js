@@ -613,7 +613,7 @@ export async function handleAdminRoutes({ request, env, url, path, secret }) {
       }
 
       if (path === "/api/admin/users" && request.method === "POST") {
-        const auth = await requirePermission(request, env, secret, "can_register_users");
+        const auth = await requirePermission(request, env, secret, "register_users");
         if (auth.error) return auth.error;
 
         const body = await request.json().catch(() => ({}));
