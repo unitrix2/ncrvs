@@ -51,6 +51,8 @@ async function init() {
   toggleUserActive,
   deleteUser,
   selectBuilderRole,
+  setBuilderMatrixFilter,
+  toggleMatrixFieldForm,
   moveField,
   quickToggleField,
   deleteField,

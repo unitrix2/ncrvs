@@ -145,7 +145,7 @@ const state = {
   masterTaxonomy: JSON.parse(JSON.stringify(DEFAULT_MASTER_TAXONOMY_CLIENT)),
   activeRegRole: "RIDER",
   selectedRegRoles: ["RIDER"],
-  activeBuilderRole: "RIDER",
+  activeBuilderRole: "MATRIX",
   fieldsByRole: {},
   users: []
 };

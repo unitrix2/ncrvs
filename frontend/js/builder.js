@@ -1,30 +1,85 @@
 // ==================== USER TYPES & FIELD BUILDER ====================
+let builderMatrixFilter = "ALL";
+
+function setBuilderMatrixFilter(filterKey) {
+  builderMatrixFilter = filterKey || "ALL";
+  renderBuilderFields();
+}
+
+function getFieldTypeIconSvg(fieldType) {
+  const t = String(fieldType || "text").toLowerCase();
+  if (t === "tel") return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
+  if (t === "vehicle_no") return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="10" width="18" height="7" rx="2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M5 10l2-5h10l2 5"/></svg>`;
+  if (t === "photo") return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`;
+  if (t === "aadhaar") return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="12" r="2"/><line x1="14" y1="10" x2="18" y2="10"/><line x1="14" y1="14" x2="18" y2="14"/></svg>`;
+  if (t === "select" || t === "firm_select" || t === "approver") return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><polyline points="8 10 12 14 16 10"/></svg>`;
+  if (t === "password") return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="16" y2="12"/><line x1="4" y1="17" x2="12" y2="17"/></svg>`;
+}
+
+function getMergedMatrixFields() {
+  const riderList = state.fieldsByRole.RIDER || [];
+  const selfList = state.fieldsByRole.SELF_REG || [];
+  const byKey = new Map();
+
+  for (const f of riderList) {
+    byKey.set(f.field_key, { field_key: f.field_key, sample: f, rider: f, self: null });
+  }
+  for (const f of selfList) {
+    if (byKey.has(f.field_key)) {
+      byKey.get(f.field_key).self = f;
+    } else {
+      byKey.set(f.field_key, { field_key: f.field_key, sample: f, rider: null, self: f });
+    }
+  }
+  return [...byKey.values()];
+}
+
 function renderBuilderRoles() {
   const host = $("builder-roles-list");
   if (!host) return;
-  if (state.activeBuilderRole !== "RIDER" && state.activeBuilderRole !== "SELF_REG") {
-    state.activeBuilderRole = "RIDER";
+  if (!["MATRIX", "RIDER", "SELF_REG"].includes(state.activeBuilderRole)) {
+    state.activeBuilderRole = "MATRIX";
   }
-  const riderFieldCnt = (state.fieldsByRole.RIDER || []).length || (state.roles.find((r) => r.role_key === "RIDER")?.field_count || 0);
-  const selfRegFieldCnt = (state.fieldsByRole.SELF_REG || []).length;
+  const riderFields = state.fieldsByRole.RIDER || [];
+  const selfFields = state.fieldsByRole.SELF_REG || [];
+  const merged = getMergedMatrixFields();
+  const riderVisCnt = riderFields.filter((f) => Number(f.is_enabled) === 1).length;
+  const selfVisCnt = selfFields.filter((f) => Number(f.is_enabled) === 1).length;
+
   const templates = [
+    {
+      role_key: "MATRIX",
+      role_name: "All Fields Matrix (Compare & Sync)",
+      meta: `${merged.length} unique fields • Toggle for Unified / Self-Reg`,
+      badge: "Compare",
+      icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>`
+    },
     {
       role_key: "RIDER",
       role_name: "Unified Registration Form",
-      meta: `Rider, Guard, Admin • ${riderFieldCnt} fields • ${state.users.length} users`
+      meta: `Rider, Guard, Admin • ${riderVisCnt}/${riderFields.length} active`,
+      badge: "Order",
+      icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>`
     },
     {
       role_key: "SELF_REG",
       role_name: "Public Self-Registration",
-      meta: `Public Sign-up & Approvals • ${selfRegFieldCnt} fields`
+      meta: `Public Sign-up & Approvals • ${selfVisCnt}/${selfFields.length} active`,
+      badge: "Order",
+      icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`
     }
   ];
   host.innerHTML = templates
     .map((t) => {
       const active = t.role_key === state.activeBuilderRole ? "active" : "";
-      return `<div class="b-role-card ${active}" onclick="selectBuilderRole('${esc(t.role_key)}')">
-        <div>
-          <strong>${esc(t.role_name)}</strong>
+      return `<div class="b-role-card b-tpl-card ${active}" onclick="selectBuilderRole('${esc(t.role_key)}')">
+        <span class="b-tpl-ico">${t.icon}</span>
+        <div class="b-tpl-info">
+          <div class="b-tpl-top">
+            <strong>${esc(t.role_name)}</strong>
+            <span class="b-tpl-badge">${esc(t.badge)}</span>
+          </div>
           <span>${esc(t.meta)}</span>
         </div>
       </div>`;
@@ -35,15 +90,146 @@ function renderBuilderRoles() {
 async function selectBuilderRole(roleKey) {
   state.activeBuilderRole = roleKey;
   renderBuilderRoles();
+  if (roleKey === "MATRIX") {
+    await Promise.all([loadFieldsForRole("RIDER"), loadFieldsForRole("SELF_REG")]);
+    renderBuilderFields();
+    return;
+  }
   await loadFieldsForRole(roleKey);
+}
+
+async function toggleMatrixFieldForm(fieldKey, targetRole) {
+  const merged = getMergedMatrixFields();
+  const entry = merged.find((x) => x.field_key === fieldKey);
+  if (!entry) return;
+  const existing = targetRole === "RIDER" ? entry.rider : entry.self;
+
+  try {
+    if (existing) {
+      const nextEnabled = Number(existing.is_enabled) !== 1;
+      await apiFetch(`/api/admin/fields/${existing.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ is_enabled: nextEnabled })
+      });
+      existing.is_enabled = nextEnabled ? 1 : 0;
+      showToast(`${entry.sample.label}: ${nextEnabled ? "Enabled" : "Disabled"} in ${targetRole === "RIDER" ? "Unified Form" : "Self-Registration"}`, "success");
+    } else {
+      const src = entry.sample;
+      let opts = [];
+      try { opts = JSON.parse(src.options_json || "[]"); } catch { opts = []; }
+      let rules = {};
+      try { rules = JSON.parse(src.rules_json || "{}"); } catch { rules = {}; }
+      await apiFetch(`/api/admin/roles/${encodeURIComponent(targetRole)}/fields`, {
+        method: "POST",
+        body: JSON.stringify({
+          field_key: src.field_key,
+          label: src.label,
+          field_type: src.field_type,
+          placeholder: src.placeholder || "",
+          is_required: Number(src.is_required) === 1,
+          is_enabled: true,
+          options: opts,
+          rules
+        })
+      });
+      await loadFieldsForRole(targetRole);
+      showToast(`Added '${src.label}' to ${targetRole === "RIDER" ? "Unified Form" : "Self-Registration"}`, "success");
+    }
+    renderBuilderRoles();
+    renderBuilderFields();
+    renderDynamicRegForm();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
 }
 
 function renderBuilderFields() {
   const host = $("builder-fields-list");
   if (!host) return;
+
+  if (state.activeBuilderRole === "MATRIX") {
+    $("builder-role-title").textContent = "All Fields Matrix (Unified vs Self-Registration)";
+    if ($("builder-role-sub")) {
+      $("builder-role-sub").textContent = "See which fields are in both forms or missing in one, and toggle them on/off instantly.";
+    }
+    const merged = getMergedMatrixFields();
+    const withStatus = merged.map((m) => {
+      const inRider = !!(m.rider && Number(m.rider.is_enabled) === 1);
+      const inSelf = !!(m.self && Number(m.self.is_enabled) === 1);
+      const status = (inRider && inSelf) ? "BOTH" : inRider ? "RIDER_ONLY" : inSelf ? "SELF_ONLY" : "HIDDEN";
+      return { ...m, inRider, inSelf, status };
+    });
+
+    const cntAll = withStatus.length;
+    const cntBoth = withStatus.filter((x) => x.status === "BOTH").length;
+    const cntRiderOnly = withStatus.filter((x) => x.status === "RIDER_ONLY").length;
+    const cntSelfOnly = withStatus.filter((x) => x.status === "SELF_ONLY").length;
+
+    const visibleItems = withStatus.filter((x) => {
+      if (builderMatrixFilter === "BOTH") return x.status === "BOTH";
+      if (builderMatrixFilter === "RIDER_ONLY") return x.status === "RIDER_ONLY";
+      if (builderMatrixFilter === "SELF_ONLY") return x.status === "SELF_ONLY";
+      return true;
+    });
+
+    const filterBarHtml = `<div class="bm-filter-bar">
+      <button type="button" class="bm-pill ${builderMatrixFilter === "ALL" ? "active" : ""}" onclick="setBuilderMatrixFilter('ALL')">All Fields <span>${cntAll}</span></button>
+      <button type="button" class="bm-pill both ${builderMatrixFilter === "BOTH" ? "active" : ""}" onclick="setBuilderMatrixFilter('BOTH')">In Both <span>${cntBoth}</span></button>
+      <button type="button" class="bm-pill rider-only ${builderMatrixFilter === "RIDER_ONLY" ? "active" : ""}" onclick="setBuilderMatrixFilter('RIDER_ONLY')">Missing in Self-Reg <span>${cntRiderOnly}</span></button>
+      <button type="button" class="bm-pill self-only ${builderMatrixFilter === "SELF_ONLY" ? "active" : ""}" onclick="setBuilderMatrixFilter('SELF_ONLY')">Self-Reg Only <span>${cntSelfOnly}</span></button>
+    </div>`;
+
+    const rowsHtml = visibleItems.length
+      ? visibleItems.map((item) => {
+          const f = item.sample;
+          const statusTag = item.status === "BOTH"
+            ? `<span class="bm-status-tag both">Both Forms</span>`
+            : item.status === "RIDER_ONLY"
+              ? `<span class="bm-status-tag rider-only">Unified Only</span>`
+              : item.status === "SELF_ONLY"
+                ? `<span class="bm-status-tag self-only">Self-Reg Only</span>`
+                : `<span class="bm-status-tag hidden-both">Hidden</span>`;
+
+          const checkSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>`;
+          const plusSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
+          const editTargetId = (item.rider || item.self)?.id;
+
+          return `<div class="bm-row">
+            <div class="bm-left">
+              <span class="bm-type-ico">${getFieldTypeIconSvg(f.field_type)}</span>
+              <div class="bm-meta">
+                <div class="bm-title-line">
+                  <strong>${esc(f.label)}</strong>
+                  ${statusTag}
+                </div>
+                <span class="mono">${esc(f.field_key)} &bull; ${esc(f.field_type)}</span>
+              </div>
+            </div>
+            <div class="bm-toggles">
+              <button type="button" class="bm-form-toggle unified ${item.inRider ? "on" : ""}" title="Toggle in Unified Registration Form" onclick="toggleMatrixFieldForm('${esc(item.field_key)}', 'RIDER')">
+                <span class="bm-chk">${item.inRider ? checkSvg : plusSvg}</span>
+                <span>Unified Form</span>
+              </button>
+              <button type="button" class="bm-form-toggle selfreg ${item.inSelf ? "on" : ""}" title="Toggle in Public Self-Registration Form" onclick="toggleMatrixFieldForm('${esc(item.field_key)}', 'SELF_REG')">
+                <span class="bm-chk">${item.inSelf ? checkSvg : plusSvg}</span>
+                <span>Self-Reg</span>
+              </button>
+              ${editTargetId ? `<button type="button" class="btn-icon" title="Edit Field" onclick="openFieldModal(${editTargetId})">&#9998;</button>` : ""}
+            </div>
+          </div>`;
+        }).join("")
+      : `<div class="muted-sm" style="padding:1rem;">No fields match this filter.</div>`;
+
+    host.innerHTML = `${filterBarHtml}<div class="bm-list">${rowsHtml}</div>`;
+    return;
+  }
+
   $("builder-role-title").textContent = state.activeBuilderRole === "SELF_REG"
     ? "Public Self-Registration — Form Fields"
     : "Unified User Registration — Form Fields";
+  if ($("builder-role-sub")) {
+    $("builder-role-sub").textContent = "Use arrows to set which field appears first or later.";
+  }
 
   const fields = state.fieldsByRole[state.activeBuilderRole] || [];
   if (!fields.length) {
@@ -227,7 +413,9 @@ function addConditionRuleRow(rule = {}) {
 }
 
 function openFieldModal(fieldId = null) {
-  const fields = state.fieldsByRole[state.activeBuilderRole] || [];
+  const fields = state.activeBuilderRole === "MATRIX"
+    ? [...(state.fieldsByRole.RIDER || []), ...(state.fieldsByRole.SELF_REG || [])]
+    : (state.fieldsByRole[state.activeBuilderRole] || []);
   const existing = fieldId ? fields.find((f) => f.id === fieldId) : null;
   $("field-edit-id").value = existing ? existing.id : "";
   $("field-modal-title").textContent = existing ? `Edit Field (${existing.label})` : "Add Registration Field";
@@ -304,14 +492,19 @@ async function handleSaveField(e) {
       await apiFetch(`/api/admin/fields/${editId}`, { method: "PUT", body: JSON.stringify(body) });
       showToast("Field updated.", "success");
     } else {
-      await apiFetch(`/api/admin/roles/${encodeURIComponent(state.activeBuilderRole)}/fields`, {
+      const targetRole = state.activeBuilderRole === "MATRIX" ? "RIDER" : state.activeBuilderRole;
+      await apiFetch(`/api/admin/roles/${encodeURIComponent(targetRole)}/fields`, {
         method: "POST",
         body: JSON.stringify(body)
       });
       showToast(`Added field "${body.label}".`, "success");
     }
     closeFieldModal();
-    await loadFieldsForRole(state.activeBuilderRole);
+    if (state.activeBuilderRole === "MATRIX") {
+      await Promise.all([loadFieldsForRole("RIDER"), loadFieldsForRole("SELF_REG")]);
+    } else {
+      await loadFieldsForRole(state.activeBuilderRole);
+    }
     await loadAdminWorkspace();
   } catch (err) {
     showToast(err.message, "error");
