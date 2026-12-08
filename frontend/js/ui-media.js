@@ -163,12 +163,12 @@ const camState = {
 function getPhotoPlaceholderSvg(fieldKey = "", label = "") {
   const hint = `${fieldKey} ${label}`;
   if (/rider|user|staff|person/i.test(hint)) {
-    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="12" cy="10" r="3.2"/><path d="M6.8 19a5.4 5.4 0 0 1 10.4 0"/></svg>`;
   }
   if (/vehicle|bike|car/i.test(hint)) {
-    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M15 6h-4l-2 5H4.5"/><path d="M8 17.5h7l2.5-6.5H13l-1.5-5"/><path d="M15 6l2 2"/></svg>`;
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="16.5" r="2.8"/><circle cx="18" cy="16.5" r="2.8"/><path d="M8.8 16.5h4.7l2.5-6h2.2"/><path d="M13 7h3l2 3.5"/><path d="M5.5 11.5h5.5l1.5 5"/></svg>`;
   }
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`;
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-4.5-4.5a2 2 0 0 0-2.8 0L5 19"/></svg>`;
 }
 
 function buildPhotoControlHtml(id, f, reqAttr = "") {
@@ -176,20 +176,21 @@ function buildPhotoControlHtml(id, f, reqAttr = "") {
   const safeId = esc(id);
   const safeLabel = esc(f.label);
   const safeHint = esc(`${f.field_key || ""} ${f.label || ""}`);
+  const isVeh = /vehicle|bike|car/i.test(safeHint);
   return `<div class="photo-field-card" id="${safeId}_card">
     <input id="${safeId}" data-field-key="${esc(f.field_key)}" type="hidden" ${reqAttr} />
     <input id="${safeId}_file" type="file" accept="image/*" class="hidden" onchange="handlePhotoFileSelect(this, '${safeId}')" />
     <div class="photo-thumb-wrap">
-      <div class="photo-thumb" id="${safeId}_thumb" data-hint="${safeHint}" title="Click to preview">${placeholderSvg}</div>
+      <div class="photo-thumb ${isVeh ? "veh-thumb" : "rider-thumb"}" id="${safeId}_thumb" data-hint="${safeHint}" title="Click to preview">${placeholderSvg}</div>
       <button type="button" class="photo-thumb-clear hidden" id="${safeId}_clear" onclick="clearPhotoField('${safeId}')" title="Remove photo" aria-label="Remove photo">&times;</button>
     </div>
     <div class="photo-actions">
       <button type="button" class="btn-photo cam" onclick="openCameraModal('${safeId}', '${safeLabel}')" title="Take live photo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3.5l1.8-2.5h7.4L17.5 6H21a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="3.8"/></svg>
         <span>Live</span>
       </button>
       <button type="button" class="btn-photo browse" onclick="document.getElementById('${safeId}_file').click()" title="Browse from device">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v2a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-2"/><polyline points="8 10 12 6 16 10"/><line x1="12" y1="6" x2="12" y2="16"/></svg>
         <span>Browse</span>
       </button>
     </div>

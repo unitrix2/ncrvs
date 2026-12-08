@@ -113,67 +113,74 @@ function renderDynamicRegForm() {
     return;
   }
 
-  grid.innerHTML = fields
-    .map((f) => {
-      const isNameField = f.field_key === "full_name";
-      const reqStar = isNameField ? " *" : "";
-      const reqAttr = isNameField ? "required" : "";
-      const id = `dyn_${f.field_key}`;
-      const spanClass = f.field_type === "textarea" ? "full-span" : "";
-      let opts = [];
-      try { opts = JSON.parse(f.options_json || "[]"); } catch { opts = []; }
+  const regularFields = fields.filter((f) => f.field_type !== "photo");
+  const photoFields = fields.filter((f) => f.field_type === "photo");
 
-      let controlHtml = "";
-      if (f.field_type === "select" || f.field_type === "firm_select" || f.field_type === "approver") {
-        controlHtml = buildDynamicControlHtml(f);
-      } else if (f.field_type === "textarea") {
-        controlHtml = `<div class="input-wrap no-icon">
-          <textarea id="${esc(id)}" data-field-key="${esc(f.field_key)}" placeholder="${esc(f.placeholder)}" ${reqAttr}></textarea>
-        </div>`;
-      } else if (f.field_type === "aadhaar") {
-        controlHtml = `<div class="input-wrap no-icon">
-          <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="text" maxlength="12" inputmode="numeric"
-            placeholder="${esc(f.placeholder || "12-digit Aadhaar")}"
-            oninput="handleAadhaarLive(this)" ${reqAttr} />
-          <span class="aadhaar-status-icon hidden" id="${esc(id)}_icon"></span>
-        </div>`;
-      } else if (f.field_type === "photo") {
-        controlHtml = buildPhotoControlHtml(id, f, reqAttr);
-      } else if (f.field_type === "vehicle_no") {
-        controlHtml = `<div class="input-wrap no-icon">
-          <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" class="mono uppercase" type="text"
-            placeholder="${esc(f.placeholder || "UP78AB1234")}"
-            oninput="this.value=this.value.replace(/\\s+/g,'').toUpperCase()" ${reqAttr} />
-        </div>`;
-      } else if (f.field_type === "tel") {
-        controlHtml = `<div class="input-wrap no-icon">
-          <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="tel" maxlength="10" inputmode="numeric"
-            placeholder="${esc(f.placeholder || "10-digit mobile")}"
-            oninput="this.value=this.value.replace(/\\D/g,'').slice(0,10)" ${reqAttr} />
-        </div>`;
-      } else if (f.field_type === "password") {
-        controlHtml = `<div class="input-wrap no-icon">
-          <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="password"
-            placeholder="${esc(f.placeholder || "Minimum 4 characters")}" ${reqAttr} />
-          <button type="button" class="eye-btn" onclick="togglePassword('${esc(id)}', this)" aria-label="Show password">
-            <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
-          </button>
-        </div>`;
-      } else {
-        const inputType = ["number", "date"].includes(f.field_type) ? f.field_type : "text";
-        controlHtml = `<div class="input-wrap no-icon">
-          <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="${inputType}"
-            placeholder="${esc(f.placeholder)}" ${reqAttr} />
-        </div>`;
-      }
+  const renderRegField = (f) => {
+    const isNameField = f.field_key === "full_name";
+    const reqStar = isNameField ? " *" : "";
+    const reqAttr = isNameField ? "required" : "";
+    const id = `dyn_${f.field_key}`;
+    const spanClass = f.field_type === "textarea" ? "full-span" : "";
+    let opts = [];
+    try { opts = JSON.parse(f.options_json || "[]"); } catch { opts = []; }
 
-      return `<div class="field ${spanClass}" id="field_wrap_${esc(f.field_key)}">
-        <label for="${esc(id)}">${esc(f.label)}${reqStar}</label>
-        <div class="dyn-control-host">${controlHtml}</div>
+    let controlHtml = "";
+    if (f.field_type === "select" || f.field_type === "firm_select" || f.field_type === "approver") {
+      controlHtml = buildDynamicControlHtml(f);
+    } else if (f.field_type === "textarea") {
+      controlHtml = `<div class="input-wrap no-icon">
+        <textarea id="${esc(id)}" data-field-key="${esc(f.field_key)}" placeholder="${esc(f.placeholder)}" ${reqAttr}></textarea>
       </div>`;
-    })
-    .join("");
+    } else if (f.field_type === "aadhaar") {
+      controlHtml = `<div class="input-wrap no-icon">
+        <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="text" maxlength="12" inputmode="numeric"
+          placeholder="${esc(f.placeholder || "12-digit Aadhaar")}"
+          oninput="handleAadhaarLive(this)" ${reqAttr} />
+        <span class="aadhaar-status-icon hidden" id="${esc(id)}_icon"></span>
+      </div>`;
+    } else if (f.field_type === "photo") {
+      controlHtml = buildPhotoControlHtml(id, f, reqAttr);
+    } else if (f.field_type === "vehicle_no") {
+      controlHtml = `<div class="input-wrap no-icon">
+        <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" class="mono uppercase" type="text"
+          placeholder="${esc(f.placeholder || "UP78AB1234")}"
+          oninput="this.value=this.value.replace(/\\s+/g,'').toUpperCase()" ${reqAttr} />
+      </div>`;
+    } else if (f.field_type === "tel") {
+      controlHtml = `<div class="input-wrap no-icon">
+        <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="tel" maxlength="10" inputmode="numeric"
+          placeholder="${esc(f.placeholder || "10-digit mobile")}"
+          oninput="this.value=this.value.replace(/\\D/g,'').slice(0,10)" ${reqAttr} />
+      </div>`;
+    } else if (f.field_type === "password") {
+      controlHtml = `<div class="input-wrap no-icon">
+        <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="password"
+          placeholder="${esc(f.placeholder || "Minimum 4 characters")}" ${reqAttr} />
+        <button type="button" class="eye-btn" onclick="togglePassword('${esc(id)}', this)" aria-label="Show password">
+          <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+        </button>
+      </div>`;
+    } else {
+      const inputType = ["number", "date"].includes(f.field_type) ? f.field_type : "text";
+      controlHtml = `<div class="input-wrap no-icon">
+        <input id="${esc(id)}" data-field-key="${esc(f.field_key)}" type="${inputType}"
+          placeholder="${esc(f.placeholder)}" ${reqAttr} />
+      </div>`;
+    }
+
+    return `<div class="field ${spanClass}" id="field_wrap_${esc(f.field_key)}">
+      <label for="${esc(id)}">${esc(f.label)}${reqStar}</label>
+      <div class="dyn-control-host">${controlHtml}</div>
+    </div>`;
+  };
+
+  const regHtml = regularFields.map(renderRegField).join("");
+  const photoHtml = photoFields.length
+    ? `<div class="photo-fields-row full-span">${photoFields.map(renderRegField).join("")}</div>`
+    : "";
+  grid.innerHTML = regHtml + photoHtml;
   enhanceAllSelects(grid);
   applyConditionalRules();
   applyTaxonomyCascade("dyn_", grid);
